@@ -151,23 +151,36 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
   };
   const signal = (x) => typeof x === 'number' && Number.isFinite(x) && x !== 0;
 
-  // Last byte of each infrastructure node, for crediting relays. A byte shared
-  // with another site, or with a node heard or uploading as a gateway in the
-  // last activeHours, is ambiguous and credits nobody. A node heard once and
-  // then gone quiet stops blocking the credit once it leaves that window (it
-  // used to block it for the whole 7-day retention). `not` lists the nodes
-  // that cannot have relayed this copy: its sender and the gateway that heard it.
-  const relayOwner = (byte, t, not = []) => {
+  // Last byte of each infrastructure node, for crediting relays. Candidates
+  // for a byte are every listed site plus every node heard, or uploading as a
+  // gateway, in the last activeHours (a node heard once and then gone quiet
+  // stops competing once it leaves that window). The uploading gateway and the packet's sender are
+  // never candidates: neither can be the last relay into that gateway.
+  //
+  // One candidate: it gets the credit if it is a site. Several: the relay is
+  // the last hop into the gateway, so prefer the candidate with evidence of
+  // reaching that gateway in one hop, namely its own packets uploaded by that
+  // gateway at 0 hops inside the active window (heardBy[gw].hops === 0). Only
+  // a clear winner (exactly one candidate with that evidence) is credited;
+  // otherwise the byte stays ambiguous. A credited relay only marks the site
+  // as heard (last heard and activity); it never adds a heardBy link, so a
+  // credit can never become evidence for a later one.
+  const reachesInOneHop = (id, gw, since) => {
+    const h = nodes.get(id)?.heardBy?.[gw];
+    return !!h && typeof h === 'object' && h.hops === 0 && (h.hopsAt ?? h.at) >= since;
+  };
+
+  const relayOwner = (byte, t, gw = null, from = null) => {
     const since = t - opt.activeHours * HOUR;
     const candidates = new Set(infra.keys());
     for (const [id, n] of nodes) if (n.lastHeard >= since) candidates.add(id);
     for (const [id, g] of gateways) if (g.lastUpload >= since) candidates.add(id);
-    for (const id of not) candidates.delete(id);
+    const matches = [...candidates].filter((id) => id !== gw && id !== from && (parseInt(id.slice(1), 16) & 0xff) === byte);
     let owner = null;
-    for (const id of candidates) {
-      if ((parseInt(id.slice(1), 16) & 0xff) !== byte) continue;
-      if (owner) return null;
-      owner = id;
+    if (matches.length === 1) owner = matches[0];
+    else if (matches.length > 1 && gw) {
+      const near = matches.filter((id) => reachesInOneHop(id, gw, since));
+      if (near.length === 1) owner = near[0];
     }
     return owner && infra.has(owner) ? owner : null;
   };
@@ -248,7 +261,7 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
 
     // The relay byte names whoever transmitted the copy the gateway heard.
     if (p.relayNode !== undefined && hops !== null && hops > 0) {
-      const owner = relayOwner(p.relayNode & 0xff, t, [from, gw]);
+      const owner = relayOwner(p.relayNode & 0xff, t, gw || null, from);
       if (owner) markInfra(owner, t);
     }
 
