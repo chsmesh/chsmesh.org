@@ -26,13 +26,20 @@ nodes on the mesh ── RF ──► gateways (members' nodes with MQTT uplink)
 | Section | Source |
 | --- | --- |
 | Nodes heard (24 h) | Any packet a gateway uploaded from the node |
-| Infrastructure up | Sites in `services/status/infrastructure.json`. *Up* = heard in the last 6 h, *stale* = within 24 h, *down* = longer ago. *Unseen* (shown as "Not yet seen") = never heard and added to the list less than 7 days ago; after that a never-heard site is *down*. Unseen sites are left out of the headline count (`infrastructureUnseen` in the totals). Heard means its own packet was uploaded, it uploaded as a gateway, or it relayed a packet (its last ID byte in the relay field, credited when no other site, or node heard or uploading as a gateway in the last 24 h, shares that byte, or, when several do, to the only one whose own packets that same gateway uploaded at 0 hops in the last 24 h; otherwise nobody is credited. A relay credit only counts as heard, it never adds a gateway link) |
+| Infrastructure up | Sites in `services/status/infrastructure.json`. *Up* = heard in the last 6 h, *stale* = within 24 h, *down* = longer ago. *Unseen* (shown as "Not yet seen") = never heard and added to the list less than 7 days ago; after that a never-heard site is *down*. Unseen sites are left out of the headline count (`infrastructureUnseen` in the totals). Heard means its own packet was uploaded, it uploaded as a gateway, or it relayed a packet (its last ID byte in the relay field, credited when no other site, or node heard or uploading as a gateway in the last 24 h, shares that byte, not counting the uploading gateway and the packet's sender, which cannot be the relay. When several share it, the credit goes to the only one whose own packets that same gateway uploaded at 0 hops in the last 6 h, unless another of them might also be one hop from that gateway (heard by it in the last 24 h directly, or with an unknown hop count); otherwise nobody is credited. A relay credit only counts as heard, it never adds a gateway link) |
 | Last 7 days bars | One 3-hour block each, filled when the site was heard |
 | Channel busy | `channelUtilization` from nodes' own device telemetry on LongFast (median of reports in the last 2 h; per site in the table) |
 | Activity | Packets per hour, each packet counted once however many gateways uploaded it |
 | Hops travelled | `hop_start - hop_limit` when a gateway heard the packet |
 | Map | Positions from LongFast position packets and map reports, rounded to 2 decimal places (about 1 km) |
 | Gateways | Nodes that uploaded in the last 24 h; online = within 30 min |
+
+Known limit of the relay credit: the relay field carries only one byte, so a
+site can be credited for a relay that another node sent. That needs a node
+with the same last byte whose relays reach a gateway while none of its own
+packets have been uploaded for 24 h. A site that is down could then show as up.
+Two sites that share a last byte are credited for relaying each other's
+packets, and otherwise only when the one-hop evidence above picks one of them.
 
 ## Privacy
 

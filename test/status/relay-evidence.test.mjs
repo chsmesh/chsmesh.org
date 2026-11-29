@@ -73,6 +73,52 @@ test('evidence must be at the uploading gateway and inside the active window', (
   assert.equal(s2.site(B).lastHeard, old, 'a direct reception older than activeHours is not evidence');
 });
 
+test('a listed site with one-hop evidence beats an active unlisted lookalike (#82)', () => {
+  const now = { t: Date.parse('2026-11-28T12:00:00Z') };
+  const store = createStore({ infrastructure: [INFRA[0]], root: ROOT, now: () => now.t });
+  let id = 1;
+  const up = (from, gw, extra = {}) =>
+    store.ingest(`${ROOT}/2/e/LongFast/${gw}`, { gatewayId: '', packet: { from, id: id++, hopStart: 3, hopLimit: 3, decoded: null, encrypted: null, ...extra } });
+  up(0xe20c4c89, GW); // the site, direct at GW
+  up(0x00000089, GW2); // an unlisted node with the same byte, active, never heard by GW
+  now.t += 2 * HOUR;
+  up(0x0a0b0c0d, GW, { hopLimit: 1, relayNode: 0x89 });
+  const a = store.snapshot().infrastructure[0];
+  assert.equal(a.lastHeard, new Date(now.t).toISOString(), 'the site is credited for the relay');
+});
+
+test('a site that went off air stops winning ties once its evidence is older than "up"', () => {
+  const { up, relayed, site, advance } = setup();
+  up(0xe20c4c89); // A direct at GW, then A dies
+  advance(20 * HOUR);
+  up(0x00000089, { gw: GW2 }); // B is active elsewhere and is the real relay
+  const before = [site(A).lastHeard, site(B).lastHeard];
+  relayed();
+  assert.deepEqual([site(A).lastHeard, site(B).lastHeard], before, 'a 20 h old direct reception is not evidence');
+  assert.equal(site(A).status, 'stale');
+});
+
+test('a candidate the gateway heard with an unknown hop count keeps the byte ambiguous', () => {
+  const { up, relayed, site, advance } = setup();
+  up(0xe20c4c89); // A direct at GW
+  up(0x00000089, { hopStart: 0, hopLimit: 0 }); // B at hop limit 0: hops unknown, yet it can only be direct
+  const before = [site(A).lastHeard, site(B).lastHeard];
+  advance(2 * HOUR);
+  relayed();
+  assert.deepEqual([site(A).lastHeard, site(B).lastHeard], before, 'B may be one hop from GW too, so nobody is credited');
+});
+
+test('a candidate heard directly by the gateway, but too long ago to count, still blocks the tie', () => {
+  const { up, relayed, site, advance } = setup();
+  up(0x00000089); // B direct at GW
+  advance(10 * HOUR);
+  up(0xe20c4c89); // A direct at GW, fresh
+  const before = [site(A).lastHeard, site(B).lastHeard];
+  advance(HOUR);
+  relayed();
+  assert.deepEqual([site(A).lastHeard, site(B).lastHeard], before);
+});
+
 test('a relayed copy (hops > 0) of a candidate is not one-hop evidence', () => {
   const { up, relayed, site, advance } = setup();
   up(0x00000089, { hopStart: 3, hopLimit: 2 }); // B heard by GW through a relay
