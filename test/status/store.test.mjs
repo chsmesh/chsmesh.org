@@ -141,6 +141,32 @@ test('a node heard once blocks a relay byte only while it is active', () => {
   assert.equal(store2.snapshot().infrastructure.find((r) => r.id === '!e20c4c89').status, 'unseen');
 });
 
+test('the sender and the hearing gateway never block a relay byte, an uploading gateway does', () => {
+  const relayed = (from, id) => ({ gatewayId: '', packet: { from, id, hopStart: 3, hopLimit: 2, relayNode: 0x89, decoded: null, encrypted: null } });
+  const dt1 = (store) => store.snapshot().infrastructure.find((r) => r.id === '!e20c4c89');
+
+  // The sender shares the byte, but with hops > 0 it did not transmit this copy.
+  let now = clockAt('2026-11-14T15:00:00Z');
+  let store = createStore({ infrastructure: INFRA, root: ROOT, now });
+  store.ingest(topic('LongFast'), relayed(0x00000089, 1));
+  assert.equal(dt1(store).status, 'up');
+
+  // Nor did the gateway that heard it.
+  store = createStore({ infrastructure: INFRA, root: ROOT, now });
+  store.ingest(topic('LongFast', '!11111189'), relayed(0x12345678, 1));
+  assert.equal(dt1(store).status, 'up');
+
+  // A same-byte gateway that is still uploading blocks the credit, even
+  // though its own packets were last heard more than 24 h ago.
+  now = clockAt('2026-11-14T15:00:00Z');
+  store = createStore({ infrastructure: INFRA, root: ROOT, now });
+  store.ingest(topic('LongFast'), { gatewayId: '', packet: { from: 0x11111189, id: 1, hopStart: 3, hopLimit: 3, decoded: null, encrypted: null } });
+  now.advance(30 * 3600_000);
+  store.ingest(topic('LongFast', '!11111189'), { gatewayId: '', packet: { from: 0x12345678, id: 2, hopStart: 3, hopLimit: 3, decoded: null, encrypted: null } });
+  store.ingest(topic('LongFast'), relayed(0x12345678, 3));
+  assert.equal(dt1(store).status, 'unseen');
+});
+
 test('a never-heard site is unseen for the grace period, then down, and stays out of the headline count', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });
