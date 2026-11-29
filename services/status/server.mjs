@@ -14,7 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MqttSubscriber, topicMatches } from './mqtt.mjs';
+import { MqttSubscriber, topicMatches, isValidTopicFilter } from './mqtt.mjs';
 import { decodeServiceEnvelope } from './mesh.mjs';
 import { createStore } from './store.mjs';
 
@@ -28,11 +28,18 @@ const MQTT_PASSWORD = env('STATUS_MQTT_PASSWORD');
 const MQTT_ROOT = env('STATUS_MQTT_ROOT', 'msh/US/SC/LoCo').replace(/\/+$/, '');
 // Optional LoCoMesh feeder reports (JSON), e.g.
 // `locomesh/feed/+/rx,locomesh/feed/+/nodedb`. Off unless set; the broker login
-// needs read access to these topics too.
+// needs read access to these topics too. A malformed filter is dropped with a
+// warning: sent to the broker it would close the connection, and with it the
+// root subscription.
 const FEED_TOPICS = env('STATUS_FEED_TOPICS')
   .split(',')
   .map((s) => s.trim())
-  .filter((s) => s && !s.startsWith(`${MQTT_ROOT}/`) && s !== '#');
+  .filter((s) => s && !s.startsWith(`${MQTT_ROOT}/`) && s !== '#')
+  .filter((s) => {
+    if (isValidTopicFilter(s)) return true;
+    console.warn(`STATUS_FEED_TOPICS: ignoring "${s}", not a valid MQTT topic filter ('+' and '#' must be whole levels, '#' only last).`);
+    return false;
+  });
 const DATA_DIR = env('STATUS_DATA_DIR', '/data');
 const STATE_FILE = path.join(DATA_DIR, 'status-state.json');
 const SAVE_EVERY_MS = 5 * 60_000;

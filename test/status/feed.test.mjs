@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../services/status/store.mjs';
-import { subscribePacket, topicMatches, splitPackets } from '../../services/status/mqtt.mjs';
+import { subscribePacket, topicMatches, isValidTopicFilter, splitPackets } from '../../services/status/mqtt.mjs';
 
 const ROOT = 'msh/US/SC/LoCo';
 const INFRA = [
@@ -17,6 +17,9 @@ function clockAt(iso) {
   return now;
 }
 
+const TS = (iso) => Date.parse(iso) / 1000;
+const NOON = TS('2026-11-28T12:00:00Z');
+
 const site = (s, id) => s.infrastructure.find((r) => r.id === id);
 
 test('a feeder hearing a router over the air marks it up, labelled as feeder evidence', () => {
@@ -26,7 +29,7 @@ test('a feeder hearing a router over the air marks it up, labelled as feeder evi
   // feeder reports it never shows as heard.
   assert.equal(site(store.snapshot(), '!f196051c').status, 'unseen');
 
-  const r = store.ingestFeed(FEED('starleaf', 'rx'), { from: 0xf196051c, id: 77, rssi: -112, snr: -6.5, hops: 0, via_mqtt: false, text: 'never kept' });
+  const r = store.ingestFeed(FEED('starleaf', 'rx'), { ts: NOON, from: 0xf196051c, id: 77, rssi: -112, snr: -6.5, hops: 0, via_mqtt: false, text: 'never kept' });
   assert.deepEqual(r, { from: '!f196051c', credited: true });
 
   const s = store.snapshot();
@@ -46,11 +49,11 @@ test('a feeder hearing a router over the air marks it up, labelled as feeder evi
 test('via_mqtt copies, downlinks without a signal report and non-infrastructure senders are not credited', () => {
   const now = clockAt('2026-11-28T12:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });
-  assert.equal(store.ingestFeed(FEED('a', 'rx'), { from: '!f196051c', id: 1, rssi: -90, snr: 5, via_mqtt: true }).reason, 'via_mqtt');
-  assert.equal(store.ingestFeed(FEED('a', 'rx'), { from: '!f196051c', id: 2, hops: 0 }).reason, 'no signal report');
-  assert.equal(store.ingestFeed(FEED('a', 'rx'), { from: '!f196051c', id: 3, rssi: 0, snr: 0 }).reason, 'no signal report');
-  assert.equal(store.ingestFeed(FEED('a', 'rx'), { from: 'bogus', id: 4, rssi: -90 }).reason, 'no sender');
-  assert.equal(store.ingestFeed(FEED('a', 'rx'), { from: '!12345678', id: 5, rssi: -90, snr: 2 }).credited, false);
+  assert.equal(store.ingestFeed(FEED('a', 'rx'), { ts: NOON, from: '!f196051c', id: 1, rssi: -90, snr: 5, via_mqtt: true }).reason, 'via_mqtt');
+  assert.equal(store.ingestFeed(FEED('a', 'rx'), { ts: NOON, from: '!f196051c', id: 2, hops: 0 }).reason, 'no signal report');
+  assert.equal(store.ingestFeed(FEED('a', 'rx'), { ts: NOON, from: '!f196051c', id: 3, rssi: 0, snr: 0 }).reason, 'no signal report');
+  assert.equal(store.ingestFeed(FEED('a', 'rx'), { ts: NOON, from: 'bogus', id: 4, rssi: -90 }).reason, 'no sender');
+  assert.equal(store.ingestFeed(FEED('a', 'rx'), { ts: NOON, from: '!12345678', id: 5, rssi: -90, snr: 2 }).credited, false);
   assert.equal(store.ingestFeed(FEED('a', 'status'), { state: 'online' }).ignored, true);
   const s = store.snapshot();
   assert.equal(site(s, '!f196051c').status, 'unseen');
@@ -80,12 +83,12 @@ test('feeder nodedb last_heard credits infrastructure, skipping via_mqtt, future
 test('gateway evidence newer than the feeder wins the label; feeder state survives a restart', () => {
   const now = clockAt('2026-11-28T12:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });
-  store.ingestFeed(FEED('a', 'rx'), { from: '!e20c4c89', id: 9, snr: -2 });
+  store.ingestFeed(FEED('a', 'rx'), { ts: NOON, from: '!e20c4c89', id: 9, snr: -2 });
   now.advance(60_000);
   store.ingest(`${ROOT}/2/e/LoCo-Chat/!3d506c26`, { packet: { from: 0xe20c4c89, id: 10, hopStart: 3, hopLimit: 3 } });
   assert.equal(site(store.snapshot(), '!e20c4c89').lastHeardSource, 'gateway');
 
-  store.ingestFeed(FEED('a', 'rx'), { from: '!f196051c', id: 11, rssi: -120 });
+  store.ingestFeed(FEED('a', 'rx'), { ts: NOON + 60, from: '!f196051c', id: 11, rssi: -120 });
   const copy = createStore({ infrastructure: INFRA, root: ROOT, now });
   assert.equal(copy.load(JSON.parse(JSON.stringify(store.serialize()))), true);
   const w = site(copy.snapshot(), '!f196051c');
@@ -108,4 +111,34 @@ test('subscriber subscribes to several filters in one packet; topic filters matc
   assert.equal(topicMatches('locomesh/feed/+/rx', 'locomesh/feed/a/b/rx'), false);
   assert.equal(topicMatches('locomesh/feed/#', 'locomesh/feed/a/b/rx'), true);
   assert.equal(topicMatches('locomesh/feed/+', 'locomesh/feed'), false);
+});
+
+test('a spooled rx report delivered late is dated by the feeder, not by its arrival', () => {
+  const now = clockAt('2026-11-28T12:00:00Z');
+  const store = createStore({ infrastructure: INFRA, root: ROOT, now });
+  const rx = (ts, extra = {}) => store.ingestFeed(FEED('a', 'rx'), { ts, from: '!f196051c', id: 1, rssi: -100, snr: 3, ...extra });
+
+  // Heard two days ago, delivered now: credited at the time it was heard.
+  assert.deepEqual(rx(TS('2026-11-26T12:00:00Z')), { from: '!f196051c', credited: true });
+  const w = site(store.snapshot(), '!f196051c');
+  assert.equal(w.lastHeard, '2026-11-26T12:00:00.000Z');
+  assert.notEqual(w.status, 'up');
+  assert.equal(w.activity.at(-1), 0);
+
+  // No timestamp, older than retention, or too far in the future: ignored.
+  assert.equal(store.ingestFeed(FEED('a', 'rx'), { from: '!f196051c', id: 2, rssi: -100 }).reason, 'no usable timestamp');
+  assert.equal(rx(TS('2026-11-10T12:00:00Z')).reason, 'no usable timestamp');
+  assert.equal(rx(TS('2026-11-28T13:00:00Z')).reason, 'no usable timestamp');
+  assert.equal(site(store.snapshot(), '!f196051c').lastHeard, '2026-11-26T12:00:00.000Z');
+
+  // A feeder clock slightly ahead is believed, clamped to our own time.
+  assert.equal(rx(NOON + 120).credited, true);
+  assert.equal(site(store.snapshot(), '!f196051c').lastHeard, '2026-11-28T12:00:00.000Z');
+});
+
+test('malformed topic filters are recognised before they reach the broker', () => {
+  for (const ok of ['locomesh/feed/+/rx', 'locomesh/feed/#', '+/+/x', '#', 'a', '/a/'])
+    assert.equal(isValidTopicFilter(ok), true, ok);
+  for (const bad of ['locomesh/feed/#/rx', 'locomesh/feed/+rx', 'a/b#', 'a/x+/b', 'a/#/', '', 'a\0b', null])
+    assert.equal(isValidTopicFilter(bad), false, String(bad));
 });

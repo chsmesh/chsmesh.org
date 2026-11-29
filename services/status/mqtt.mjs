@@ -57,6 +57,20 @@ export function subscribePacket(packetId, topics) {
   return packet((TYPE.SUBSCRIBE << 4) | 0x02, id, ...filters);
 }
 
+/**
+ * Is this a well-formed MQTT topic filter? '+' and '#' must each be a whole
+ * level, and '#' only the last one. A broker drops the connection on a
+ * malformed filter, so check before subscribing.
+ */
+export function isValidTopicFilter(filter) {
+  if (typeof filter !== 'string' || !filter || filter.includes('\0') || Buffer.byteLength(filter) > 65535) return false;
+  const levels = filter.split('/');
+  return levels.every((level, i) => {
+    if (level === '#') return i === levels.length - 1;
+    return level === '+' || !/[+#]/.test(level);
+  });
+}
+
 /** MQTT topic filter match ('+' one level, '#' the rest). */
 export function topicMatches(filter, topic) {
   const f = String(filter).split('/');

@@ -140,6 +140,15 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     const s = String(v ?? '').toLowerCase();
     return GATEWAY_ID.test(s) ? s : null;
   };
+  // A feeder's own timestamp (epoch seconds) as ms, or null when it is missing,
+  // ahead of our clock by more than the allowed skew, or older than retention.
+  // Feeders spool reports while offline and send them later, so the time a
+  // report arrives says nothing about when the reception happened.
+  const feedTime = (seconds, t) => {
+    const ms = Number(seconds) * 1000;
+    if (!Number.isFinite(ms) || ms <= 0 || ms > t + FEED_SKEW_MS || t - ms > opt.retentionDays * DAY) return null;
+    return Math.min(ms, t);
+  };
   const signal = (x) => typeof x === 'number' && Number.isFinite(x) && x !== 0;
 
   // Last byte of each infrastructure node, for crediting relays. A byte shared
@@ -259,7 +268,9 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
    * <prefix>/<member>/nodedb. Only infrastructure sites are credited, and only
    * for reception over the air: via_mqtt copies, and rx copies with neither SNR
    * nor RSSI (MQTT downlinks injected into the feeder's node), are ignored.
-   * Feeder reports never add nodes, gateways or packet counts; those stay
+   * A reception is dated by the feeder's own clock (rx `ts`, nodedb
+   * `last_heard`), not by when the report arrives: feeders spool reports while
+   * offline and send them later. Feeder reports never add nodes, gateways or packet counts; those stay
    * "heard by gateways". Returns what was credited, for tests and logs.
    */
   function ingestFeed(topic, msg) {
@@ -271,8 +282,10 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
       if (!from) return { ignored: true, reason: 'no sender' };
       if (msg.via_mqtt) return { ignored: true, reason: 'via_mqtt' };
       if (!signal(msg.snr) && !signal(msg.rssi)) return { ignored: true, reason: 'no signal report' };
+      const heard = feedTime(msg.ts, t);
+      if (heard === null) return { ignored: true, reason: 'no usable timestamp' };
       lastFeedAt = t;
-      return { from, credited: markFeed(from, t) };
+      return { from, credited: markFeed(from, heard) };
     }
     if (kind === 'nodedb') {
       const credited = [];
@@ -280,9 +293,9 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
         if (!n || typeof n !== 'object' || n.via_mqtt) continue;
         const id = feedNodeId(n.id);
         if (!id || !infra.has(id)) continue;
-        const heard = Number(n.last_heard) * 1000;
-        if (!Number.isFinite(heard) || heard <= 0 || heard > t + FEED_SKEW_MS || t - heard > opt.retentionDays * DAY) continue;
-        markFeed(id, Math.min(heard, t));
+        const heard = feedTime(n.last_heard, t);
+        if (heard === null) continue;
+        markFeed(id, heard);
         credited.push(id);
       }
       lastFeedAt = t;
