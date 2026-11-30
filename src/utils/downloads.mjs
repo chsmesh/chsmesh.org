@@ -1,8 +1,8 @@
 /**
  * Names and URLs of the offline PDF downloads, shared by the pages that link to
  * them, the script that generates them (scripts/build-pdfs.mjs) and the tests.
- * Plain JS for the same reason as href.mjs: `npm test` imports it on Node 20,
- * which cannot strip types. It is also bundled into the handbook page's client
+ * Plain JS for the same reason as href.mjs: `npm test` imports it directly.
+ * It is also bundled into the handbook page's client
  * script, so it must not import anything from Node.
  *
  * The PDFs are not in git and `astro build` does not produce them: the image

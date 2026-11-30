@@ -1,7 +1,7 @@
 /**
  * Glossary helpers shared by `astro.config.mjs`, the `/glossary/` page and the
- * tests. Plain JS for the same reason as href.mjs: `npm test` imports it on
- * Node 20, which cannot strip types.
+ * tests. Plain JS for the same reason as href.mjs: `npm test` imports it
+ * directly.
  */
 import fs from 'node:fs';
 import path from 'node:path';

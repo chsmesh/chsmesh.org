@@ -43,6 +43,8 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "fflate": "0.7.5"
+    "satori": {
+      "fflate": "0.7.5"
+    }
   }
 }

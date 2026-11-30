@@ -22,7 +22,7 @@ const resolveHref = (href: string) => resolveLink(href, site.links);
 const now = new Date();
 const upcomingMeetups = allMeetups
   .filter((m) => isUpcomingMeetup(m.data, now))
-  .sort((a, b) => a.data.date.getTime() - b.data.date.getTime())
+  .sort((a, b) => a.data.date.getTime() - b.data.date.getTime() || a.id.localeCompare(b.id))
   .slice(0, 3);
 
 const featuredGuides = allGuides

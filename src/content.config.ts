@@ -3,10 +3,19 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { validateFlow } from './utils/troubleshooting.mjs';
 
-// Every collection is a folder under src/content/. An entry's id is its file
-// name without the extension, which is also its URL slug or page anchor.
+// Every collection is a folder under src/content/. A markdown entry's id is its
+// file name without the extension, slugified (lower-cased, punctuation
+// dropped); it is the entry's URL slug.
 const markdown = (folder: string) => glob({ pattern: '**/[^_]*.md', base: `./src/content/${folder}` });
-const json = (folder: string) => glob({ pattern: '**/[^_]*.json', base: `./src/content/${folder}` });
+// A JSON entry's id is its file name exactly, minus the extension: it is the
+// entry's anchor on its page, and src/utils/glossary.mjs builds links from the
+// file name without slugifying it.
+const json = (folder: string) =>
+  glob({
+    pattern: '**/[^_]*.json',
+    base: `./src/content/${folder}`,
+    generateId: ({ entry }) => entry.replace(/\.json$/, ''),
+  });
 
 // Meetups collection - community events and gatherings
 const meetups = defineCollection({
