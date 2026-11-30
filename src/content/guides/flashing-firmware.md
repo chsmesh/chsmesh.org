@@ -5,9 +5,10 @@ difficulty: beginner
 category: getting-started
 order: 3
 readingTime: 10
-lastUpdated: 2026-04-21
+lastUpdated: 2026-11-29
 handbook: true
 prerequisites:
+  - The antenna attached to the radio before it gets any power, USB included
   - A Meshtastic-compatible device
   - USB cable (data capable, not charge-only)
   - Chrome or Edge browser (Web Serial is not supported in Firefox or Safari)
@@ -17,7 +18,13 @@ prerequisites:
 
 Flashing firmware is how you install or update the Meshtastic software on your device. Thanks to the web flasher, this is now incredibly easy - no coding or command line required.
 
+**You may not need to flash at all.** If your radio already runs Meshtastic, you can skip this guide. You can tell because it shows the Meshtastic logo when it powers on, or the Meshtastic app finds it over Bluetooth. Go straight to [Join the Charleston Mesh](/guides/join-the-charleston-mesh/), and come back here when you want to update.
+
 ## Before You Start
+
+### Attach the Antenna First
+
+**Attach the antenna before you power the radio on, and that includes plugging in the USB cable.** Transmitting without one can damage the radio chip.
 
 ### Check Your USB Cable
 
@@ -32,9 +39,11 @@ Flashing firmware is how you install or update the Meshtastic software on your d
 Know exactly which device you have:
 - **Heltec V3** (not V2!)
 - **LilyGo T-Beam** (note the version: Supreme, S3, etc.)
-- **LilyGo T-Echo** (nRF52840 — uses UF2, not esptool)
+- **LilyGo T-Echo** (built on an nRF52 chip, so you install firmware by dragging a file onto it instead of clicking "Flash")
 - **RAK WisBlock** (specify core module, e.g. RAK4631)
-- **B&Q Station G2 / Nano G2 Ultra** (ESP32-S3 vs. nRF52840 — different flashing flows)
+- **B&Q Station G2 / Nano G2 Ultra** (these two are flashed differently: the Station G2 like a Heltec or T-Beam, the Nano G2 Ultra by dragging a file onto it)
+
+Pick the exact model in the web flasher and it shows the right steps for that radio. The drag-and-drop method is described under [Alternative Methods](#alternative-methods) below.
 
 Using the wrong firmware can brick your device.
 
@@ -73,8 +82,10 @@ Go to [flasher.meshtastic.org](https://flasher.meshtastic.org) in Chrome or Edge
 
 After flashing:
 1. Your device should reboot automatically
-2. The screen should show the Meshtastic logo
-3. It will display firmware version and node info
+2. The screen (if your radio has one) should show the Meshtastic logo
+3. It will then display the firmware version and node info
+
+A radio with no screen gives no sign on its own. Open the Meshtastic app and check that it finds the radio.
 
 ## Troubleshooting
 
@@ -111,30 +122,40 @@ If you accidentally flashed the wrong device type:
 
 ## Alternative Methods
 
-### esptool (Command Line)
+### Install script (command line, ESP32 radios only)
 
-For advanced users or if web flasher fails (ESP32-based devices only — nRF52 boards use UF2 drag-and-drop):
+For advanced users, or if the web flasher fails. This works only on ESP32-based radios such as the Heltec V3 and T-Beam. For nRF52 radios, use the drag-and-drop method below.
+
+Do not write firmware files to the radio by hand with `esptool`. An ESP32 radio needs several files written to the right places, and the wrong file in the wrong place leaves a radio that will not boot. Every firmware release includes a script that does it correctly, and refuses a file it should not write.
+
+1. Set up Python and `esptool` as described in the official [Flashing with the CLI](https://meshtastic.org/docs/getting-started/flashing-firmware/esp32/cli-script/) page. On Linux and macOS the script also needs `jq`, and stops with a message if it is missing.
+2. From the [current stable firmware release](https://github.com/meshtastic/firmware/releases/latest), open **Assets** and download the zip for your radio's chip, for example `firmware-esp32s3-…zip` for a Heltec V3. Unzip it.
+3. Unplug any other USB serial devices, then plug in the radio.
+4. Open a terminal in the unzipped folder and run the script, giving it the file for your board that ends in `.factory.bin`:
+
+On Linux and macOS:
 
 ```bash
-# Install esptool
-pip install esptool
-
-# Erase flash
-esptool --chip esp32s3 erase_flash
-
-# Flash firmware (download .bin files first)
-esptool --chip esp32s3 write_flash 0x0 firmware.bin
+./device-install.sh -f firmware-BOARD-VERSION.factory.bin
 ```
 
-### nRF52 UF2 flashing
+On Windows:
 
-nRF52-based devices (T-Echo, RAK WisBlock, Nano G2 Ultra) expose a mass-storage drive when double-tapping the reset button. Drag the `.uf2` file onto that drive to flash — no tool required.
+```bat
+device-install.bat -f firmware-BOARD-VERSION.factory.bin
+```
 
-### Meshtastic Flasher App
+Replace `BOARD` and `VERSION` with what is in the folder. For a Heltec V3 the file looks like `firmware-heltec-v3-2.7.26.54e0d8d.factory.bin`.
 
-A desktop app that provides similar functionality:
-- Download from [Meshtastic downloads page](https://meshtastic.org/downloads)
-- Good backup option if web flasher has issues
+Things to know:
+
+- The script erases the radio first, so its settings are lost. Set it up again afterwards.
+- Only the `.factory.bin` file works with this script. The official page's example leaves `.factory` out of the name, but the script stops if the name does not end in `.factory.bin`.
+- If more than one serial device is plugged in, add `-p` and the radio's port (for example `-p /dev/ttyUSB0` or `-p COM5`) so the script cannot touch the wrong one.
+
+### nRF52 drag-and-drop
+
+nRF52-based radios (T-Echo, RAK WisBlock, Nano G2 Ultra) need no flashing tool. Double-press the reset button and the radio shows up on your computer like a USB drive. Drag the firmware file, which ends in `.uf2`, onto that drive. The web flasher gives you the right file for your model.
 
 ## After Flashing
 
@@ -144,7 +165,7 @@ Your device is now running Meshtastic, but it needs configuration:
 2. **Pair via Bluetooth** - Your device will broadcast as "Meshtastic_XXXX"
 3. **Initial setup** - Set your region (US), name, etc.
 
-Continue to the [Initial Setup Guide](/guides/initial-setup) for next steps.
+Continue to [Join the Charleston Mesh](/guides/join-the-charleston-mesh/), the ten-minute version with the settings the local mesh uses. [Initial Device Setup](/guides/initial-setup/) explains each setting in more detail.
 
 ## Keeping Updated
 

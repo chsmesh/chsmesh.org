@@ -7,7 +7,7 @@ order: 1
 readingTime: 12
 prerequisites:
   - A Meshtastic radio already set up on the Charleston mesh
-lastUpdated: 2026-11-22
+lastUpdated: 2026-11-29
 handbook: true
 ---
 
@@ -110,7 +110,7 @@ Use **LongFast**, the public primary channel, for check-ins. It is the one chann
 
 ### When
 
-Check in at the **top of the hour**, and listen for the ten minutes after it. If everyone transmits and listens in the same window, radios running on batteries can rest in between, and you know when to expect a reply. Outside that window, send only what cannot wait.
+Check in at the **top of the hour**, and listen for the ten minutes after it. If everyone transmits and listens in the same window, people can put the phone down in between, and you know when to expect a reply. Outside that window, send only what cannot wait.
 
 ### What to send
 

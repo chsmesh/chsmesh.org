@@ -101,7 +101,7 @@
       "type": "fix",
       "id": "update",
       "title": "Update the app and the firmware",
-      "body": "The app and the firmware are released together, and a large gap between them causes connection failures.",
+      "body": "The app and the firmware are updated on separate schedules, so one can fall well behind the other. A large gap between them causes connection failures.",
       "steps": [
         "Update the Meshtastic app from your app store.",
         "Flash the current stable firmware over USB.",
