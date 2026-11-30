@@ -79,6 +79,7 @@ services:
       STATUS_MQTT_URL: ${STATUS_MQTT_URL:-mqtts://mqtt.locomesh.cc:8883}
       STATUS_MQTT_USERNAME: ${STATUS_MQTT_USERNAME:-chsmesh-status}
       STATUS_MQTT_PASSWORD: ${STATUS_MQTT_PASSWORD:-}
+      STATUS_FEED_TOPICS: ${STATUS_FEED_TOPICS:-}
     user: "1000:1000"
     read_only: true
     volumes:

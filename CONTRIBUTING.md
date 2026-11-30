@@ -31,6 +31,7 @@ Thank you for your interest in contributing to CHS Mesh! We welcome contribution
 - Test procedures before submitting
 - Specify difficulty level: `beginner`, `intermediate`, or `advanced`
 - Use standard categories: `getting-started`, `hardware`, `software`, `network`, or `troubleshooting`
+- Do not write setup steps that spell out the local region, preset or channel key. Those values live in `src/content/global/mesh.md`; set `meshSettings: true` in the guide's frontmatter to show them as a card with the channel QR code
 
 ### Glossary Terms
 
@@ -38,6 +39,13 @@ Thank you for your interest in contributing to CHS Mesh! We welcome contribution
 - Add a term as a `.json` file in `src/content/glossary/` (or through the CMS): `term`, a `definition` of 200 characters at most, and optionally `explanation`, `aliases`, and `related`
 - Write the definition for someone who has never used a radio; it is also the tooltip readers see in guides
 - Check that an alias is not a common word with another meaning - it will be linked wherever it first appears
+
+### Troubleshooting Steps
+
+- The troubleshooter at `/troubleshooting/` is data: one `.json` file per problem in `src/content/troubleshooting/` (or use the CMS). The README shows the format
+- Each question must have a yes or no answer, and every path must end in a fix or in "ask in Discord" with a list of what to include in the post
+- Keep a fix short: one paragraph on the likely cause, then numbered instructions. Link to the guide section that covers it instead of repeating it
+- `npm run check` and `npm test` report a step that leads nowhere, loops, or cannot be reached
 
 ### Meetup Events
 
