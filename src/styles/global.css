@@ -88,31 +88,45 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-weight: 600;
-  color: var(--color-neutral-900);
-  line-height: 1.25;
-}
+/*
+ * Element defaults for headings and links live in Tailwind's `base` layer.
+ * Anything unlayered beats every layered rule regardless of specificity, so
+ * leaving these outside a layer made them override utilities such as
+ * `text-white`, `text-lg` or `hover:text-white` on the element itself. In
+ * `base` they are only defaults: a utility class, or any of the component
+ * rules further down this (unlayered) sheet, wins.
+ *
+ * Link and button teal is primary-700, not primary-600: on white, neutral-50
+ * and primary-50, primary-600 text is 3.6-3.7:1 (fails WCAG AA); primary-700
+ * is 5.2-5.5:1.
+ */
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    font-weight: 600;
+    color: var(--color-neutral-900);
+    line-height: 1.25;
+  }
 
-h1 { font-size: 2.25rem; }
-h2 { font-size: 1.875rem; }
-h3 { font-size: 1.5rem; }
-h4 { font-size: 1.25rem; }
+  h1 { font-size: 2.25rem; }
+  h2 { font-size: 1.875rem; }
+  h3 { font-size: 1.5rem; }
+  h4 { font-size: 1.25rem; }
 
-@media (min-width: 768px) {
-  h1 { font-size: 3rem; }
-  h2 { font-size: 2.25rem; }
-  h3 { font-size: 1.875rem; }
-  h4 { font-size: 1.5rem; }
-}
+  @media (min-width: 768px) {
+    h1 { font-size: 3rem; }
+    h2 { font-size: 2.25rem; }
+    h3 { font-size: 1.875rem; }
+    h4 { font-size: 1.5rem; }
+  }
 
-a:not(.btn):not([class*="btn-"]) {
-  color: var(--color-primary-600);
-  transition: color 0.15s ease;
-}
+  a:not(.btn):not([class*="btn-"]) {
+    color: var(--color-primary-700);
+    transition: color 0.15s ease;
+  }
 
-a:not(.btn):not([class*="btn-"]):hover {
-  color: var(--color-primary-700);
+  a:not(.btn):not([class*="btn-"]):hover {
+    color: var(--color-primary-800);
+  }
 }
 
 /* Prose styling for markdown content */
@@ -183,12 +197,12 @@ a:not(.btn):not([class*="btn-"]):hover {
 }
 
 .prose a {
-  color: var(--color-primary-600);
+  color: var(--color-primary-700);
   text-decoration: underline;
 }
 
 .prose a:hover {
-  color: var(--color-primary-700);
+  color: var(--color-primary-800);
 }
 
 .prose img {
@@ -207,6 +221,23 @@ a:not(.btn):not([class*="btn-"]):hover {
   margin: 1rem 0;
 }
 
+/* Every markdown table is wrapped in this box by rehypeTableScroll.mjs. A
+   table cannot get narrower than its longest words, so on a phone it scrolls
+   sideways here instead of widening the whole page. */
+.prose .table-scroll {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.prose .table-scroll table {
+  margin: 0;
+}
+
+.prose .table-scroll:focus-visible {
+  outline: 2px solid var(--color-primary-700);
+  outline-offset: 2px;
+}
+
 .prose th, .prose td {
   border: 1px solid var(--color-neutral-200);
   padding: 0.5rem 0.75rem;
@@ -216,6 +247,14 @@ a:not(.btn):not([class*="btn-"]):hover {
 .prose th {
   background-color: var(--color-neutral-50);
   font-weight: 600;
+}
+
+/* On a phone the cell padding is what squeezes a three-column table; tighter
+   padding lets most of them fit without scrolling at all. */
+@media (max-width: 639px) {
+  .prose th, .prose td {
+    padding: 0.375rem 0.5rem;
+  }
 }
 
 .prose strong {
@@ -258,13 +297,14 @@ a:not(.btn):not([class*="btn-"]):hover {
   font-weight: 500;
   transition: all 0.2s ease;
   cursor: pointer;
-  background-color: var(--color-primary-600);
+  /* primary-700: a white label on primary-600 is only 3.7:1. */
+  background-color: var(--color-primary-700);
   color: white;
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
 }
 
 .btn-primary:hover {
-  background-color: var(--color-primary-700);
+  background-color: var(--color-primary-800);
   box-shadow: 0 1px 3px rgba(0,0,0,0.1);
 }
 
@@ -297,8 +337,8 @@ a:not(.btn):not([class*="btn-"]):hover {
   font-weight: 500;
   transition: all 0.2s ease;
   cursor: pointer;
-  border: 2px solid var(--color-primary-600);
-  color: var(--color-primary-600);
+  border: 2px solid var(--color-primary-700);
+  color: var(--color-primary-700);
   background: transparent;
 }
 
@@ -515,16 +555,28 @@ a:not(.btn):not([class*="btn-"]):hover {
   background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"), var(--hero-gradient);
 }
 
-/* Links inside a hero sit on the gradient. The global link colour above is
-   invisible there, and Tailwind colour utilities cannot override it because
-   they live in @layer utilities while this sheet is unlayered. */
+/* Links inside a hero sit on the gradient, where the default link teal is
+   invisible. This rule is unlayered on purpose, so it also outranks a colour
+   utility on such a link. */
 .hero a:not(.btn):not([class*="btn-"]) {
-  color: rgba(255, 255, 255, 0.85);
+  /* 0.92, not lower: at 0.85 the teal end of the gradient gives 4.4:1. */
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .hero a:not(.btn):not([class*="btn-"]):hover {
   color: white;
   text-decoration: underline;
+}
+
+/* The primary button is the same teal as the hero it sits on, so there it
+   inverts: white with dark teal text (7.6:1). */
+.hero .btn-primary {
+  background-color: white;
+  color: var(--color-primary-800);
+}
+
+.hero .btn-primary:hover {
+  background-color: var(--color-primary-50);
 }
 
 /* Guide prerequisites strip between the hero and the body. It needs its own
@@ -557,12 +609,12 @@ a:not(.btn):not([class*="btn-"]):hover {
 }
 
 .nav-link:hover {
-  color: var(--color-primary-600);
+  color: var(--color-primary-700);
   background-color: var(--color-neutral-100);
 }
 
 .nav-link-active {
-  color: var(--color-primary-600);
+  color: var(--color-primary-700);
   background-color: var(--color-primary-50);
 }
 
@@ -635,7 +687,7 @@ a:not(.btn):not([class*="btn-"]):hover {
 .stat-value {
   font-size: 1.875rem;
   font-weight: 700;
-  color: var(--color-primary-600);
+  color: var(--color-primary-700);
 }
 
 @media (min-width: 768px) {
@@ -657,6 +709,16 @@ a:not(.btn):not([class*="btn-"]):hover {
   border-radius: 0.75rem;
   overflow: hidden;
   border: 1px solid var(--color-neutral-200);
+}
+
+/* Leaflet's zoom buttons are 30px (26px without touch); 44px is the smallest
+   comfortable tap target. Two classes on the container outrank Leaflet's own
+   `.leaflet-touch .leaflet-bar a`, whichever stylesheet loads last. */
+.map-container.leaflet-container .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
 }
 
 /* Utilities */
@@ -1052,19 +1114,26 @@ a.ts-problem:not(.btn):focus-visible {
   font-size: 0.9375rem;
 }
 
+/* 44px tall so each control is an easy target for a thumb. */
 .ts-controls a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   text-decoration: underline;
 }
 
 /* A button on the hero gradient: .btn-outline is teal on teal there. */
 .hero-btn {
-  background-color: rgba(255, 255, 255, 0.14);
+  /* The white tint stays at 8%: any lighter a fill and the white label drops
+     below 4.5:1 at the teal end of the gradient. */
+  background-color: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.5);
   color: white;
 }
 
 .hero-btn:hover {
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: white;
+  color: var(--color-primary-800);
 }
 
 /* Field handbook (/handbook/) */
@@ -1400,6 +1469,11 @@ a.ts-problem:not(.btn):focus-visible {
 
   .prose table {
     font-size: 9.5pt;
+  }
+
+  /* Nothing scrolls on paper: let a wide table use the page instead. */
+  .prose .table-scroll {
+    overflow: visible;
   }
 
   /* Code: light, bordered, and wrapped instead of scrolled off the page. */
