@@ -389,6 +389,21 @@ jobs:
             | grep -i '^content-security-policy:' | grep -q "worker-src 'self' blob:;" \
             || { echo 'CSP worker-src does not allow blob: on /admin/' >&2; exit 1; }
 
+      - name: Smoke test - version.json names the commit that was built
+        run: |
+          # The image build has no git and no SOURCE_COMMIT build arg here,
+          # exactly like the Komodo build, so this is the check that
+          # .dockerignore lets through the .git files scripts/write-version.mjs
+          # reads. The Deploy workflow compares this file with the commit it
+          # released.
+          expected=$(git rev-parse HEAD)
+          commit=$(curl -fsS http://127.0.0.1:8080/version.json | jq -r .commit)
+          if [ "$commit" != "$expected" ]; then
+            echo "Expected /version.json to name $expected, got: $commit" >&2
+            exit 1
+          fi
+          echo "version.json names $commit."
+
       - name: Smoke test - legacy .md guide URL redirects to the clean URL
         run: |
           # nginx.conf rewrites the legacy `/guides/<name>.md/` URLs that are

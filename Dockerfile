@@ -41,10 +41,18 @@ ARG PUBLIC_TURNSTILE_SITE_KEY
 ENV PUBLIC_SUBMIT_BASE=$PUBLIC_SUBMIT_BASE
 ENV PUBLIC_TURNSTILE_SITE_KEY=$PUBLIC_TURNSTILE_SITE_KEY
 
+# The commit being built, served as /version.json so a release can be checked
+# against the commit CI passed (.github/workflows/deploy.yml). Optional: with
+# no build arg, scripts/write-version.mjs reads the commit from the .git files
+# that .dockerignore lets through, and stamps "unknown" if there are none.
+ARG SOURCE_COMMIT=unknown
+ENV SOURCE_COMMIT=$SOURCE_COMMIT
+
 # Build the static site, then print each guide and the field handbook to
 # dist/downloads/*.pdf. The pages link to those files, so a failure here must
-# fail the image build rather than ship dead download links.
-RUN npm run build && npm run build:pdf
+# fail the image build rather than ship dead download links. Last, stamp the
+# build with its commit.
+RUN npm run build && npm run build:pdf && node scripts/write-version.mjs
 
 # Stage 2: Serve with nginx
 FROM nginx:alpine@sha256:72ba65eb42c10344912a84ff42408db7d34f2feb642204570ab8fc5ffd29f1d3 AS runtime
