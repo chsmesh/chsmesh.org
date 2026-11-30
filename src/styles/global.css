@@ -1621,14 +1621,18 @@ main:focus {
 }
 
 /* Heading sizes that do not follow the element. Headings that moved up the
-   outline for a correct hierarchy (footer columns, guide prerequisites,
-   status banners) keep the size they had as an h4 / h3. */
-.heading-sm { font-size: 1.25rem; }
-.heading-md { font-size: 1.5rem; }
+   outline for a correct hierarchy (guide prerequisites, status banners) keep
+   the size they had as an h4 / h3. On screen these sit in the components
+   layer so a size utility on the same heading wins; the print sizes below are
+   unlayered so they beat the unlayered print rules for h1-h4. */
+@layer components {
+  .heading-sm { font-size: 1.25rem; }
+  .heading-md { font-size: 1.5rem; }
 
-@media (min-width: 768px) {
-  .heading-sm { font-size: 1.5rem; }
-  .heading-md { font-size: 1.875rem; }
+  @media (min-width: 768px) {
+    .heading-sm { font-size: 1.5rem; }
+    .heading-md { font-size: 1.875rem; }
+  }
 }
 
 @media print {

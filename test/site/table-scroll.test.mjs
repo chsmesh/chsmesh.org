@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.mjs';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -52,10 +53,7 @@ test('should wrap a nested table once and leave other content alone', () => {
 });
 
 test('should register the table plugin and style its wrapper', () => {
-  const config = fs
-    .readFileSync(path.join(repoRoot, 'astro.config.mjs'), 'utf8')
-    .replace(/\/\/.*$/gm, '');
-  assert.match(config, /rehypePlugins:\s*\[[\s\S]*\brehypeTableScroll\b[\s\S]*\]/);
+  assert.ok(siteRehypePlugins().includes(rehypeTableScroll));
 
   const css = fs.readFileSync(path.join(repoRoot, 'src/styles/global.css'), 'utf8');
   assert.match(css, /\.prose \.table-scroll\s*\{[^}]*overflow-x:\s*auto/);
