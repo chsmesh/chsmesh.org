@@ -6,6 +6,7 @@ category: getting-started
 order: 4
 readingTime: 12
 prerequisites:
+  - The antenna attached to the radio before you power it on
   - Meshtastic firmware flashed to your device
   - Meshtastic app installed on your phone
 lastUpdated: 2026-11-22
@@ -28,9 +29,10 @@ Install the official Meshtastic app:
 
 ### Enable Bluetooth
 
-1. Turn on Bluetooth on your phone
-2. Power on your Meshtastic device
-3. Open the Meshtastic app
+1. Attach the antenna to the radio if it is not on already. Transmitting without one can damage the radio chip.
+2. Turn on Bluetooth on your phone
+3. Power on your Meshtastic device
+4. Open the Meshtastic app
 
 ### Pairing
 
