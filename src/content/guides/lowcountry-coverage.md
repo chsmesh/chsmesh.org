@@ -89,7 +89,7 @@ On flat ground everything is near the horizon, which suits a flatter pattern. Th
 
 A sensible rule here:
 
-- **Handhelds and indoor nodes:** the modest antenna in the [resources list](/resources/#resource-gizont-antenna) is plenty.
+- **Handhelds and indoor nodes:** the inexpensive antenna in the [resources list](/resources/#resource-gizont-antenna) is plenty.
 - **Home rooftop nodes:** 3 to 6 dBi.
 - **Tall relay sites:** 5 to 6 dBi, mounted dead vertical. Go higher only when the site's job is a long link to another high site, not local coverage.
 

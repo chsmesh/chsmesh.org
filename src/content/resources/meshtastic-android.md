@@ -1,6 +1,6 @@
 ---
 title: "Meshtastic Android App"
-description: "Official Android app for connecting to and configuring your Meshtastic device via Bluetooth."
+description: "Official Android app for connecting to and configuring your Meshtastic device, usually over Bluetooth."
 category: software
 order: 1
 featured: true
@@ -20,9 +20,9 @@ pros:
   - Full device configuration
   - Map view for nodes
   - Channel management
+  - Connects over Bluetooth, or over USB or your local network on radios that support it
 cons:
   - Android only
-  - Requires Bluetooth connection
 ---
 
 The official Meshtastic Android app is how most users interact with their devices. It provides:

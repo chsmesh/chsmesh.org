@@ -1,6 +1,6 @@
 ---
 title: "LilyGo T-Beam Supreme"
-description: "Feature-packed device with built-in GPS, 18650 battery, and excellent range. Great for tracking and outdoor use."
+description: "Built-in GPS, a screen and a holder for a swappable 18650 battery. Good for tracking and outdoor use."
 category: devices
 order: 2
 featured: true
@@ -17,17 +17,17 @@ links:
     type: docs
 pros:
   - Built-in GPS
-  - 18650 battery slot (swappable, high capacity)
+  - 18650 battery holder, so you can swap in a charged spare
   - Built-in OLED screen
-  - Excellent battery life
   - Well-documented
 cons:
   - Larger form factor
   - More expensive
   - 18650 battery sold separately, and the holder only fits unprotected flat-top cells
+  - Power-hungry ESP32 chip, so roughly a day per battery
 ---
 
-The T-Beam Supreme is the go-to choice when you need GPS tracking or extended battery life. The swappable 18650 battery means you can carry spares for multi-day use.
+The T-Beam Supreme is the one to choose when you need GPS tracking. Its 18650 battery is easy to swap, so you can carry charged spares for a longer trip.
 
 ## What's Included
 
