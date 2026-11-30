@@ -137,7 +137,18 @@ of this can see what is *in* a photo, which is what the extra items on the
 review checklist are for: look for house numbers, street signs, licence
 plates, a recognisable view of a home, and people. If a photo should not be
 published, delete it from the entry (and its file from the branch) before
-merging; closing the pull request and deleting the branch removes everything.
+merging.
+
+A submission is **public on GitHub from the moment its pull request opens**,
+before anyone has reviewed it: the moderation step decides what reaches the
+site, not what is visible in the repository. Closing the pull request and
+deleting the branch takes it out of the CMS and the branch list, but GitHub
+keeps the commit reachable through the pull request itself (`refs/pull/N/head`,
+the "Files changed" tab and raw file links). To remove something that must not
+stay public (a photo of someone's home, illegal material), close the pull
+request, delete the branch, and ask GitHub Support to remove the pull request
+and its cached views:
+<https://docs.github.com/en/site-policy/content-removal-policies/github-private-information-removal-policy>.
 
 The form asks for a neighborhood, never an address, and warns that a map link
 shows where the node is.
@@ -191,7 +202,13 @@ never contains front matter the form did not ask for.
 Three layers reduce spam before it reaches the queue:
 
 1. **Rate limits.** nginx allows 10 submissions per minute per address with a
-   short burst, and the service allows 5 per hour per address per form.
+   short burst, and the service allows 5 accepted submissions per hour per
+   address per form (an IPv6 /64 counts as one address; an attempt that fails
+   validation does not use one up). Across all visitors the service opens at
+   most 20 pull requests an hour, and it stops accepting content submissions
+   while 25 are still open and waiting for review, answering 503 until the
+   queue is worked down. Both numbers are constants at the top of
+   `services/submissions/server.mjs`.
 2. **A honeypot field.** Bots that fill every input are dropped silently.
    A relay host offer that trips it is still delivered, titled
    "Possible spam", because nothing else would record it.

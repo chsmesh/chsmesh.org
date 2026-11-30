@@ -25,7 +25,7 @@
 
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { KINDS, CONTACT_KINDS, SPECS, contactNotice, isPlainObject, validate, buildFile, slugify, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDate } from './lib.mjs';
+import { KINDS, CONTACT_KINDS, SPECS, contactNotice, createRateLimiter, isPlainObject, parseRequestTarget, rateLimitKey, submissionNotice, validate, buildFile, slugify, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDate } from './lib.mjs';
 
 const env = (name, fallback = '') => (process.env[name] ?? fallback).trim();
 
@@ -45,11 +45,23 @@ const MAX_BODY_BYTES = 64 * 1024;
 // `Secure` cookies are dropped by browsers over plain http, which would break
 // the OAuth state check when testing against http://localhost.
 const COOKIE_SECURE = SITE_ORIGIN.startsWith('https://') ? '; Secure' : '';
-const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 5 }; // per client IP per kind
+const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 5 }; // accepted submissions per client per kind
+// Every content submission is public on GitHub the moment its pull request
+// opens, before a moderator has seen it. These two caps bound what a spammer
+// with many addresses can put there: a ceiling on pull requests opened per
+// hour by everyone together, and a refusal to open more while this many
+// submissions are still waiting for review.
+const GLOBAL_LIMIT = { windowMs: 60 * 60 * 1000, max: 20 };
+const MAX_OPEN_SUBMISSIONS = 25;
+// Outbound calls are abandoned after this long, so a stalled upstream cannot
+// hold a request (and its body, up to 13 MB) in memory indefinitely. nginx
+// gives a build submission 60 s in all.
+const UPSTREAM_TIMEOUT_MS = 15_000;
 
 if (!SITE_ORIGIN) console.warn('SITE_ORIGIN is unset; cross-origin submissions will not be rejected and OAuth is disabled.');
 if (!GITHUB_TOKEN) console.warn('GITHUB_TOKEN is unset; submissions will be rejected with 503.');
 if (!DISCORD_WEBHOOK_URL) console.warn('DISCORD_WEBHOOK_URL is unset; relay host offers will be rejected with 503.');
+if (GITHUB_TOKEN && !TURNSTILE_SECRET) console.warn('TURNSTILE_SECRET is unset; anyone can open public pull requests with a script. Set it in production.');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -94,25 +106,11 @@ function clientIp(req) {
   return req.headers['x-real-ip'] || req.socket.remoteAddress || 'unknown';
 }
 
-const buckets = new Map();
-function rateLimited(key) {
-  const now = Date.now();
-  const hits = (buckets.get(key) ?? []).filter((t) => now - t < RATE_LIMIT.windowMs);
-  if (hits.length >= RATE_LIMIT.max) {
-    buckets.set(key, hits);
-    return true;
-  }
-  hits.push(now);
-  buckets.set(key, hits);
-  return false;
-}
+const perClient = createRateLimiter(RATE_LIMIT);
+const everyone = createRateLimiter(GLOBAL_LIMIT);
 setInterval(() => {
-  const now = Date.now();
-  for (const [key, hits] of buckets) {
-    const live = hits.filter((t) => now - t < RATE_LIMIT.windowMs);
-    if (live.length) buckets.set(key, live);
-    else buckets.delete(key);
-  }
+  perClient.sweep();
+  everyone.sweep();
 }, RATE_LIMIT.windowMs).unref();
 
 async function github(path, { method = 'GET', body } = {}) {
@@ -126,6 +124,7 @@ async function github(path, { method = 'GET', body } = {}) {
       ...(body ? { 'content-type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (res.status === 404 && method === 'GET') return null;
   if (!res.ok) {
@@ -151,6 +150,7 @@ async function verifyTurnstile(token, ip, kind) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ secret: TURNSTILE_SECRET, response: token, remoteip: ip }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     result = await res.json();
   } catch (error) {
@@ -170,21 +170,8 @@ async function notifyDiscord({ kind, title, email, prUrl, labelled }) {
   const res = await fetch(DISCORD_WEBHOOK_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      embeds: [
-        {
-          title: `New ${SPECS[kind].label.toLowerCase()} submission: ${title}`.slice(0, 256),
-          url: prUrl,
-          fields: [
-            { name: 'Pull request', value: prUrl },
-            { name: 'Submitter email', value: email },
-            ...(labelled
-              ? []
-              : [{ name: 'Not in the CMS', value: `Labelling failed. Add the \`${pullRequestLabels(kind)[0]}\` label on GitHub to show it under In review.` }]),
-          ],
-        },
-      ],
-    }),
+    body: JSON.stringify(submissionNotice({ kind, title, email, prUrl, labelled })),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!res.ok) console.error(`Discord webhook responded ${res.status}`);
   return res.ok;
@@ -233,6 +220,21 @@ async function commitWithAttachments(branch, baseSha, file, message) {
   await github(`${repo}/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: commit.sha } });
 }
 
+// How many public submissions are waiting for review. Read from GitHub so the
+// figure survives a restart, and recognised by the title this service gives
+// its pull requests rather than by label: labelling can fail, and an
+// unlabelled submission is still public. A count that cannot be read throws,
+// so the submission is refused rather than let past the cap.
+const SUBMISSION_TITLE_RE = new RegExp(`^(${KINDS.map((kind) => SPECS[kind].label).join('|')}) submission: `);
+async function openSubmissionCount() {
+  const open = await github(`/repos/${GITHUB_REPO}/pulls?state=open&base=${encodeURIComponent(GITHUB_BASE_BRANCH)}&per_page=100`);
+  if (!Array.isArray(open)) throw new Error('could not list open pull requests');
+  return open.filter((pr) => SUBMISSION_TITLE_RE.test(pr.title ?? '')).length;
+}
+// Pull requests being opened right now. They are not in GitHub's list yet, so
+// simultaneous submissions count each other toward the cap.
+let opening = 0;
+
 async function openPullRequest(kind, data, notes = []) {
   const today = zonedDate();
   const shortId = crypto.randomBytes(3).toString('hex');
@@ -242,13 +244,21 @@ async function openPullRequest(kind, data, notes = []) {
   // on the base branch and among open workflow branches (another pending
   // submission or CMS draft with the same title).
   const probe = buildFile(kind, data, { slug, today });
-  const [existingFile, existingBranch, base] = await Promise.all([
+  // Photos are named after the slug too. The commit would silently replace a
+  // file already at one of those paths (an editor's upload, say), so a taken
+  // photo name moves the slug the same way a taken entry name does.
+  // Each path is asked for by name (at most six): a directory listing stops
+  // at 1000 entries and would miss a collision in a large gallery.
+  const [existingFile, existingBranch, base, ...existingPhotos] = await Promise.all([
     github(`/repos/${GITHUB_REPO}/contents/${probe.path}?ref=${encodeURIComponent(GITHUB_BASE_BRANCH)}`),
     github(`/repos/${GITHUB_REPO}/git/ref/heads/${workflowBranch(kind, slug)}`),
     github(`/repos/${GITHUB_REPO}/git/ref/heads/${encodeURIComponent(GITHUB_BASE_BRANCH)}`),
+    ...(probe.attachments ?? []).map((attachment) =>
+      github(`/repos/${GITHUB_REPO}/contents/${attachment.path}?ref=${encodeURIComponent(GITHUB_BASE_BRANCH)}`)
+    ),
   ]);
   if (!base) throw new Error(`base branch ${GITHUB_BASE_BRANCH} not found`);
-  if (existingFile || existingBranch) slug = `${slug}-${shortId}`;
+  if (existingFile || existingBranch || existingPhotos.some(Boolean)) slug = `${slug}-${shortId}`;
 
   const createBranch = (name) =>
     github(`/repos/${GITHUB_REPO}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${name}`, sha: base.object.sha } });
@@ -318,16 +328,26 @@ async function handleSubmit(req, res, kind) {
   if (contactOnly ? !DISCORD_WEBHOOK_URL : !GITHUB_TOKEN) return send(res, 503, { ok: false, error: 'submissions are temporarily unavailable' });
 
   const ip = clientIp(req);
-  if (rateLimited(`${kind}:${ip}`)) return send(res, 429, { ok: false, error: 'too many submissions, try again later' });
+  const limitKey = `${kind}:${rateLimitKey(ip)}`;
+  // The slot is taken before anything is awaited, so simultaneous requests
+  // cannot all see room, and handed back if the submission is not accepted:
+  // a typo, a failed check or an outage on our side does not cost a real
+  // visitor one of their submissions. nginx bounds the attempts.
+  const refundClient = perClient.take(limitKey);
+  if (!refundClient) return send(res, 429, { ok: false, error: 'too many submissions, try again later' });
+  const refuse = (status, body) => {
+    refundClient();
+    return send(res, status, body);
+  };
 
   let payload;
   try {
     payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
   } catch (error) {
-    return send(res, error.status ?? 400, { ok: false, error: error.message });
+    return refuse(error.status ?? 400, { ok: false, error: error.message });
   }
 
-  if (!isPlainObject(payload)) return send(res, 400, { ok: false, errors: ['body must be a JSON object'] });
+  if (!isPlainObject(payload)) return refuse(400, { ok: false, errors: ['body must be a JSON object'] });
 
   // Honeypot: the real form never fills `website`; bots do. Pretend success.
   // A contact-only offer has no other record and its form is all identity
@@ -340,11 +360,11 @@ async function handleSubmit(req, res, kind) {
   // The form sends the widget token as `turnstileToken`; accept Cloudflare's
   // default field name too for anyone posting the raw form encoding.
   if (!(await verifyTurnstile(payload.turnstileToken ?? payload['cf-turnstile-response'], ip, kind))) {
-    return send(res, 400, { ok: false, error: 'verification failed, please retry' });
+    return refuse(400, { ok: false, error: 'verification failed, please retry' });
   }
 
   const { ok, errors, notes, data } = validate(kind, payload);
-  if (!ok) return send(res, 400, { ok: false, errors });
+  if (!ok) return refuse(400, { ok: false, errors });
 
   if (contactOnly) {
     try {
@@ -354,12 +374,24 @@ async function handleSubmit(req, res, kind) {
       return send(res, 200, { ok: true });
     } catch (error) {
       console.error(`Could not forward ${kind} offer: ${error.message}`);
-      return send(res, 502, { ok: false, error: 'could not record the submission, please try again later' });
+      return refuse(502, { ok: false, error: 'could not record the submission, please try again later' });
     }
   }
 
+  const refundGlobal = everyone.take('pr');
+  if (!refundGlobal) {
+    console.warn(`Refused ${kind} submission: ${GLOBAL_LIMIT.max} pull requests already opened this hour`);
+    return refuse(503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
+  }
+  opening += 1;
+  let opened = false;
   try {
+    if ((await openSubmissionCount()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
+      console.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
+      return send(res, 503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
+    }
     const pr = await openPullRequest(kind, data, notes);
+    opened = true;
     const notified = await notifyDiscord({ kind, title: pr.title, email: data.submitterEmail, prUrl: pr.url, labelled: pr.labelled }).catch((error) => {
       console.error(`Discord notification failed: ${error.message}`);
       return false;
@@ -368,7 +400,14 @@ async function handleSubmit(req, res, kind) {
     return send(res, 200, { ok: true, pullRequest: pr.url });
   } catch (error) {
     console.error(`Submission failed (${kind}): ${error.message}`);
-    return send(res, 502, { ok: false, error: 'could not record the submission, please try again later' });
+    if (!res.headersSent) send(res, 502, { ok: false, error: 'could not record the submission, please try again later' });
+  } finally {
+    opening -= 1;
+    // Nothing was published: neither the visitor nor the hourly total pays.
+    if (!opened) {
+      refundClient();
+      refundGlobal();
+    }
   }
 }
 
@@ -424,7 +463,8 @@ function handleAuthStart(req, res, url) {
   const state = crypto.randomBytes(16).toString('hex');
   const authorize = new URL('https://github.com/login/oauth/authorize');
   authorize.searchParams.set('client_id', OAUTH_CLIENT_ID);
-  authorize.searchParams.set('scope', url.searchParams.get('scope') || OAUTH_SCOPE);
+  // The scope is ours to choose, never the caller's: the CMS needs exactly this.
+  authorize.searchParams.set('scope', OAUTH_SCOPE);
   authorize.searchParams.set('state', state);
   authorize.searchParams.set('redirect_uri', `${SITE_ORIGIN}/api/auth/callback`);
 
@@ -459,6 +499,7 @@ async function handleAuthCallback(req, res, url) {
           code,
           redirect_uri: `${SITE_ORIGIN}/api/auth/callback`,
         }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       const token = await tokenRes.json();
       if (token.access_token) {
@@ -485,8 +526,11 @@ async function handleAuthCallback(req, res, url) {
 // Router
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  const path = url.pathname.replace(/\/+$/, '') || '/';
+  // A target that does not parse must be answered, not thrown: an exception
+  // here is outside the try below and would take the whole process down.
+  const target = parseRequestTarget(req.url);
+  if (!target) return send(res, 400, { ok: false, error: 'bad request' });
+  const { url, path } = target;
   try {
     if (path === '/healthz') return send(res, 200, { ok: true });
     if (path === '/api/auth') return handleAuthStart(req, res, url);
@@ -504,6 +548,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log(`submissions service listening on :${PORT} for ${SITE_ORIGIN || '(any origin)'}`));
+
+// Last line of defence: log and keep serving rather than exit on a promise
+// nobody awaited. Every handler above already catches its own errors.
+process.on('unhandledRejection', (reason) => {
+  console.error(`Unhandled rejection: ${reason?.stack || reason}`);
+});
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => server.close(() => process.exit(0)));

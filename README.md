@@ -314,13 +314,15 @@ temp directories under `/tmp` (see the top of `nginx.conf`), so with
 match the compose files. `docker-compose.yml`
 provides the same mounts and maps host 8081 to container 8080 so it can run
 alongside another local service; `docker compose up --build` is the simpler
-path.
+path. Compose publishes the port on `127.0.0.1` only; set `SITE_BIND` in
+`.env` to reach it from another machine.
 
 ### nginx security headers — read before editing `nginx.conf`
 
 Every security response header (`Content-Security-Policy`,
 `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`,
-`X-XSS-Protection`, `Referrer-Policy`, `Permissions-Policy`) lives in
+`X-XSS-Protection`, `Referrer-Policy`, `Permissions-Policy`,
+`Cross-Origin-Opener-Policy`) lives in
 **`security-headers.conf`**, which the `Dockerfile` copies to
 `/etc/nginx/security-headers.conf` and `nginx.conf` `include`s once in the
 `server` block.
@@ -345,12 +347,21 @@ parses `nginx.conf` into blocks and fails `npm test` if any location uses
 `add_header` without the include, so a new caching location cannot quietly
 regress this.
 
-Two related behaviours worth knowing:
+Related behaviours worth knowing:
 
 - **HSTS is conditional by design.** `Strict-Transport-Security` comes from a
   `map` on `$http_x_forwarded_proto` and is empty unless the TLS edge forwards
   `X-Forwarded-Proto: https`. A plain HTTP request straight to the container
   correctly gets no HSTS header — that is not a missing header.
+- **`X-XSS-Protection` is `0` by design.** The legacy XSS auditor it
+  controlled is gone from current browsers and was itself exploitable in
+  `1; mode=block`; the CSP does that job.
+- **`Cross-Origin-Opener-Policy` varies by path.** It is `same-origin` for
+  pages, `same-origin-allow-popups` on `/admin/` and absent on `/api/`. The
+  CMS sign-in popup goes through `/api/auth`, GitHub and `/api/auth/callback`
+  and then posts the token to `window.opener`; a stricter policy on either
+  side nulls the opener and sign-in hangs. Test CMS sign-in after touching
+  the `$coop_policy` map in `nginx.conf`.
 - **The CSP `connect-src` is `'self'` plus `https://stats.sendtrl.com`.** The
   forms only POST to the same-origin `/api/` path; the one extra origin outside
   `/admin/` is the self-hosted Umami analytics instance, which also appears in
@@ -486,8 +497,10 @@ build args), `chsmesh-submissions` (`services/submissions/Dockerfile`) and
 `docker-compose.komodo.yml`: the site joins the Docker network shared with
 Traefik, which terminates TLS, and the submissions service stays on the
 stack's private network, as does the status service. The stack's environment
-(secrets come from Komodo Variables) reaches the submissions service; the
-status service receives only its own `STATUS_*` variables, including
+(secrets come from Komodo Variables) is interpolated into the compose file, so
+each service receives only the variables listed under its `environment`: the
+submissions service its GitHub, Discord, Turnstile and OAuth settings, the
+status service its own `STATUS_*` variables, including
 `STATUS_MQTT_PASSWORD`.
 
 Releases are automatic. When CI passes on a push to `main` (including commits
@@ -517,10 +530,26 @@ rebuilds, and restarts what changed (`SKIP_GIT_PULL=1` deploys the checkout as
 it is). See [docs/cms-and-submissions.md](docs/cms-and-submissions.md) for the
 `.env` values, the GitHub token and the OAuth App.
 
-The site listens on host port 8081 over plain HTTP. Put a reverse proxy that
-terminates TLS in front of it (Caddy, Traefik, nginx) and have it send
-`X-Forwarded-Proto: https`, which turns on HSTS, and `X-Forwarded-For`, which
-nginx trusts from private addresses for per-visitor rate limits.
+The site listens on host port 8081 over plain HTTP, published on
+`127.0.0.1` only. Put a reverse proxy that terminates TLS in front of it on
+the same host (Caddy, Traefik, nginx), pointed at `127.0.0.1:8081`, and have
+it send `X-Forwarded-Proto: https`, which turns on HSTS, and
+`X-Forwarded-For`, which nginx trusts from private addresses for per-visitor
+rate limits.
+
+The loopback default matters: Docker publishes ports through its own iptables
+rules, ahead of host firewalls such as ufw, so a port published on all
+interfaces is reachable from the network over plain HTTP, around the TLS
+proxy. If the proxy runs on another machine, or in a container that reaches
+the site through the Docker bridge gateway, set `SITE_BIND` in `.env` to the
+one private address it should listen on (see `.env.example`) and firewall
+that address yourself.
+
+Each service receives only its own variables from `.env`, listed under
+`environment` in the compose file; a variable the compose file does not name
+never reaches a container. The submissions and status containers also run
+under memory and process limits (`mem_limit`, `pids_limit`), sized together
+with the upload limits in `nginx.conf`.
 
 ## Contributing
 

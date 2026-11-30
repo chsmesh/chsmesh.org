@@ -14,15 +14,28 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MqttSubscriber, topicMatches, isValidTopicFilter } from './mqtt.mjs';
+import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from './mqtt.mjs';
 import { decodeServiceEnvelope } from './mesh.mjs';
-import { createStore } from './store.mjs';
+import { createStore, parseBounds, DEFAULTS } from './store.mjs';
 
 const env = (name, fallback = '') => (process.env[name] ?? fallback).trim();
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+// A positive whole number from the environment, or the default (with a
+// warning when something unusable was set).
+function envInt(name, fallback) {
+  const raw = env(name);
+  if (!raw) return fallback;
+  if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number.isSafeInteger(Number(raw))) return Number(raw);
+  console.warn(`${name}: ignoring "${raw}", not a positive whole number; using ${fallback}.`);
+  return fallback;
+}
+
 const PORT = Number(env('PORT', '3001'));
 const MQTT_URL = env('STATUS_MQTT_URL', 'mqtts://mqtt.locomesh.cc:8883');
+// mqtt:// sends the password unencrypted, so it needs this explicit opt-in.
+const MQTT_ALLOW_PLAINTEXT = env('STATUS_MQTT_ALLOW_PLAINTEXT') === '1';
+const MQTT_MAX_PACKET_BYTES = envInt('STATUS_MQTT_MAX_PACKET_BYTES', DEFAULT_MAX_PACKET_BYTES);
 const MQTT_USERNAME = env('STATUS_MQTT_USERNAME', 'chsmesh-status');
 const MQTT_PASSWORD = env('STATUS_MQTT_PASSWORD');
 const MQTT_ROOT = env('STATUS_MQTT_ROOT', 'msh/US/SC/LoCo').replace(/\/+$/, '');
@@ -45,6 +58,22 @@ const STATE_FILE = path.join(DATA_DIR, 'status-state.json');
 const SAVE_EVERY_MS = 5 * 60_000;
 const SNAPSHOT_TTL_MS = 15_000;
 
+// Hard caps on what unauthenticated mesh traffic can make the collector keep
+// and publish (see store.mjs DEFAULTS), and the region positions must be in.
+function positionBounds() {
+  const raw = env('STATUS_POSITION_BOUNDS');
+  if (!raw) return undefined;
+  const bounds = parseBounds(raw);
+  if (bounds === undefined) console.warn(`STATUS_POSITION_BOUNDS: ignoring "${raw}", expected "south,west,north,east" in degrees or "off"; using the default region.`);
+  return bounds;
+}
+const STORE_OPTIONS = {
+  maxNodes: envInt('STATUS_MAX_NODES', DEFAULTS.maxNodes),
+  maxGateways: envInt('STATUS_MAX_GATEWAYS', DEFAULTS.maxGateways),
+  maxSnapshotNodes: envInt('STATUS_MAX_SNAPSHOT_NODES', DEFAULTS.maxSnapshotNodes),
+  positionBounds: positionBounds(),
+};
+
 function loadInfrastructure() {
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(here, 'infrastructure.json'), 'utf8'));
@@ -55,11 +84,13 @@ function loadInfrastructure() {
   }
 }
 
-const store = createStore({ infrastructure: loadInfrastructure(), root: MQTT_ROOT });
+const store = createStore({ infrastructure: loadInfrastructure(), root: MQTT_ROOT, options: STORE_OPTIONS });
 
 // ---------------------------------------------------------------------------
 // Persistence: a single JSON file, written atomically. A missing or
-// unwritable data directory only costs history across restarts.
+// unwritable data directory only costs history across restarts. The periodic
+// save writes without blocking the event loop; only the save on shutdown is
+// synchronous.
 
 function loadState() {
   try {
@@ -70,15 +101,34 @@ function loadState() {
 }
 
 let saveWarned = false;
-function saveState() {
+let saving = false;
+function saveFailed(err) {
+  if (!saveWarned) console.warn(`Could not save state to ${STATE_FILE}: ${err.message} (history will not survive a restart)`);
+  saveWarned = true;
+}
+async function saveState() {
+  if (saving) return; // the previous write is still running; the next round saves again
+  saving = true;
   try {
     const tmp = `${STATE_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(store.serialize()));
-    fs.renameSync(tmp, STATE_FILE);
+    await fs.promises.writeFile(tmp, JSON.stringify(store.serialize()));
+    await fs.promises.rename(tmp, STATE_FILE);
     saveWarned = false;
   } catch (err) {
-    if (!saveWarned) console.warn(`Could not save state to ${STATE_FILE}: ${err.message} (history will not survive a restart)`);
-    saveWarned = true;
+    saveFailed(err);
+  } finally {
+    saving = false;
+  }
+}
+// On shutdown. Its own temporary file, so it cannot collide with a periodic
+// save that is still being written.
+function saveStateSync() {
+  try {
+    const tmp = `${STATE_FILE}.exit.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(store.serialize()));
+    fs.renameSync(tmp, STATE_FILE);
+  } catch (err) {
+    saveFailed(err);
   }
 }
 
@@ -96,10 +146,31 @@ if (!MQTT_PASSWORD) {
   console.warn('STATUS_MQTT_PASSWORD is unset; the collector will not connect and /status will show no data.');
 } else {
   const topics = [`${MQTT_ROOT}/#`, ...FEED_TOPICS];
-  mqtt = new MqttSubscriber({ url: MQTT_URL, username: MQTT_USERNAME, password: MQTT_PASSWORD, topics });
-  mqtt.on('connect', () => console.log(`Connected to ${MQTT_URL} as ${MQTT_USERNAME}; subscribed to ${topics.join(', ')}.`));
+  try {
+    mqtt = new MqttSubscriber({ url: MQTT_URL, username: MQTT_USERNAME, password: MQTT_PASSWORD, topics, allowPlaintext: MQTT_ALLOW_PLAINTEXT, maxPacketBytes: MQTT_MAX_PACKET_BYTES });
+  } catch (err) {
+    // A URL that is not mqtts:// (or mqtt:// with the opt-in), or not a URL at
+    // all: never connect, and so never send the password, rather than guess.
+    console.error(`STATUS_MQTT_URL: ${err.message}. The collector will not connect and /status will show no new data.`);
+  }
+}
+if (mqtt) {
+  if (MQTT_ALLOW_PLAINTEXT && mqtt.endpoint.secure === false) console.warn('STATUS_MQTT_ALLOW_PLAINTEXT=1: connecting without TLS; the broker password is sent unencrypted.');
+  const topics = mqtt.topics;
+  mqtt.on('connect', () => console.log(`Connected to ${mqtt.endpoint.host}:${mqtt.endpoint.port} as ${MQTT_USERNAME}; subscribed to ${topics.join(', ')}.`));
   mqtt.on('close', (reason) => console.warn(`MQTT connection closed (${reason}); reconnecting.`));
   mqtt.on('error', (err) => console.warn(`MQTT: ${err.message}`));
+  // Oversized packets are dropped unread. Logged at most once a minute, with
+  // the declared size only; /healthz carries the running count.
+  let oversizeLoggedAt = 0;
+  let oversizeUnlogged = 0;
+  mqtt.on('oversize', (bytes) => {
+    oversizeUnlogged++;
+    if (Date.now() - oversizeLoggedAt < 60_000) return;
+    console.warn(`MQTT: skipped ${oversizeUnlogged} packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (${MQTT_MAX_PACKET_BYTES}); the latest declared ${bytes} bytes.`);
+    oversizeLoggedAt = Date.now();
+    oversizeUnlogged = 0;
+  });
   mqtt.on('message', (topic, payload) => {
     if (isFeed(topic)) {
       feedMessages++;
@@ -129,14 +200,26 @@ housekeeping.unref();
 // ---------------------------------------------------------------------------
 // HTTP
 
+// The summary is serialised once per SNAPSHOT_TTL_MS and the bytes reused, so
+// a burst of requests costs neither a snapshot nor a JSON.stringify each.
 let cached = null;
 let cachedAt = 0;
 
+function summaryBytes() {
+  if (!cached || Date.now() - cachedAt > SNAPSHOT_TTL_MS) {
+    const summary = { ...store.snapshot(), collector: { mqtt: mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled', feeders: FEED_TOPICS.length > 0 } };
+    cached = Buffer.from(JSON.stringify(summary));
+    cachedAt = Date.now();
+  }
+  return cached;
+}
+
+/** `body` is sent as JSON; a Buffer is taken to be JSON already serialised. */
 function send(res, status, body, headers = {}) {
-  const payload = JSON.stringify(body);
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
-    'content-length': Buffer.byteLength(payload),
+    'content-length': payload.length,
     ...headers,
   });
   res.end(payload);
@@ -154,15 +237,11 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD' });
 
   if (url.pathname === '/healthz') {
-    return send(res, 200, { ok: true, mqtt: mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled', messages: mqtt?.messages ?? 0, decodeErrors, feeds: FEED_TOPICS.length ? { topics: FEED_TOPICS, messages: feedMessages, errors: feedErrors } : 'off' }, { 'cache-control': 'no-store' });
+    return send(res, 200, { ok: true, mqtt: mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled', messages: mqtt?.messages ?? 0, decodeErrors, oversized: mqtt?.oversized ?? 0, feeds: FEED_TOPICS.length ? { topics: FEED_TOPICS, messages: feedMessages, errors: feedErrors } : 'off' }, { 'cache-control': 'no-store' });
   }
 
   if (url.pathname === '/api/status/summary') {
-    if (!cached || Date.now() - cachedAt > SNAPSHOT_TTL_MS) {
-      cached = { ...store.snapshot(), collector: { mqtt: mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled', feeders: FEED_TOPICS.length > 0 } };
-      cachedAt = Date.now();
-    }
-    return send(res, 200, cached, { 'cache-control': 'public, max-age=30' });
+    return send(res, 200, summaryBytes(), { 'cache-control': 'public, max-age=30' });
   }
 
   send(res, 404, { error: 'not found' }, { 'cache-control': 'no-store' });
@@ -171,7 +250,7 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => console.log(`chsmesh status service listening on :${PORT}`));
 
 function shutdown() {
-  saveState();
+  saveStateSync();
   mqtt?.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

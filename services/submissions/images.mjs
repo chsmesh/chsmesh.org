@@ -178,6 +178,11 @@ function sanitizeWebp(buf) {
   let pos = 12;
   let width = 0;
   let height = 0;
+  // The size the bitstream itself decodes to. A VP8X header declares a canvas
+  // separately, and a file may not claim a small canvas over a huge frame.
+  let frameWidth = 0;
+  let frameHeight = 0;
+  let hasCanvas = false;
   let hasData = false;
   while (pos + 8 <= declaredEnd) {
     const type = buf.toString('latin1', pos, pos + 4);
@@ -193,18 +198,21 @@ function sanitizeWebp(buf) {
       padded[8] &= ~0x0c; // clear the "has EXIF" and "has XMP" flags
       width = 1 + data.readUIntLE(4, 3);
       height = 1 + data.readUIntLE(7, 3);
+      hasCanvas = true;
       out.push(padded);
     } else if (type === 'VP8 ') {
       if (length < 10 || data[3] !== 0x9d || data[4] !== 0x01 || data[5] !== 0x2a) fail('is not a complete WebP');
-      width ||= data.readUInt16LE(6) & 0x3fff;
-      height ||= data.readUInt16LE(8) & 0x3fff;
+      if (hasData) fail('is not a complete WebP');
+      frameWidth = data.readUInt16LE(6) & 0x3fff;
+      frameHeight = data.readUInt16LE(8) & 0x3fff;
       hasData = true;
       out.push(padded);
     } else if (type === 'VP8L') {
       if (length < 5 || data[0] !== 0x2f) fail('is not a complete WebP');
       const bits = data.readUInt32LE(1);
-      width ||= (bits & 0x3fff) + 1;
-      height ||= ((bits >>> 14) & 0x3fff) + 1;
+      if (hasData) fail('is not a complete WebP');
+      frameWidth = (bits & 0x3fff) + 1;
+      frameHeight = ((bits >>> 14) & 0x3fff) + 1;
       hasData = true;
       out.push(padded);
     } else if (type === 'ALPH' || type === 'ICCP') {
@@ -213,7 +221,10 @@ function sanitizeWebp(buf) {
     // EXIF, XMP and unknown chunks are dropped.
     pos = end + (length % 2);
   }
-  if (!hasData || !width || !height) fail('is not a complete WebP');
+  if (!hasData || !frameWidth || !frameHeight) fail('is not a complete WebP');
+  if (hasCanvas && (width !== frameWidth || height !== frameHeight)) fail('has a frame that does not match its declared size');
+  width = frameWidth;
+  height = frameHeight;
   const body = Buffer.concat(out);
   const header = Buffer.alloc(12);
   header.write('RIFF', 0, 'latin1');

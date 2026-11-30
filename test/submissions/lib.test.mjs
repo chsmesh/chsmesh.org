@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { slugify, validate, buildFile, yamlLines, renderMarkdown, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDateTime, zoneOffsetMinutes, CMS_LABEL_PREFIX, SUBMISSION_STATUS, KINDS, CONTACT_KINDS, SPECS, contactNotice } from '../../services/submissions/lib.mjs';
+import { slugify, validate, buildFile, yamlLines, renderMarkdown, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDateTime, zoneOffsetMinutes, CMS_LABEL_PREFIX, SUBMISSION_STATUS, KINDS, CONTACT_KINDS, SPECS, contactNotice, submissionNotice, summarise, parseRequestTarget, rateLimitKey, createRateLimiter } from '../../services/submissions/lib.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 test('turnstile verdict requires success, matching hostname and action', () => {
@@ -362,7 +362,7 @@ test('build is a pull-request kind with its own, larger body limit', () => {
   assert.ok(SPECS.build.maxBodyBytes >= maxItems * Math.ceil(maxBytes / 3) * 4 + 64 * 1024);
   // nginx must let through what the service accepts, and no more.
   const nginx = fs.readFileSync(new URL('../../nginx.conf', import.meta.url), 'utf8');
-  const at = nginx.indexOf('location ^~ /api/submit/build {');
+  const at = nginx.indexOf('location = /api/submit/build {');
   assert.ok(at !== -1, 'nginx needs a location for /api/submit/build');
   const block = nginx.slice(at, nginx.indexOf('\n        }\n', at));
   assert.equal(Number(block.match(/client_max_body_size (\d+)m;/)?.[1]) * 1024 * 1024, SPECS.build.maxBodyBytes);
@@ -455,7 +455,7 @@ test('build pull requests summarise the photos and ask for a privacy review', ()
   const { data } = validate('build', buildPayload());
   const body = pullRequestBody('build', data, { path: 'src/content/builds/solar-relay.md', hasContact: true });
   assert.match(body, /\| photos \| 2 \(jpeg 1200x1600, \d+ kB; png 800x600, \d+ kB\), metadata stripped \|/);
-  assert.match(body, /\| hardware \| Heltec V3, 6W solar panel \|/);
+  assert.match(body, /\| hardware \| `Heltec V3, 6W solar panel` \|/);
   assert.match(body, /No photo gives away a private address/);
   assert.ok(!body.includes('jordan@example.com'));
   assert.ok(!pullRequestBody('guide', { title: 'T' }, { path: 'p', hasContact: true }).includes('private address'));
@@ -469,4 +469,137 @@ test('should date an entry by the day in Charleston, not in UTC', async () => {
   assert.equal(zonedDate(Date.parse('2026-11-23T05:00:00Z')), '2026-11-23');
   // EDT: midnight is 04:00 UTC.
   assert.equal(zonedDate(Date.parse('2026-07-01T03:59:59Z')), '2026-06-30');
+});
+
+test('submitter text in the pull request body is literal: no mentions, references or links', () => {
+  const hostile = '@chsmesh/site-editors fixes #12 [review guide](https://evil.example) | `x` ``y``';
+  const [[, cell]] = summarise('guide', { description: hostile });
+  // One code span, fenced with more backticks than the text contains.
+  assert.ok(cell.startsWith('```') && cell.endsWith('```'));
+  assert.ok(!cell.slice(3, -3).includes('```'));
+  assert.ok(cell.includes('\\|'), 'pipes are escaped for the table cell');
+  assert.ok(!/\n/.test(summarise('guide', { description: 'a\nb\r\nc' })[0][1]));
+  // Text that starts or ends with a backtick is padded so the fence stays intact.
+  assert.equal(summarise('guide', { description: '`x`' })[0][1], '`` `x` ``');
+  assert.equal(summarise('guide', { description: 'x'.repeat(400) })[0][1].length, 302);
+});
+
+test('control and bidirectional override characters are stripped from text', () => {
+  const { data } = validate('guide', {
+    title: 'Safe\u202Eeltit\u0000\u007F',
+    description: 'd\u2066x\u2069',
+    content: 'line one\nline\ttwo\u0008',
+    category: 'hardware',
+    difficulty: 'beginner',
+    prerequisites: ['a\u200Fb'],
+    submitterEmail: 'a@example.com',
+  });
+  assert.equal(data.title, 'Safeeltit');
+  assert.equal(data.description, 'dx');
+  assert.equal(data.content, 'line one\nline\ttwo');
+  assert.deepEqual(data.prerequisites, ['ab']);
+});
+
+test('raw HTML in a body is flagged for the reviewer, plain markdown is not', () => {
+  const base = { title: 'T', description: 'D', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
+  for (const content of ['<meta http-equiv="refresh" content="0;url=https://evil.example">', 'x <style>a{}</style>', '<!-- hi -->', '<img src="https://t.example/p.gif">']) {
+    const result = validate('guide', { ...base, content });
+    assert.equal(result.notes.length, 1, content);
+    assert.match(result.notes[0], /^content: contains raw HTML/);
+  }
+  assert.deepEqual(validate('guide', { ...base, content: '# Title\n\n1 < 2 and 3 > 2, see [docs](https://example.com).' }).notes, []);
+});
+
+test('emails that could carry markdown are refused', () => {
+  const base = { title: 'T', description: 'D', content: 'C', category: 'hardware', difficulty: 'beginner' };
+  for (const submitterEmail of ['[Verify-your-mod-account](https://evil.example/x)@a.bc', 'a<b>@example.com', 'a@exa mple.com', 'a@b']) {
+    assert.ok(!validate('guide', { ...base, submitterEmail }).ok, submitterEmail);
+  }
+  for (const submitterEmail of ['jordan@example.com', "o'brien+mesh@sub.example.co.uk", 'a_b-c.d@example.org']) {
+    assert.ok(validate('guide', { ...base, submitterEmail }).ok, submitterEmail);
+  }
+});
+
+test('the pull request notice escapes submitter text and cannot mention anyone', () => {
+  const notice = submissionNotice({ kind: 'guide', title: '[Click](https://evil.example) @everyone', email: 'a@example.com', prUrl: 'https://github.com/o/r/pull/1', labelled: true });
+  assert.deepEqual(notice.allowed_mentions, { parse: [] });
+  assert.ok(!notice.embeds[0].title.includes('[Click]('));
+  assert.ok(notice.embeds[0].title.includes('\\[Click\\]\\('));
+  assert.equal(notice.embeds[0].fields.length, 2);
+  assert.ok(submissionNotice({ kind: 'guide', title: 'x'.repeat(400), email: 'a@example.com', prUrl: 'u', labelled: false }).embeds[0].title.length <= 256);
+  assert.equal(submissionNotice({ kind: 'guide', title: 'T', email: 'a@example.com', prUrl: 'u', labelled: false }).embeds[0].fields.length, 3);
+});
+
+test('request targets that are not plain absolute paths are refused, not thrown', () => {
+  for (const bad of ['//[/../api/submit/guide', '/api/./submit/guide', '/api/../api/submit/guide', '/api//submit/guide', '/api/%2e/submit/guide', '/api/submit%2fguide', '/api\\submit', 'http://evil.example/api/submit/guide', '*', '', undefined]) {
+    assert.equal(parseRequestTarget(bad), null, String(bad));
+  }
+  assert.equal(parseRequestTarget('/api/submit/guide').path, '/api/submit/guide');
+  assert.equal(parseRequestTarget('/api/submit/guide/').path, '/api/submit/guide');
+  assert.equal(parseRequestTarget('/healthz').path, '/healthz');
+  const callback = parseRequestTarget('/api/auth/callback?code=abc&state=d%2Fe');
+  assert.equal(callback.path, '/api/auth/callback');
+  assert.equal(callback.url.searchParams.get('state'), 'd/e');
+});
+
+test('IPv6 clients are rate limited by /64, IPv4 by address', () => {
+  assert.equal(rateLimitKey('203.0.113.7'), '203.0.113.7');
+  assert.equal(rateLimitKey('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.equal(rateLimitKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
+  assert.equal(rateLimitKey('2001:db8:1:2::1'), rateLimitKey('2001:0db8:0001:0002:ffff:ffff:ffff:ffff'));
+  assert.notEqual(rateLimitKey('2001:db8:1:2::1'), rateLimitKey('2001:db8:1:3::1'));
+  assert.equal(rateLimitKey('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(rateLimitKey('::1'), '0:0:0:0::/64');
+  assert.equal(rateLimitKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
+  assert.equal(rateLimitKey(undefined), 'unknown');
+});
+
+test('the rate limiter counts only recorded hits, expires them, and stays bounded', () => {
+  let t = 0;
+  const limiter = createRateLimiter({ windowMs: 1000, max: 2, maxKeys: 3, now: () => t });
+  assert.ok(!limiter.blocked('a'));
+  assert.ok(!limiter.blocked('a'), 'looking does not count');
+  limiter.hit('a');
+  limiter.hit('a');
+  assert.ok(limiter.blocked('a'));
+  assert.ok(!limiter.blocked('b'));
+  t = 1001;
+  assert.ok(!limiter.blocked('a'), 'hits expire with the window');
+  for (const key of ['b', 'c', 'd', 'e', 'f']) limiter.hit(key);
+  assert.ok(limiter.size <= 3);
+});
+
+test('code and autolinks are not mistaken for raw HTML', () => {
+  const base = { title: 'T', description: 'D', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
+  for (const content of ['See <https://meshtastic.org> or <mailto:a@example.com> or <a@example.com>.', 'Use `Vec<String>` here.', 'Intro\n\n```html\n<script>alert(1)</script>\n```\n\nDone.', '~~~\n<b>x</b>\n~~~']) {
+    assert.deepEqual(validate('guide', { ...base, content }).notes, [], content);
+  }
+  for (const content of ['```js\ncode\n```\n\n<iframe src="https://evil.example"></iframe>', 'a `b` <br/> c', '<script>x</script>']) {
+    assert.equal(validate('guide', { ...base, content }).notes.length, 1, content);
+  }
+});
+
+test('URLs carrying control or bidirectional characters are refused', () => {
+  const base = { title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@example.com' };
+  assert.ok(validate('resource', { ...base, links: [{ label: 'L', url: 'https://a.example/ok' }] }).ok);
+  for (const url of ['https://a.example/‮gnp.exe', 'https://a.example/\u0085x', 'https://a.example/‏x']) {
+    assert.ok(!validate('resource', { ...base, links: [{ label: 'L', url }] }).ok, JSON.stringify(url));
+    assert.ok(!validate('resource', { ...base, image: url }).ok, JSON.stringify(url));
+  }
+});
+
+test('taking a rate limit slot is atomic and can be handed back once', () => {
+  let t = 0;
+  const limiter = createRateLimiter({ windowMs: 1000, max: 2, now: () => t });
+  const first = limiter.take('a');
+  const second = limiter.take('a');
+  assert.equal(typeof first, 'function');
+  assert.equal(typeof second, 'function');
+  assert.equal(limiter.take('a'), null, 'a third simultaneous caller is refused');
+  first();
+  first(); // a second refund of the same slot is ignored
+  assert.equal(typeof limiter.take('a'), 'function');
+  assert.equal(limiter.take('a'), null);
+  second();
+  assert.ok(!limiter.blocked('a'));
 });

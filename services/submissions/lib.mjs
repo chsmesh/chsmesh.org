@@ -3,6 +3,7 @@
 // collections expect. No I/O here so it can be unit tested directly.
 
 import { SITE_TIME_ZONE, zonedDateTime, inTimeZone } from './time-zone.mjs';
+import net from 'node:net';
 import { sanitizeImage } from './images.mjs';
 
 export { SITE_TIME_ZONE, zonedDate, zonedDateTime, inTimeZone, zoneOffsetMinutes } from './time-zone.mjs';
@@ -29,7 +30,24 @@ export function isPlainObject(value) {
 // listed is dropped, so a submitter cannot smuggle extra front matter in.
 
 const URL_RE = /^https?:\/\/[^\s]+$/i;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Deliberately narrower than RFC 5322: no brackets, parentheses, quotes or
+// angle brackets, so an "address" cannot carry markdown into a notification.
+const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+// Control characters (tab, LF and CR aside) and the Unicode bidirectional
+// overrides and isolates. Nobody types these on purpose; they can reorder
+// what a reviewer sees or break the YAML parse in CI.
+const UNSAFE_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const cleanText = (value) => String(value).replace(UNSAFE_CHARS_RE, '');
+// A raw HTML tag or comment in a markdown body. Astro renders these as HTML.
+// Fenced and inline code is literal text, and `<https://…>` or `<a@b.example>`
+// are autolinks, not tags: the tag name must be followed by a space, a slash
+// or the closing bracket.
+const HTML_RE = /<!--|<\/?[A-Za-z][A-Za-z0-9-]*(\s[^>]*)?\/?>/;
+const CODE_RE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(\n\1[^\n]*|$)|(`+)[^`][\s\S]*?\3/gm;
+const hasRawHtml = (markdown) => HTML_RE.test(markdown.replace(CODE_RE, ''));
+// A copy without the `g` flag: `test` on a global regex keeps state.
+const UNSAFE_CHAR_RE = new RegExp(UNSAFE_CHARS_RE.source);
+const webUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_RE.test(value);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
@@ -175,7 +193,7 @@ function checkField(name, spec, raw, errors, notes) {
   switch (spec.type) {
     case 'string': {
       if (typeof raw !== 'string') return void errors.push(`${name} must be text`);
-      const value = raw.trim();
+      const value = cleanText(raw).trim();
       if (!value) {
         if (spec.required) errors.push(`${name} is required`);
         return undefined;
@@ -197,7 +215,7 @@ function checkField(name, spec, raw, errors, notes) {
       if (typeof raw !== 'string' || raw.length > 254 || !EMAIL_RE.test(raw.trim())) return void errors.push(`${name} must be an email address`);
       return raw.trim();
     case 'url':
-      if (typeof raw !== 'string' || raw.length > 2000 || !URL_RE.test(raw.trim())) return void errors.push(`${name} must be an http(s) URL`);
+      if (typeof raw !== 'string' || raw.length > 2000 || !webUrl(raw.trim())) return void errors.push(`${name} must be an http(s) URL`);
       return raw.trim();
     case 'datetime': {
       if (typeof raw !== 'string') return void errors.push(`${name} must be an ISO 8601 date or date-time`);
@@ -230,7 +248,7 @@ function checkField(name, spec, raw, errors, notes) {
     case 'stringList': {
       const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n|,/) : null;
       if (!list) return void errors.push(`${name} must be a list`);
-      const cleaned = list.map((item) => String(item).trim()).filter(Boolean);
+      const cleaned = list.map((item) => cleanText(item).trim()).filter(Boolean);
       if (cleaned.length > spec.maxItems) return void errors.push(`${name} may have at most ${spec.maxItems} items`);
       if (cleaned.some((item) => item.length > spec.maxLen)) return void errors.push(`${name} items must be at most ${spec.maxLen} characters`);
       return cleaned;
@@ -244,10 +262,10 @@ function checkField(name, spec, raw, errors, notes) {
           errors.push(`${name}[${index}] must be an object`);
           continue;
         }
-        const label = typeof item.label === 'string' ? item.label.trim() : '';
+        const label = typeof item.label === 'string' ? cleanText(item.label).trim() : '';
         const url = typeof item.url === 'string' ? item.url.trim() : '';
         if (!label || label.length > 80) errors.push(`${name}[${index}].label is required (max 80 characters)`);
-        if (!URL_RE.test(url) || url.length > 2000) errors.push(`${name}[${index}].url must be an http(s) URL`);
+        if (!webUrl(url) || url.length > 2000) errors.push(`${name}[${index}].url must be an http(s) URL`);
         const link = { label, url };
         if (item.type !== undefined && item.type !== '') {
           if (!['purchase', 'docs', 'download', 'community'].includes(item.type)) errors.push(`${name}[${index}].type is invalid`);
@@ -278,7 +296,7 @@ function checkField(name, spec, raw, errors, notes) {
           errors.push(`${label} is not valid base64`);
           continue;
         }
-        const alt = typeof item.alt === 'string' ? item.alt.replace(/\s+/g, ' ').trim() : '';
+        const alt = typeof item.alt === 'string' ? cleanText(item.alt).replace(/\s+/g, ' ').trim() : '';
         if (alt.length > spec.maxAlt) {
           errors.push(`${label} description is longer than ${spec.maxAlt} characters`);
           continue;
@@ -318,6 +336,9 @@ export function validate(kind, payload) {
   for (const [name, fieldSpec] of Object.entries(spec.fields)) {
     const value = checkField(name, fieldSpec, payload[name], errors, notes);
     if (value !== undefined) data[name] = value;
+  }
+  if (typeof data.content === 'string' && hasRawHtml(data.content)) {
+    notes.push('content: contains raw HTML, which the site renders as written. Remove anything that is not plainly harmless (`<meta>`, `<style>`, `<iframe>`, remote images) before merging.');
   }
   return { ok: errors.length === 0, errors, notes, data: errors.length === 0 ? data : null };
 }
@@ -498,11 +519,36 @@ const DISCORD_FIELD_MAX = 1024;
  */
 // Embed field values render Discord markdown. Escape it so submitter text
 // shows as typed and cannot pose as a masked link ("[Verify](https://evil)").
-function discordText(value) {
+function discordText(value, max = DISCORD_FIELD_MAX) {
   const escaped = String(value).replace(/[\\`*_~|[\]()<>]/g, '\\$&');
-  if (escaped.length <= DISCORD_FIELD_MAX) return escaped;
+  if (escaped.length <= max) return escaped;
   // Do not end on half an escape or half a surrogate pair.
-  return `${escaped.slice(0, DISCORD_FIELD_MAX - 1).replace(/(\\|[\uD800-\uDBFF])$/, '')}…`;
+  return `${escaped.slice(0, max - 1).replace(/(\\|[\uD800-\uDBFF])$/, '')}…`;
+}
+
+/**
+ * Build the Discord webhook body announcing a content submission's pull
+ * request. The title and email are the submitter's text, so they are escaped
+ * and can never mention anyone.
+ */
+export function submissionNotice({ kind, title, email, prUrl, labelled }) {
+  const prefix = `New ${SPECS[kind].label.toLowerCase()} submission: `;
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: `${prefix}${discordText(title, 256 - prefix.length)}`,
+        url: prUrl,
+        fields: [
+          { name: 'Pull request', value: prUrl },
+          { name: 'Submitter email', value: discordText(email) },
+          ...(labelled
+            ? []
+            : [{ name: 'Not in the CMS', value: `Labelling failed. Add the \`${pullRequestLabels(kind)[0]}\` label on GitHub to show it under In review.` }]),
+        ],
+      },
+    ],
+  };
 }
 
 /**
@@ -523,6 +569,19 @@ export function contactNotice(kind, data, { suspect = false } = {}) {
   };
 }
 
+// Submitter text goes into the pull request as an inline code span, so GitHub
+// renders it literally: no @mentions, no issue references or closing
+// keywords, no masked links. The fence is one backtick longer than any run in
+// the text, and pipes are escaped for the table cell.
+function codeSpan(value) {
+  const text = String(value).replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text.replace(/\|/g, '\\|')}${pad}${fence}`;
+}
+
 export function summarise(kind, data) {
   const rows = [];
   for (const [key, value] of Object.entries(data)) {
@@ -537,7 +596,8 @@ export function summarise(kind, data) {
       : isPlainObject(value)
         ? Object.entries(value).map(([k, v]) => `${k}=${v}`).join(', ')
         : String(value);
-    rows.push([key, text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, 300)]);
+    const shown = text.length > 300 ? `${text.slice(0, 299).replace(/[\uD800-\uDBFF]$/, '')}…` : text;
+    rows.push([key, codeSpan(shown)]);
   }
   return rows;
 }
@@ -562,6 +622,7 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
     '',
     '- [ ] Content is accurate, appropriate, and not a duplicate',
     '- [ ] Links resolve and point where they claim to',
+    '- [ ] The body has no raw HTML beyond plain formatting',
     kind === 'meetup'
       ? `- [ ] Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`
       : null,
@@ -583,4 +644,99 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
   ]
     .filter((line) => line !== null)
     .join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Request plumbing kept here, free of I/O, so it can be unit tested.
+
+/**
+ * Parse the request line's target. Returns `{ url, path }`, or null when the
+ * target is not a plain absolute path: unparseable, protocol-relative, or
+ * carrying dot segments or doubled slashes. nginx matches locations (and
+ * counts rate limits) on the normalised path, so the service refuses anything
+ * whose raw and normalised paths differ rather than guess what was meant.
+ */
+export function parseRequestTarget(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return null;
+  let url;
+  try {
+    url = new URL(rawUrl, 'http://localhost');
+  } catch {
+    return null;
+  }
+  const rawPath = rawUrl.split(/[?#]/, 1)[0];
+  if (url.host !== 'localhost' || url.pathname !== rawPath || /\/\/|%2e|%2f|%5c|\\/i.test(rawPath)) return null;
+  return { url, path: url.pathname.replace(/\/+$/, '') || '/' };
+}
+
+/**
+ * The key a client is rate limited under. An IPv6 client controls its whole
+ * /64, so the limit applies to the prefix; IPv4-mapped addresses count as the
+ * IPv4 address they carry.
+ */
+export function rateLimitKey(ip) {
+  const address = String(ip ?? '').split('%', 1)[0];
+  if (!net.isIPv6(address)) return address || 'unknown';
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
+  const [head, tail = ''] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  // An embedded dotted quad at the end stands for two groups.
+  const rightGroups = right.length + (right.at(-1)?.includes('.') ? 1 : 0);
+  const groups = address.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - rightGroups)).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
+ * Sliding-window limiter. `blocked` only looks, `hit` records: the caller
+ * records a hit once a submission is accepted, so a typo in the form does not
+ * cost a real visitor one of their attempts.
+ */
+export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.now }) {
+  const buckets = new Map();
+  const live = (key) => (buckets.get(key) ?? []).filter((t) => now() - t < windowMs);
+  function sweep() {
+    for (const key of buckets.keys()) {
+      const hits = live(key);
+      if (hits.length) buckets.set(key, hits);
+      else buckets.delete(key);
+    }
+  }
+  return {
+    blocked: (key) => live(key).length >= max,
+    /**
+     * Check and record in one step, with nothing awaited in between, so
+     * simultaneous callers cannot all see room. Returns null when the key is
+     * at its limit, otherwise a function that hands the slot back (once).
+     */
+    take(key) {
+      if (live(key).length >= max) return null;
+      const at = now();
+      this.hit(key);
+      let refunded = false;
+      return () => {
+        if (refunded) return;
+        refunded = true;
+        const hits = buckets.get(key) ?? [];
+        const index = hits.lastIndexOf(at);
+        if (index === -1) return;
+        hits.splice(index, 1);
+        if (hits.length) buckets.set(key, hits);
+        else buckets.delete(key);
+      };
+    },
+    hit(key) {
+      if (!buckets.has(key) && buckets.size >= maxKeys) {
+        sweep();
+        // Still full of live keys: drop the oldest rather than grow.
+        if (buckets.size >= maxKeys) buckets.delete(buckets.keys().next().value);
+      }
+      buckets.set(key, [...live(key), now()]);
+    },
+    sweep,
+    get size() {
+      return buckets.size;
+    },
+  };
 }

@@ -11,6 +11,12 @@
 //   - broker usernames never appear; gateways are shown by node name
 //   - feeder reports (ingestFeed) only mark infrastructure sites as heard;
 //     feeder (member) names, text and positions from them are never kept
+//
+// Everything arriving over MQTT is self-reported and unauthenticated: any
+// client that can publish to the broker can claim any sender id, gateway id,
+// name or position. So the state is bounded by hard caps (DEFAULTS.max*),
+// listed sites are labelled from infrastructure.json rather than the mesh,
+// names are cleaned (cleanName) and positions outside the region are dropped.
 
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
@@ -28,7 +34,21 @@ export const DEFAULTS = Object.freeze({
   routerUpHours: 6, // infrastructure is "up" if heard this recently, "stale" up to 24 h
   dedupeMinutes: 10,
   unseenGraceDays: 7, // a listed site never heard for this long after it was added counts as "down"
+  // Hard caps, sized for a metro mesh (a few thousand nodes, a few hundred
+  // gateways). When one is full the least recently heard entry makes room;
+  // sites listed in infrastructure.json are never evicted.
+  maxNodes: 5000,
+  maxGateways: 500,
+  maxHeardBy: 32, // gateway links kept per node
+  maxSeen: 20000, // packet keys kept for de-duplication
+  maxSnapshotNodes: 1000, // nodes listed in the public snapshot, most recently heard first
+  // Positions outside this box are not kept. The default covers South
+  // Carolina and the neighbouring coast (Savannah to Wilmington) around
+  // Charleston; null turns the regional check off.
+  positionBounds: Object.freeze({ south: 30.5, west: -83.5, north: 35.5, east: -77.5 }),
 });
+
+export const NAME_MAX = Object.freeze({ long: 40, short: 8 }); // characters kept of a node's names
 
 const FEED_SKEW_MS = 5 * MINUTE; // a feeder clock this far ahead is still believed
 
@@ -49,6 +69,43 @@ const gatewayId = (s) => {
   return GATEWAY_ID.test(id) ? id : '';
 };
 
+// C0 and C1 control characters, DEL, the line and paragraph separators, and
+// the Unicode bidi controls (ALM, LRM, RLM, embeddings, overrides, isolates).
+// A node name carrying these could reorder or hide the text around it.
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+
+/**
+ * A name from the mesh made safe to show: control and bidi characters removed,
+ * trimmed, and cut to `max` characters (code points, so an emoji is never
+ * split). Returns '' when nothing usable is left.
+ */
+export function cleanName(s, max) {
+  if (typeof s !== 'string') return '';
+  return Array.from(s.replace(UNSAFE_NAME_CHARS, '').trim()).slice(0, max).join('').trim();
+}
+
+const validBounds = (b) =>
+  !!b && [b.south, b.west, b.north, b.east].every(Number.isFinite) && b.south >= -90 && b.north <= 90 && b.west >= -180 && b.east <= 180 && b.south < b.north && b.west < b.east;
+
+/**
+ * Parse STATUS_POSITION_BOUNDS: "south,west,north,east" in degrees, or "off"
+ * for no regional check (null). Returns undefined when it is not usable, so
+ * the caller can warn and keep the default.
+ */
+export function parseBounds(text) {
+  const s = String(text ?? '').trim().toLowerCase();
+  if (s === 'off' || s === 'none') return null;
+  const parts = s.split(',').map((x) => x.trim());
+  if (parts.length !== 4 || parts.some((x) => x === '')) return undefined;
+  const [south, west, north, east] = parts.map(Number);
+  const b = { south, west, north, east };
+  return validBounds(b) ? b : undefined;
+}
+
+const lastByte = (id) => parseInt(id.slice(1), 16) & 0xff;
+// When a gateway link was last used. Old state stored the time alone.
+const linkAt = (v) => (v && typeof v === 'object' ? v.at : v) ?? 0;
+
 /**
  * Parse an upload topic under the root: <root>/2/e/<channel>/<gateway> or
  * <root>/2/map/... Returns null for anything else (JSON, stat, feeders).
@@ -67,7 +124,11 @@ export function parseTopic(topic, root) {
 }
 
 export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {} } = {}) {
-  const opt = { ...DEFAULTS, ...options };
+  const opt = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) };
+  for (const k of ['maxNodes', 'maxGateways', 'maxHeardBy', 'maxSeen', 'maxSnapshotNodes']) {
+    if (!Number.isInteger(opt[k]) || opt[k] < 1) opt[k] = DEFAULTS[k];
+  }
+  if (opt.positionBounds !== null && !validBounds(opt.positionBounds)) opt.positionBounds = DEFAULTS.positionBounds;
   const infra = new Map(infrastructure.map((s) => [s.id.toLowerCase(), s]));
 
   // node id -> { id, longName, shortName, role, hw, firstHeard, lastHeard, pos, telemetry,
@@ -95,16 +156,69 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
   // is never heard ages from "unseen" to "down" instead of staying grey forever
   const infraSince = new Map([...infra.keys()].map((id) => [id, startedAt]));
 
+  // last id byte -> Set(ids) of every listed site, known node and known
+  // gateway, so a relay byte is resolved without scanning every node
+  const byByte = new Map();
+  const indexAdd = (id) => {
+    const b = lastByte(id);
+    if (!byByte.has(b)) byByte.set(b, new Set());
+    byByte.get(b).add(id);
+  };
+  const indexDrop = (id) => {
+    if (nodes.has(id) || gateways.has(id) || infra.has(id)) return;
+    const b = lastByte(id);
+    const set = byByte.get(b);
+    if (set?.delete(id) && !set.size) byByte.delete(b);
+  };
+  for (const id of infra.keys()) indexAdd(id);
+
   const hourStart = (t) => Math.floor(t / HOUR) * HOUR;
   const blockStart = (t) => Math.floor(t / (BLOCK_HOURS * HOUR)) * BLOCK_HOURS * HOUR;
 
-  const node = (id, t) => {
-    let n = nodes.get(id);
-    if (!n) {
-      n = { id, longName: null, shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} };
-      nodes.set(id, n);
+  // `nodes` and `gateways` are kept in least-recently-heard-first order: an
+  // entry is moved to the end each time it is heard (touch), so the first
+  // entry that is not a listed site is the one to evict when the map is full.
+  const touch = (map, id, value) => {
+    map.delete(id);
+    map.set(id, value);
+    indexAdd(id);
+  };
+  const evict = (map, max, keep) => {
+    if (map.size <= max) return;
+    for (const id of map.keys()) {
+      if (infra.has(id) || id === keep) continue;
+      map.delete(id);
+      indexDrop(id);
+      if (map.size <= max) return;
     }
+  };
+
+  const node = (id, t) => {
+    const n = nodes.get(id) ?? { id, longName: null, shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} };
+    touch(nodes, id, n);
+    evict(nodes, opt.maxNodes, id);
     return n;
+  };
+
+  // Drop the links used longest ago until at most `max` remain.
+  const trimLinks = (heardBy, max) => {
+    const keys = Object.keys(heardBy);
+    if (keys.length <= max) return;
+    keys.sort((a, b) => linkAt(heardBy[a]) - linkAt(heardBy[b]));
+    for (const k of keys.slice(0, keys.length - max)) delete heardBy[k];
+  };
+
+  // A position is kept only when it is a real coordinate inside the region.
+  const validPosition = (lat, lon) => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return false;
+    const b = opt.positionBounds;
+    return !b || (lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east);
+  };
+  const setNames = (n, longName, shortName) => {
+    const long = cleanName(longName, NAME_MAX.long);
+    const short = cleanName(shortName, NAME_MAX.short);
+    if (long) n.longName = long;
+    if (short) n.shortName = short;
   };
 
   const hour = (t) => {
@@ -174,6 +288,9 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
   // arrive directly). Otherwise the byte stays ambiguous. A credited relay
   // only marks the site as heard (last heard and activity); it never adds a
   // heardBy link, so a credit can never become evidence for a later one.
+  //
+  // Candidates come from byByte, so the cost is the ids sharing that byte,
+  // not every node the collector knows.
   const oneHopEvidence = (id, gw, t) => {
     const h = nodes.get(id)?.heardBy?.[gw];
     if (!h || typeof h !== 'object') return 'no';
@@ -184,10 +301,11 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
 
   const relayOwner = (byte, t, gw = null, from = null) => {
     const since = t - opt.activeHours * HOUR;
-    const candidates = new Set(infra.keys());
-    for (const [id, n] of nodes) if (n.lastHeard >= since) candidates.add(id);
-    for (const [id, g] of gateways) if (g.lastUpload >= since) candidates.add(id);
-    const matches = [...candidates].filter((id) => id !== gw && id !== from && (parseInt(id.slice(1), 16) & 0xff) === byte);
+    const matches = [];
+    for (const id of byByte.get(byte) ?? []) {
+      if (id === gw || id === from) continue;
+      if (infra.has(id) || nodes.get(id)?.lastHeard >= since || gateways.get(id)?.lastUpload >= since) matches.push(id);
+    }
     let owner = null;
     if (matches.length === 1) owner = matches[0];
     else if (matches.length > 1 && gw) {
@@ -201,13 +319,12 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     try {
       if (data.portnum === PORTNUM.NODEINFO_APP) {
         const u = decodeUser(data.payload);
-        if (u.longName) n.longName = u.longName.slice(0, 40);
-        if (u.shortName) n.shortName = u.shortName.slice(0, 8);
+        setNames(n, u.longName, u.shortName);
         n.role = roleName(u.role);
         n.hw = hardwareName(u.hwModel);
       } else if (data.portnum === PORTNUM.POSITION_APP) {
         const p = decodePosition(data.payload);
-        if (p.lat !== null && p.lon !== null) n.pos = { lat: round(p.lat), lon: round(p.lon), at: t };
+        if (validPosition(p.lat, p.lon)) n.pos = { lat: round(p.lat), lon: round(p.lon), at: t };
       } else if (data.portnum === PORTNUM.TELEMETRY_APP) {
         const tm = decodeTelemetry(data.payload);
         const m = tm.device ?? tm.local;
@@ -232,8 +349,9 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     const gw = (where.kind === 'packet' && where.gateway) || gatewayId(envelope.gatewayId);
 
     if (gw) {
-      let g = gateways.get(gw);
-      if (!g) gateways.set(gw, (g = { lastUpload: t, uploads: {} }));
+      const g = gateways.get(gw) ?? { lastUpload: t, uploads: {} };
+      touch(gateways, gw, g);
+      evict(gateways, opt.maxGateways, gw);
       g.lastUpload = t;
       const hk = hourStart(t);
       g.uploads[hk] = (g.uploads[hk] ?? 0) + 1;
@@ -249,11 +367,10 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
       if (data?.portnum === PORTNUM.MAP_REPORT_APP) {
         try {
           const r = decodeMapReport(data.payload);
-          if (r.longName) n.longName = r.longName.slice(0, 40);
-          if (r.shortName) n.shortName = r.shortName.slice(0, 8);
+          setNames(n, r.longName, r.shortName);
           n.role = roleName(r.role);
           n.hw = hardwareName(r.hwModel);
-          if (r.lat !== null && r.lon !== null) n.pos = { lat: round(r.lat), lon: round(r.lon), at: t };
+          if (validPosition(r.lat, r.lon)) n.pos = { lat: round(r.lat), lon: round(r.lon), at: t };
         } catch {}
       }
       return { map: true, from };
@@ -269,6 +386,7 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
       const prevHopsAt = prev && typeof prev === 'object' ? prev.hopsAt ?? prev.at : null;
       const keep = prevHopsAt !== null && prev.hops !== null && t - prevHopsAt < opt.activeHours * HOUR && (hops === null || prev.hops < hops);
       n.heardBy[gw] = keep ? { at: t, hops: prev.hops, hopsAt: prevHopsAt } : { at: t, hops, hopsAt: t };
+      if (!prev) trimLinks(n.heardBy, opt.maxHeardBy);
     }
 
     // The relay byte names whoever transmitted the copy the gateway heard.
@@ -280,6 +398,9 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     const key = `${from}:${p.id}`;
     const first = !seen.has(key);
     if (first) {
+      // Full: forget the oldest key (Map order is insertion order). At worst a
+      // late second copy of that packet is counted again.
+      if (seen.size >= opt.maxSeen) seen.delete(seen.keys().next().value);
       seen.set(key, t);
       const h = hour(t);
       h.packets++;
@@ -344,10 +465,21 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     const cutoff = t - opt.retentionDays * DAY;
     for (const [k, v] of seen) if (t - v > opt.dedupeMinutes * MINUTE) seen.delete(k);
     for (const k of hours.keys()) if (k < cutoff) hours.delete(k);
-    for (const [id, n] of nodes) if (n.lastHeard < cutoff && !infra.has(id)) nodes.delete(id);
+    // A gateway link is only ever read inside the active window.
+    const linkCutoff = t - opt.activeHours * HOUR;
+    for (const [id, n] of nodes) {
+      if (n.lastHeard < cutoff && !infra.has(id)) {
+        nodes.delete(id);
+        indexDrop(id);
+        continue;
+      }
+      for (const [gw, v] of Object.entries(n.heardBy)) if (linkAt(v) < linkCutoff) delete n.heardBy[gw];
+    }
     for (const [id, g] of gateways) {
-      if (g.lastUpload < cutoff) gateways.delete(id);
-      else for (const k of Object.keys(g.uploads)) if (Number(k) < cutoff) delete g.uploads[k];
+      if (g.lastUpload < cutoff) {
+        gateways.delete(id);
+        indexDrop(id);
+      } else for (const k of Object.keys(g.uploads)) if (Number(k) < cutoff) delete g.uploads[k];
     }
     for (const set of infraBlocks.values()) for (const b of set) if (b < cutoff) set.delete(b);
   }
@@ -359,10 +491,9 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     return hs.length ? Math.min(...hs) : null;
   };
 
-  const label = (id) => {
-    const n = nodes.get(id);
-    return n?.longName || infra.get(id)?.name || id;
-  };
+  // A listed site is always shown under its configured name: the name a node
+  // broadcasts is unauthenticated, so anyone could rename a site on the page.
+  const label = (id) => infra.get(id)?.name || nodes.get(id)?.longName || id;
 
   /** The public JSON served at /api/status/summary. */
   function snapshot() {
@@ -430,10 +561,19 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
       roles[r] = (roles[r] ?? 0) + 1;
     }
 
-    const nodeList = active
+    // Most recently heard first, at most maxSnapshotNodes. When that cuts the
+    // list, listed sites stay on it; totals.activeNodes still counts everyone.
+    const byRecent = (a, b) => b.lastHeard - a.lastHeard;
+    let listed = [...active].sort(byRecent);
+    if (listed.length > opt.maxSnapshotNodes) {
+      const sites = listed.filter((n) => infra.has(n.id));
+      const others = listed.filter((n) => !infra.has(n.id)).slice(0, Math.max(0, opt.maxSnapshotNodes - sites.length));
+      listed = [...sites, ...others].sort(byRecent);
+    }
+    const nodeList = listed
       .map((n) => ({
         id: n.id,
-        name: n.longName,
+        name: infra.get(n.id)?.name || n.longName,
         shortName: n.shortName,
         role: n.role,
         hw: n.hw,
@@ -442,8 +582,7 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
         gateways: Object.values(n.heardBy).filter((v) => (v?.at ?? v) >= activeSince).length,
         pos: n.pos ? { lat: n.pos.lat, lon: n.pos.lon } : null,
         infrastructure: infra.has(n.id),
-      }))
-      .sort((a, b) => (a.lastHeard < b.lastHeard ? 1 : -1));
+      }));
 
     const up = infrastructure.filter((r) => r.status === 'up').length;
     return {
@@ -455,6 +594,7 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
         (lastFeedAt !== null ? ' Infrastructure sites can also be marked heard by LoCoMesh feeders (member nodes that heard them over the air).' : ''),
       totals: {
         activeNodes: active.length,
+        nodesListed: nodeList.length, // less than activeNodes when the list was cut to maxSnapshotNodes
         nodesWithPosition: active.filter((n) => n.pos).length,
         infrastructureUp: up,
         infrastructureTotal: infrastructure.length,
@@ -497,11 +637,27 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     lastMessageAt = state.lastMessageAt ?? null;
     // Earlier versions could save part of a channel name as a gateway id, and
     // saved per-channel counts; neither is kept.
-    for (const n of state.nodes ?? []) {
+    // Saved state is held to the same limits as live traffic: entries go in
+    // oldest first so the caps keep the most recently heard, names are cleaned
+    // again and positions checked again (state saved by an earlier version, or
+    // under larger caps, may hold more than is now allowed).
+    const savedNodes = (Array.isArray(state.nodes) ? state.nodes : [])
+      .filter((n) => n && typeof n === 'object' && GATEWAY_ID.test(n.id) && Number.isFinite(n.lastHeard))
+      .sort((a, b) => a.lastHeard - b.lastHeard);
+    for (const n of savedNodes) {
       const heardBy = Object.fromEntries(Object.entries(n.heardBy ?? {}).filter(([gw]) => gatewayId(gw)));
-      nodes.set(n.id, { ...n, heardBy });
+      trimLinks(heardBy, opt.maxHeardBy);
+      const pos = n.pos && validPosition(n.pos.lat, n.pos.lon) ? n.pos : null;
+      touch(nodes, n.id, { ...n, longName: cleanName(n.longName, NAME_MAX.long) || null, shortName: cleanName(n.shortName, NAME_MAX.short) || null, pos, heardBy });
+      evict(nodes, opt.maxNodes, n.id);
     }
-    for (const [id, g] of state.gateways ?? []) if (gatewayId(id)) gateways.set(id, g);
+    const savedGateways = (Array.isArray(state.gateways) ? state.gateways : [])
+      .filter((e) => Array.isArray(e) && GATEWAY_ID.test(e[0]) && e[1] && typeof e[1] === 'object' && Number.isFinite(e[1].lastUpload))
+      .sort((a, b) => a[1].lastUpload - b[1].lastUpload);
+    for (const [id, g] of savedGateways) {
+      touch(gateways, id, { ...g, uploads: g.uploads && typeof g.uploads === 'object' ? g.uploads : {} });
+      evict(gateways, opt.maxGateways, id);
+    }
     for (const [k, entry] of state.hours ?? []) {
       if (!entry || typeof entry !== 'object') continue; // a damaged entry must not abort the load
       const { channels, ...h } = entry;
@@ -519,5 +675,5 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
     return true;
   }
 
-  return { ingest, ingestFeed, prune, snapshot, serialize, load, get size() { return { nodes: nodes.size, gateways: gateways.size, hours: hours.size }; } };
+  return { ingest, ingestFeed, prune, snapshot, serialize, load, get size() { return { nodes: nodes.size, gateways: gateways.size, hours: hours.size, seen: seen.size }; } };
 }
