@@ -54,7 +54,7 @@ Object.values(categories).forEach((cat) => {
     // Featured first, then by order
     if (a.data.featured && !b.data.featured) return -1;
     if (!a.data.featured && b.data.featured) return 1;
-    return a.data.order - b.data.order;
+    return a.data.order - b.data.order || a.id.localeCompare(b.id);
   });
 });
 

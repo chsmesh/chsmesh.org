@@ -1,7 +1,7 @@
 /**
  * Internal-link canonicalization, kept in plain JS (not .ts) so `npm test` can
- * import it directly: CI runs the tests on Node 20, which cannot strip types,
- * and it runs them before `npm run build`, so asserting on `dist/` is not an
+ * import it directly. It dates from when CI ran the tests on Node 20, which
+ * cannot strip types; CI also runs them before `npm run build`, so asserting on `dist/` is not an
  * option either. `allowJs` in the Astro tsconfig lets the .ts callers import
  * this with the JSDoc types below.
  */

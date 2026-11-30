@@ -4,12 +4,12 @@
 
 CHS Mesh is an Astro-based static website for Charleston's Meshtastic community. It showcases live network status, community meetups, educational guides, and hardware resources. The site emphasizes off-grid communication and community-driven content.
 
-**Tech Stack**: Astro 5, Tailwind CSS 4, TypeScript, Markdown (content)
+**Tech Stack**: Astro 7, Tailwind CSS 4, TypeScript, Markdown (content)
 
 ## Architecture & Data Flow
 
 ### Content Collections (Astro Content API)
-Content is organized in `src/content/` with schema validation in `src/content/config.ts`:
+Content is organized in `src/content/` with schema validation in `src/content.config.ts`:
 - **meetups**: Community events with dates, locations, optional coordinates for map display. `src/content/meetups/` exists (kept in git by a `.gitkeep`) but holds no entries yet — add the first `.md` file there.
 - **guides**: Tutorials with difficulty levels (beginner/intermediate/advanced) and categories (getting-started, hardware, software, network, troubleshooting). 4 entries in `src/content/guides/`.
 - **resources**: Hardware device specifications and community links. 7 entries in `src/content/resources/`.
@@ -155,7 +155,7 @@ Badge *color* classes (`badge-beginner` / `badge-intermediate` /
 
 ## Debugging & Troubleshooting
 
-- Build errors usually indicate schema violations in frontmatter - validate against `src/content/config.ts` schema
+- Build errors usually indicate schema violations in frontmatter - validate against `src/content.config.ts` schema
 - Dynamic routes not generating? Check `getStaticPaths()` returns correct `params` and `props` objects
 - Styling issues? Verify Tailwind class names are spelled correctly; check responsive breakpoint syntax
 - Collection queries return empty? Confirm markdown files are in `src/content/{collection}/` directory with correct schema

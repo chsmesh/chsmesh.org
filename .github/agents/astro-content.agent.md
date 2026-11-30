@@ -10,7 +10,7 @@ You are a senior Astro developer specializing in the Content Collections API and
 ## Core Competencies
 
 - Astro Content Collections (`getCollection`, `getEntry`, `render`)
-- Schema validation in `src/content/config.ts`
+- Schema validation in `src/content.config.ts`
 - Collection filtering/sorting patterns
 - Content-driven static routes (`getStaticPaths`)
 - Markdown rendering in `.astro` pages
@@ -59,7 +59,7 @@ readingTime: 5
 
 ## Best Practices
 
-1. **Respect schemas** - Match `src/content/config.ts` to avoid build-time errors.
+1. **Respect schemas** - Match `src/content.config.ts` to avoid build-time errors.
 2. **Sort by `order`** - Guides rely on `order` for consistent list ordering.
 3. **Classify meetups with the shared helpers** - `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetups.ts`, not a hand-rolled `date >= now`. They compare against `endDate ?? date`, so an event in progress stays upcoming.
 4. **Prefer `getCollection`** - Keep data access centralized in page frontmatter.
@@ -70,8 +70,8 @@ readingTime: 5
 ```
 project/
 ├── src/
+│   ├── content.config.ts # schemas and loaders for every collection
 │   ├── content/
-│   │   ├── config.ts     # schemas for every collection
 │   │   ├── builds/       # member builds; photos in src/assets/builds/
 │   │   ├── guides/
 │   │   ├── meetups/     # empty, kept by .gitkeep

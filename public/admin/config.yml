@@ -5,7 +5,7 @@
 # Editors sign in with GitHub through the same-origin OAuth handshake in the
 # submissions service (/api/auth). Every save lands on a `cms/<collection>/<slug>`
 # branch with a pull request, so nothing reaches `main` without review.
-# Field definitions mirror src/content/config.ts; keep the two in sync.
+# Field definitions mirror src/content.config.ts; keep the two in sync.
 
 backend:
   name: github
@@ -365,7 +365,7 @@ collections:
               - { name: icon, label: Icon, widget: string, required: false }
 
   # Site-wide copy lives in src/content/global as one file per page. Each entry
-  # mirrors its branch of the discriminated union in src/content/config.ts; the
+  # mirrors its branch of the discriminated union in src/content.config.ts; the
   # hidden `type` field writes the discriminator. Arrays with .default([]) are
   # `required: false` so an emptied list is omitted and zod fills in [].
   - name: global

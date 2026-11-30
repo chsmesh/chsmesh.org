@@ -1,7 +1,7 @@
 /**
  * Glossary helpers shared by `astro.config.mjs`, the `/glossary/` page and the
- * tests. Plain JS for the same reason as href.mjs: `npm test` imports it on
- * Node 20, which cannot strip types.
+ * tests. Plain JS for the same reason as href.mjs: `npm test` imports it
+ * directly.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +32,7 @@ export const glossaryHref = (/** @type {string} */ slug) => `/glossary/#${slug}`
  * subfolders or guides will not link to them.
  *
  * Shape is validated by the `glossary` collection schema in
- * src/content/config.ts (`npm run check` and the build); this only reads.
+ * src/content.config.ts (`npm run check` and the build); this only reads.
  *
  * @param {string | URL} dir
  * @returns {GlossaryTerm[]}

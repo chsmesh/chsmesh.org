@@ -10,7 +10,7 @@ interface Props {
 const { build, eager = false } = Astro.props;
 const { title, builder, description, photos, area } = build.data;
 const cover = photos[0];
-const buildHref = `/builds/${build.slug}/`;
+const buildHref = `/builds/${build.id}/`;
 ---
 
 <article class="card hover:border-primary-300 transition-colors">

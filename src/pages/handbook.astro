@@ -25,7 +25,7 @@ const categoryRank = (key: string) => {
   return index === -1 ? categoryOrder.length : index;
 };
 const guides = (await getCollection('guides', ({ data }) => data.handbook)).sort(
-  (a, b) => categoryRank(a.data.category) - categoryRank(b.data.category) || a.data.order - b.data.order
+  (a, b) => categoryRank(a.data.category) - categoryRank(b.data.category) || a.data.order - b.data.order || a.id.localeCompare(b.id)
 );
 const chapters = await Promise.all(
   guides.map(async (guide) => ({ guide, Content: (await render(guide)).Content }))
@@ -69,7 +69,7 @@ const generated = new Date().toLocaleDateString('en-US', {
           <ol class="handbook-contents">
             {guides.map((guide) => (
               <li>
-                <a href={`#${handbookGuideId(guide.slug)}`}>{guide.data.title}</a>
+                <a href={`#${handbookGuideId(guide.id)}`}>{guide.data.title}</a>
                 <span>{guide.data.description}</span>
               </li>
             ))}
@@ -85,7 +85,7 @@ const generated = new Date().toLocaleDateString('en-US', {
     </section>
 
     {chapters.map(({ guide, Content }) => (
-      <section id={handbookGuideId(guide.slug)} class="handbook-chapter scroll-mt-24">
+      <section id={handbookGuideId(guide.id)} class="handbook-chapter scroll-mt-24">
         <div class="container-narrow">
           <header class="handbook-chapter-header">
             {/* h1, one level above the guide's own `##` sections, so the PDF's

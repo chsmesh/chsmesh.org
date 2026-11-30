@@ -16,7 +16,7 @@ CHS Mesh promotes off-grid communication resilience and community collaboration 
 
 ## Tech Stack
 
-- **Framework**: [Astro 5](https://astro.build)
+- **Framework**: [Astro 7](https://astro.build)
 - **Styling**: [Tailwind CSS 4](https://tailwindcss.com)
 - **Language**: TypeScript
 - **Content**: Markdown with YAML frontmatter
@@ -25,7 +25,7 @@ CHS Mesh promotes off-grid communication resilience and community collaboration 
 
 ### Prerequisites
 
-- Node.js 20 LTS or newer (22 LTS or 24 LTS recommended as of April 2026)
+- Node.js 22.23.4 or newer (22 LTS or 24 LTS)
 - npm or pnpm
 
 ### Installation
@@ -179,8 +179,8 @@ effect.
 ```
 src/
 ├── components/          # Reusable Astro components
+├── content.config.ts   # Zod schemas and loaders for every collection
 ├── content/
-│   ├── config.ts       # Zod schemas for every collection
 │   ├── glossary/       # Glossary terms (JSON, one per term) — auto-linked from guides
 │   ├── troubleshooting/ # Troubleshooter decision trees (JSON, one per problem)
 │   ├── guides/         # Tutorial content (Markdown) — 4 entries
@@ -374,8 +374,8 @@ The About page FAQ describes this to visitors; update it if the events change.
 ### Legacy `.md` URL redirects
 
 The live site previously served guide and meetup URLs carrying the `.md`
-extension (`/guides/what-is-meshtastic.md/`), because those legacy
-`type: 'content'` collections keep the extension in `entry.id`. The pages now
+extension (`/guides/what-is-meshtastic.md/`), because the legacy content
+collections of the time kept the extension in `entry.id`. The pages now
 emit clean URLs, so `nginx.conf` holds two permanent redirects that keep old
 links, bookmarks, and search results working:
 
