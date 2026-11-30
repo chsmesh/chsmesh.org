@@ -42,12 +42,12 @@ const mapCta = page.map.cta && {
   <section class="section">
     <div class="container-wide space-y-8">
       <div class="card card-body bg-primary-50 border-primary-200 hidden" data-status="unavailable" role="status">
-        <h3 class="font-semibold mb-2">{page.unavailable.heading}</h3>
+        <h2 class="heading-md font-semibold mb-2">{page.unavailable.heading}</h2>
         <p class="text-sm text-neutral-600">{page.unavailable.body}</p>
       </div>
 
       <div class="card card-body bg-primary-50 border-primary-200 hidden" data-status="paused" role="status">
-        <h3 class="font-semibold mb-2">{page.paused.heading}</h3>
+        <h2 class="heading-md font-semibold mb-2">{page.paused.heading}</h2>
         <p class="text-sm text-neutral-600">{page.paused.body}</p>
       </div>
 
@@ -104,7 +104,7 @@ const mapCta = page.map.cta && {
             aria-label={page.map.heading}
           ></div>
           <div class="card-body border-t border-neutral-200">
-            <h3 class="font-semibold text-neutral-700">{page.map.heading}</h3>
+            <h2 class="heading-md font-semibold text-neutral-700">{page.map.heading}</h2>
             <p class="text-sm text-neutral-500">{page.map.body}</p>
             {mapCta && (
               <a href={mapCta.href} class={`${getCtaClass(mapCta.variant, 'sm')} mt-4`}>

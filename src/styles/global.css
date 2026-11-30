@@ -1517,3 +1517,51 @@ a.ts-problem:not(.btn):focus-visible {
     background: none;
   }
 }
+
+/* Skip link: the first focusable element on every page, off-screen until it
+   has keyboard focus. The doubled class is there to outrank the site-wide
+   link colour rule. */
+a.skip-link.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background-color: var(--color-neutral-900);
+  color: white;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+a.skip-link.skip-link:focus {
+  transform: none;
+  outline: 2px solid white;
+  outline-offset: -4px;
+}
+
+/* <main> takes focus from the skip link only (tabindex="-1"); a ring around
+   the whole page body would say nothing. */
+main:focus {
+  outline: none;
+}
+
+/* Heading sizes that do not follow the element. Headings that moved up the
+   outline for a correct hierarchy (footer columns, guide prerequisites,
+   status banners) keep the size they had as an h4 / h3. */
+.heading-sm { font-size: 1.25rem; }
+.heading-md { font-size: 1.5rem; }
+
+@media (min-width: 768px) {
+  .heading-sm { font-size: 1.5rem; }
+  .heading-md { font-size: 1.875rem; }
+}
+
+@media print {
+  .heading-sm { font-size: 11.5pt; }
+  .heading-md { font-size: 13pt; }
+
+  a.skip-link.skip-link {
+    display: none;
+  }
+}
