@@ -17,6 +17,14 @@ const json = (folder: string) =>
     generateId: ({ entry }) => entry.replace(/\.json$/, ''),
   });
 
+// Links are rendered straight into href attributes, so only web addresses are
+// accepted: `z.url()` alone also passes `javascript:` and `data:` URLs.
+const webUrl = z.url({ protocol: /^https?$/ });
+// A link an editor writes in page copy: a site path, an in-page anchor, a
+// named `@links.` token (see src/utils/siteLinks.ts), or a web or mail address.
+const SITE_HREF = /^(\/(?!\/)|#|@links\.|https?:\/\/|mailto:)/;
+const siteHref = z.string().regex(SITE_HREF, 'must be a site path, an anchor, an @links. token, or an http(s) or mailto: address');
+
 // Meetups collection - community events and gatherings
 const meetups = defineCollection({
   loader: markdown('meetups'),
@@ -28,7 +36,7 @@ const meetups = defineCollection({
     address: z.string().optional(),
     description: z.string(),
     featured: z.boolean().default(false),
-    rsvpLink: z.url().optional(),
+    rsvpLink: webUrl.optional(),
     coordinates: z
       .object({
         lat: z.number(),
@@ -92,7 +100,7 @@ const resources = defineCollection({
       .array(
         z.object({
           label: z.string(),
-          url: z.url(),
+          url: webUrl,
           type: z.enum(['purchase', 'docs', 'download', 'community']).optional(),
         })
       )
@@ -100,7 +108,7 @@ const resources = defineCollection({
     priceRange: z.string().optional(),
     pros: z.array(z.string()).default([]),
     cons: z.array(z.string()).default([]),
-    image: z.string().optional(),
+    image: z.string().regex(SITE_HREF, 'must be a site path or an http(s) URL').optional(),
   }),
 });
 
@@ -145,7 +153,7 @@ const builds = defineCollection({
       // The node's name on the mesh, as listed on /status/.
       nodeName: z.string().optional(),
       // The node's entry on a mesh map, if the builder wants it linked.
-      mapLink: z.url().optional(),
+      mapLink: webUrl.optional(),
     }),
 });
 
@@ -189,7 +197,7 @@ const taxonomies = defineCollection({
 
 const linkSchema = z.object({
   label: z.string(),
-  href: z.string(),
+  href: siteHref,
   external: z.boolean().optional(),
 });
 
@@ -260,7 +268,7 @@ const troubleshooting = defineCollection({
 
 const ctaSchema = z.object({
   label: z.string(),
-  href: z.string(),
+  href: siteHref,
   variant: z.enum(['primary', 'secondary', 'outline', 'ghost']).optional(),
 });
 
