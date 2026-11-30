@@ -512,6 +512,72 @@ workflow from the Actions tab or the `chsmesh-release` Procedure in Komodo.
 The site container listens on port 8080 and the Traefik service label must
 point at that port.
 
+#### Which commit gets released
+
+Komodo builds the tip of `main`, not the commit CI passed, so the Deploy job
+does three things around the webhook call:
+
+1. **Before**: it reads the tip of `main` and releases only if that is still
+   the commit CI passed. If `main` has moved on, the job ends without calling
+   the webhook ("Not released" in its summary) and leaves the release to the
+   newer commit's own CI run. A release by hand skips this check and means
+   "whatever `main` is now". Re-running an old Deploy run therefore releases
+   nothing; run the workflow by hand instead.
+2. **With the call**: the commit travels as the `sha` claim of the signed JWT.
+   Nothing reads it yet (see below).
+3. **After**: it requests `/`, `/sw.js` and `/api/status/summary` on
+   https://chsmesh.org and fails if any does not answer, and it compares
+   `/version.json` with the commit it released. The image build writes that
+   file (`scripts/write-version.mjs`) from the `SOURCE_COMMIT` build arg or,
+   without one, from the checkout's `.git`; a build that can tell neither is
+   stamped `unknown` and the comparison is skipped with a notice. If n8n gives
+   up waiting (HTTP 504), the job keeps watching for up to 8 minutes and
+   passes once the site serves the released commit.
+
+What this still does not cover, because it is decided in Komodo and n8n:
+
+- A commit that reaches `main` in the seconds between step 1 and Komodo
+  cloning the repository is built instead. Step 3 then fails the job and names
+  both commits, but production is already on the newer one.
+- If the newest commit fails CI, a commit that passed just before it but was
+  still waiting its turn is not released either, since Komodo could only
+  build the failing tip.
+- The images are built again in Komodo, not promoted from CI, and all three
+  are tagged `:latest`, so there is no earlier image to roll back to. To roll
+  back today, revert the commit on `main` and let it release.
+- Only the site image reports its commit. The two services are checked for
+  answering (`/api/status/summary`), not for their version.
+
+#### Finishing the job in Komodo and n8n
+
+These changes are outside this repository. Each is safe to make on its own,
+in this order:
+
+1. **n8n**: read `sha` from the verified token's payload (the Webhook node
+   should expose it as `jwtPayload` when it checks the JWT itself; confirm in
+   an execution) and refuse anything that is not 40 hex digits. Hand it to
+   Komodo, for example by setting a Komodo Variable `CHSMESH_RELEASE_SHA`
+   before running the Procedure.
+2. **Komodo Builds** (all three): build that commit instead of the branch
+   tip, and push each image under a tag naming the commit as well as
+   `latest`. For the `chsmesh` Build, also pass the build arg
+   `SOURCE_COMMIT=<sha>`.
+3. **Komodo Procedure**: stop at the first failed build, so the stack is
+   never redeployed with a mix of new and old images.
+4. **Stack**: once images carry SHA tags, change the three `image:` lines in
+   `docker-compose.komodo.yml` to `:${CHSMESH_IMAGE_TAG:-latest}` and have the
+   release set `CHSMESH_IMAGE_TAG` to the SHA in the stack environment. Make
+   that compose change only after step 2 has produced a SHA-tagged release;
+   with the variable unset it still means `:latest`.
+5. **Rollback** is then: set `CHSMESH_IMAGE_TAG` to the previous SHA and
+   redeploy the stack, with no rebuild. Keep the last several SHA tags in
+   GHCR when pruning.
+6. **This repository, last**: once Komodo builds the commit it is given, the
+   "is it still the tip" check in `deploy.yml` can go, and with it the second
+   limitation above. Promoting the image CI built instead of rebuilding would
+   mean CI pushing to GHCR with `packages: write`; that is a separate
+   decision.
+
 ### Self-hosting without Komodo
 
 `docker-compose.server.yml` runs the whole site on any Docker host from a
