@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { MqttSubscriber, splitPackets, parsePublish, connectPacket } from '../../services/status/mqtt.mjs';
+import { MqttSubscriber, splitPackets, parsePublish, connectPacket, brokerEndpoint, DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
 
 function publishPacket(topic, payload, qos = 0, packetId = 7) {
   const t = Buffer.from(topic);
@@ -65,7 +65,7 @@ test('subscriber connects, subscribes and delivers messages from a broker', asyn
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
 
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, username: 'chsmesh-status', password: 'pw', topic: 'msh/US/SC/LoCo/#' });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, username: 'chsmesh-status', password: 'pw', topic: 'msh/US/SC/LoCo/#' });
   const got = new Promise((resolve) => sub.on('message', (topic, payload) => resolve({ topic, payload })));
   sub.start();
   const { topic, payload } = await got;
@@ -96,7 +96,7 @@ test('a malformed PUBLISH is reported and the connection retried rather than thr
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   let messages = 0;
   sub.on('error', (e) => errors.push(e.message));
@@ -120,7 +120,7 @@ test('a refused login is reported and retried rather than thrown', async () => {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
   sub.start();
@@ -130,4 +130,222 @@ test('a refused login is reported and retried rather than thrown', async () => {
   assert.ok(errors.some((m) => /not authorized/.test(m)));
   assert.ok(attempts >= 2, 'it reconnects after a refusal');
   assert.equal(sub.connected, false);
+});
+
+// A fake broker that accepts the login and subscription, then calls
+// afterSubscribe(sock) once per connection.
+async function fakeBroker(afterSubscribe) {
+  let connects = 0;
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.on('data', (chunk) => {
+      const type = chunk[0] >> 4;
+      if (type === 1) {
+        connects++;
+        sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00]));
+      } else if (type === 8) {
+        sock.write(Buffer.from([0x90, 0x03, chunk[2], chunk[3], 0x00]));
+        afterSubscribe(sock, connects);
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { server, port: server.address().port, connects: () => connects };
+}
+
+// A PUBLISH header declaring `len` body bytes, and a body of that size.
+const lengthBytes = (len) => {
+  const out = [];
+  do {
+    let byte = len % 128;
+    len = Math.floor(len / 128);
+    if (len > 0) byte |= 0x80;
+    out.push(byte);
+  } while (len > 0);
+  return out;
+};
+const oversizedPacket = (len) => Buffer.concat([Buffer.from([0x30, ...lengthBytes(len)]), Buffer.alloc(len, 0x30)]);
+
+// Write a stream to the subscriber in pieces of `size` bytes.
+async function dribble(sock, stream, size) {
+  sock.setNoDelay(true);
+  for (let i = 0; i < stream.length; i += size) {
+    sock.write(stream.subarray(i, i + size));
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
+test('a packet declaring more than the size limit is skipped from its header alone', () => {
+  assert.equal(DEFAULT_MAX_PACKET_BYTES, 1024 * 1024);
+  // PUBLISH declaring 268 MB (the MQTT maximum), with none of the body sent.
+  const huge = splitPackets(Buffer.from([0x30, 0xff, 0xff, 0xff, 0x7f]));
+  assert.deepEqual([huge.packets.length, huge.rest.length, huge.skipped, huge.skip, huge.need], [0, 0, [268435455], 268435455, 2]);
+  // One byte over a custom limit is skipped, the limit itself is not.
+  const over = splitPackets(Buffer.from([0x30, 0x65, 1, 2, 3]), 100);
+  assert.deepEqual([over.packets.length, over.rest.length, over.skipped, over.skip], [0, 0, [101], 98]);
+  const ok = splitPackets(Buffer.concat([Buffer.from([0x30, 0x64]), Buffer.alloc(100)]), 100);
+  assert.deepEqual([ok.packets.length, ok.skipped, ok.skip], [1, [], 0]);
+  // Wholly inside the buffer: passed over, and the packets around it are returned.
+  const mixed = splitPackets(Buffer.concat([publishPacket('t/a', Buffer.from('1')), oversizedPacket(40), oversizedPacket(50), publishPacket('t/b', Buffer.from('2')), Buffer.from([0x30])]), 32);
+  assert.deepEqual(mixed.packets.map((p) => parsePublish(p.flags, p.body).topic), ['t/a', 't/b']);
+  assert.deepEqual([mixed.skipped, mixed.skip, mixed.rest.length, mixed.need], [[40, 50], 0, 1, 2]);
+  // A real-sized packet still waits for its body, and says how much it needs.
+  const partial = splitPackets(Buffer.from([0x30, 0xac, 0x02, 1, 2, 3]));
+  assert.equal(partial.packets.length, 0);
+  assert.equal(partial.need, 303);
+  assert.equal(splitPackets(Buffer.from([0x30])).need, 2);
+  assert.equal(splitPackets(Buffer.from([0x30, 0x80])).need, 3, 'an unfinished length needs at least one more byte');
+  // A length that does not end within four bytes is still an error.
+  assert.throws(() => splitPackets(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01])), /malformed remaining length/);
+});
+
+// Run a subscriber against a broker that sends `stream` in `size`-byte pieces
+// after each subscription, until `want` messages arrived (or `ms` passed).
+async function receive(stream, { size, want, maxPacketBytes, ms = 2000 }) {
+  const broker = await fakeBroker((sock) => dribble(sock, stream, size));
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40, maxPacketBytes });
+  const got = [];
+  const errors = [];
+  const sizes = [];
+  let closes = 0;
+  sub.on('error', (e) => errors.push(e.message));
+  sub.on('oversize', (n) => sizes.push(n));
+  sub.on('close', () => closes++);
+  const done = new Promise((resolve) => {
+    sub.on('message', (topic, payload) => got.push([topic, payload.toString()]) >= want && resolve());
+    setTimeout(resolve, ms).unref();
+  });
+  sub.start();
+  await done;
+  await new Promise((r) => setTimeout(r, 60)); // time for a wrongly dropped connection to show
+  const result = { got, errors, sizes, closes, connects: broker.connects(), oversized: sub.oversized, connected: sub.connected };
+  sub.stop();
+  broker.server.close();
+  return result;
+}
+
+test('an oversized packet arriving in many small chunks is skipped and the connection carries on', async () => {
+  const stream = Buffer.concat([publishPacket('t/a', Buffer.from('before')), oversizedPacket(70000), publishPacket('t/b', Buffer.from('after'))]);
+  // The filler is 0x30 bytes: read as packets it would be a stream of PUBLISH headers.
+  const r = await receive(stream, { size: 113, want: 2, maxPacketBytes: 65536 });
+  assert.deepEqual(r.got, [['t/a', 'before'], ['t/b', 'after']]);
+  assert.deepEqual(r.sizes, [70000], 'reported by declared size');
+  assert.equal(r.oversized, 1);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.connects, 1, 'no reconnect');
+  assert.equal(r.closes, 0);
+  assert.equal(r.connected, true);
+});
+
+test('an oversized packet whose header is split across chunks is still skipped exactly', async () => {
+  const stream = Buffer.concat([oversizedPacket(20000), publishPacket('t/b', Buffer.from('after'))]);
+  for (const size of [1, 2, 3, 7, 4096, stream.length]) {
+    const r = await receive(stream, { size, want: 1, maxPacketBytes: 1000 });
+    assert.deepEqual([r.got, r.sizes, r.errors, r.connects], [[['t/b', 'after']], [20000], [], 1], `chunks of ${size}`);
+  }
+});
+
+test('two oversized packets back to back are both skipped', async () => {
+  const stream = Buffer.concat([oversizedPacket(3000), oversizedPacket(5000), publishPacket('t/c', Buffer.from('still here'))]);
+  for (const size of [50, 2999, 3003, 16384]) {
+    const r = await receive(stream, { size, want: 1, maxPacketBytes: 1024 });
+    assert.deepEqual([r.got, r.sizes, r.errors, r.connects], [[['t/c', 'still here']], [3000, 5000], [], 1], `chunks of ${size}`);
+  }
+});
+
+test('an oversized packet followed by a partial normal packet waits for the rest of it', async () => {
+  const normal = publishPacket('t/d', Buffer.from('late'));
+  let finish;
+  const broker = await fakeBroker((sock) => {
+    sock.setNoDelay(true);
+    sock.write(Buffer.concat([oversizedPacket(2000), normal.subarray(0, 4)]));
+    finish = () => sock.write(normal.subarray(4));
+  });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', maxPacketBytes: 512 });
+  const got = [];
+  const errors = [];
+  sub.on('error', (e) => errors.push(e.message));
+  const done = new Promise((resolve) => sub.on('message', (topic, payload) => resolve(got.push([topic, payload.toString()]))));
+  sub.start();
+  for (let i = 0; i < 100 && sub.oversized === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sub.oversized, 1);
+  assert.deepEqual(got, [], 'nothing is delivered from half a packet');
+  finish();
+  await done;
+  sub.stop();
+  broker.server.close();
+  assert.deepEqual(got, [['t/d', 'late']]);
+  assert.deepEqual(errors, []);
+  assert.equal(broker.connects(), 1);
+});
+
+test('a malformed length encoding still drops the connection, which is then retried', async () => {
+  const broker = await fakeBroker((sock) => sock.write(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01, 0x00])));
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
+  const errors = [];
+  sub.on('error', (e) => errors.push(e.message));
+  sub.start();
+  await new Promise((r) => setTimeout(r, 300));
+  sub.stop();
+  broker.server.close();
+  assert.ok(errors.some((m) => /malformed remaining length/.test(m)), errors.join('; '));
+  assert.equal(sub.oversized, 0);
+  assert.ok(broker.connects() >= 2, 'it reconnects after dropping the connection');
+});
+
+test('a feeder report listing 1000 nodes fits the default limit', () => {
+  const nodes = Array.from({ length: 1000 }, (_, i) => ({ id: `!${(0x10000000 + i).toString(16)}`, num: 0x10000000 + i, long_name: 'A fairly long node name, 39 bytes long.', short_name: 'ABCD', hw_model: 'HELTEC_WIRELESS_TRACKER', role: 'CLIENT_MUTE', hops_away: 3, snr: -12.25, rssi: -118, last_heard: 1795000000, via_mqtt: false, lat: 32.7765, lon: -79.9311, battery: 101, voltage: 4.123 }));
+  const size = Buffer.byteLength(JSON.stringify({ nodes }));
+  assert.ok(size > 64 * 1024, 'such a report is larger than 64 KB');
+  assert.ok(size * 3 < DEFAULT_MAX_PACKET_BYTES, `${size} bytes leaves headroom under the default`);
+});
+
+test('packets arriving a few bytes at a time are reassembled in order', async () => {
+  const big = Buffer.alloc(5000, 7);
+  const body = Buffer.concat([Buffer.from([0x00, 0x03]), Buffer.from('t/b'), big]);
+  const bigPacket = Buffer.concat([Buffer.from([0x30, body.length & 0x7f | 0x80, body.length >> 7]), body]);
+  const stream = Buffer.concat([publishPacket('t/a', Buffer.from('one')), bigPacket, publishPacket('t/c', Buffer.from('three'))]);
+  const broker = await fakeBroker(async (sock) => {
+    sock.setNoDelay(true);
+    for (let i = 0; i < stream.length; i += 97) {
+      sock.write(stream.subarray(i, i + 97));
+      await new Promise((r) => setImmediate(r));
+    }
+  });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#' });
+  const got = [];
+  const done = new Promise((resolve) => sub.on('message', (topic, payload) => got.push([topic, Buffer.from(payload)]) === 3 && resolve()));
+  sub.start();
+  await done;
+  sub.stop();
+  broker.server.close();
+  assert.deepEqual(got.map(([t]) => t), ['t/a', 't/b', 't/c']);
+  assert.equal(got[0][1].toString(), 'one');
+  assert.ok(got[1][1].equals(big));
+  assert.equal(got[2][1].toString(), 'three');
+});
+
+test('only mqtts:// is accepted unless plaintext is explicitly allowed', () => {
+  assert.deepEqual(brokerEndpoint('mqtts://mqtt.example.org'), { secure: true, host: 'mqtt.example.org', port: 8883 });
+  assert.deepEqual(brokerEndpoint('mqtts://mqtt.example.org:8884'), { secure: true, host: 'mqtt.example.org', port: 8884 });
+  assert.throws(() => brokerEndpoint('mqtt://mqtt.example.org'), /refusing mqtt:\/\/.*STATUS_MQTT_ALLOW_PLAINTEXT=1/);
+  assert.deepEqual(brokerEndpoint('mqtt://mqtt.example.org', { allowPlaintext: true }), { secure: false, host: 'mqtt.example.org', port: 1883 });
+  // A mistyped or unsupported scheme never falls back to plaintext, opt-in or not.
+  for (const url of ['ssl://mqtt.example.org:8883', 'tls://mqtt.example.org:8883', 'mqtt+ssl://mqtt.example.org', 'wss://mqtt.example.org', 'http://mqtt.example.org']) {
+    assert.throws(() => brokerEndpoint(url), /unsupported MQTT URL scheme/, url);
+    assert.throws(() => brokerEndpoint(url, { allowPlaintext: true }), /unsupported MQTT URL scheme/, url);
+  }
+});
+
+test('a subscriber cannot be built for a plaintext or unknown scheme, and the error never carries the password', () => {
+  const opts = { username: 'chsmesh-status', password: 'hunter2-secret', topic: 't/#' };
+  for (const url of ['mqtt://u:hunter2-secret@127.0.0.1:1', 'ssl://u:hunter2-secret@127.0.0.1:1']) {
+    assert.throws(
+      () => new MqttSubscriber({ ...opts, url }),
+      (err) => !err.message.includes('hunter2-secret') && /mqtts:\/\//.test(err.message),
+      url,
+    );
+  }
+  assert.equal(new MqttSubscriber({ ...opts, url: 'mqtts://127.0.0.1:1' }).endpoint.secure, true);
 });

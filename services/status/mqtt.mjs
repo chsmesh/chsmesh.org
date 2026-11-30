@@ -2,12 +2,22 @@
 // to one or more topic filters at QoS 0, receive PUBLISH packets, keep the connection
 // alive and reconnect with backoff. That is all the status service needs, so
 // it carries no dependencies.
+//
+// The broker is not trusted with memory or credentials: a packet declaring
+// more than maxPacketBytes is never buffered (its bytes are dropped as they
+// arrive and the connection carries on), and the login is only ever sent over
+// TLS unless plaintext is asked for.
 
 import net from 'node:net';
 import tls from 'node:tls';
 import { EventEmitter } from 'node:events';
 
 const TYPE = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, PUBACK: 4, SUBSCRIBE: 8, SUBACK: 9, PINGREQ: 12, PINGRESP: 13, DISCONNECT: 14 };
+
+// ServiceEnvelopes are under 1 KB, but a feeder nodedb report lists up to
+// 1000 nodes (the most the store reads) as JSON, a few hundred bytes each, so
+// the limit leaves room for that. The largest allowed MQTT packet is 268 MB.
+export const DEFAULT_MAX_PACKET_BYTES = 1024 * 1024;
 
 const CONNACK_ERRORS = {
   1: 'unacceptable protocol version',
@@ -84,12 +94,42 @@ export function topicMatches(filter, topic) {
 }
 
 /**
- * Pull complete MQTT packets off the front of a buffer. Returns
- * { packets: [{ type, flags, body }], rest } where rest is the unconsumed tail.
+ * Check a broker URL and return how to connect. Only mqtts: (TLS) is accepted
+ * unless plaintext was explicitly allowed, in which case mqtt: is too. Any
+ * other scheme (ssl:, tls:, ws:, a typo) throws: falling back to plaintext
+ * would send the password in the clear.
  */
-export function splitPackets(buf) {
+export function brokerEndpoint(url, { allowPlaintext = false } = {}) {
+  const u = url instanceof URL ? url : new URL(url);
+  const secure = u.protocol === 'mqtts:';
+  if (!secure && u.protocol !== 'mqtt:') {
+    throw new Error(`unsupported MQTT URL scheme "${u.protocol}//": use mqtts:// (TLS)`);
+  }
+  if (!secure && !allowPlaintext) {
+    throw new Error('refusing mqtt:// (plaintext, the password would be sent unencrypted): use mqtts://, or set STATUS_MQTT_ALLOW_PLAINTEXT=1 to allow it');
+  }
+  if (!u.hostname) throw new Error('MQTT URL has no host');
+  return { secure, host: u.hostname, port: Number(u.port) || (secure ? 8883 : 1883) };
+}
+
+/**
+ * Pull complete MQTT packets off the front of a buffer. Returns
+ * { packets: [{ type, flags, body }], rest, need, skipped, skip } where rest
+ * is the unconsumed tail and need is how long rest must grow before another
+ * packet can be complete.
+ *
+ * A packet declaring a remaining length over maxPacketBytes is left out, as
+ * soon as its header is read: its declared size is added to skipped, and
+ * whatever part of its body is in buf is passed over. skip is how many more
+ * bytes of that body are still to come; the caller must drop exactly that many
+ * before parsing again (rest is then empty). Throws on a malformed length.
+ */
+export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
   const packets = [];
+  const skipped = [];
+  let skip = 0;
   let pos = 0;
+  let need = 2;
   while (buf.length - pos >= 2) {
     let len = 0;
     let mult = 1;
@@ -106,13 +146,25 @@ export function splitPackets(buf) {
     }
     if (!complete) {
       if (i - pos - 1 >= 4) throw new Error('malformed remaining length');
+      need = buf.length - pos + 1;
       break;
     }
-    if (buf.length < i + len) break;
+    if (len > maxPacketBytes) {
+      skipped.push(len);
+      skip = Math.max(0, i + len - buf.length);
+      pos = Math.min(i + len, buf.length);
+      need = 2;
+      continue;
+    }
+    if (buf.length < i + len) {
+      need = i + len - pos;
+      break;
+    }
     packets.push({ type: buf[pos] >> 4, flags: buf[pos] & 0x0f, body: buf.subarray(i, i + len) });
     pos = i + len;
+    need = 2;
   }
-  return { packets, rest: buf.subarray(pos) };
+  return { packets, rest: buf.subarray(pos), need, skipped, skip };
 }
 
 export function parsePublish(flags, body) {
@@ -129,13 +181,21 @@ export function parsePublish(flags, body) {
 }
 
 /**
- * Events: 'connect', 'message' (topic, payload), 'close' (reason), 'error' (err).
+ * Events: 'connect', 'message' (topic, payload), 'oversize' (declared bytes of
+ * a packet over maxPacketBytes that was dropped unread), 'close' (reason),
+ * 'error' (err).
  * Errors are reported and followed by a reconnect; they never throw.
  */
 export class MqttSubscriber extends EventEmitter {
-  constructor({ url, username = '', password = '', topic, topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {} }) {
+  /**
+   * Throws when the URL is not mqtts:// (or mqtt:// with allowPlaintext), so a
+   * mistyped scheme fails at start-up instead of connecting without TLS.
+   */
+  constructor({ url, username = '', password = '', topic, topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES }) {
     super();
     this.url = new URL(url);
+    this.endpoint = brokerEndpoint(this.url, { allowPlaintext });
+    this.maxPacketBytes = Number.isInteger(maxPacketBytes) && maxPacketBytes > 0 ? maxPacketBytes : DEFAULT_MAX_PACKET_BYTES;
     this.username = username;
     this.password = password;
     this.topics = Array.isArray(topics) && topics.length ? [...topics] : [topic];
@@ -152,6 +212,7 @@ export class MqttSubscriber extends EventEmitter {
     this.timers = [];
     this.lastConnectedAt = null;
     this.messages = 0;
+    this.oversized = 0; // packets over maxPacketBytes dropped unread
   }
 
   start() {
@@ -166,14 +227,21 @@ export class MqttSubscriber extends EventEmitter {
   }
 
   #open() {
-    const secure = this.url.protocol === 'mqtts:';
-    const host = this.url.hostname;
-    const port = Number(this.url.port) || (secure ? 8883 : 1883);
+    const { secure, host, port } = this.endpoint;
     const socket = secure
       ? tls.connect({ host, port, servername: host, ...this.tlsOptions })
       : net.connect({ host, port });
     this.socket = socket;
-    let buffer = Buffer.alloc(0);
+    // Chunks are held as they arrive and joined once, when enough bytes are
+    // in for the next packet to be complete. Joining on every chunk would copy
+    // a large packet again for each piece of it.
+    let chunks = [];
+    let pending = 0;
+    let need = 2;
+    // Bytes of an oversized packet's body still to arrive. They are dropped
+    // chunk by chunk without being held, then parsing resumes at the next
+    // packet on the same connection.
+    let skip = 0;
     let lastRx = Date.now();
 
     socket.once(secure ? 'secureConnect' : 'connect', () => {
@@ -182,17 +250,43 @@ export class MqttSubscriber extends EventEmitter {
 
     socket.on('data', (chunk) => {
       lastRx = Date.now();
-      buffer = Buffer.concat([buffer, chunk]);
+      if (skip > 0) {
+        if (chunk.length <= skip) {
+          skip -= chunk.length;
+          return;
+        }
+        chunk = chunk.subarray(skip);
+        skip = 0;
+      }
+      chunks.push(chunk);
+      pending += chunk.length;
+      if (pending < need) return;
       let split;
       try {
-        split = splitPackets(buffer);
+        split = splitPackets(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, pending), this.maxPacketBytes);
       } catch (err) {
+        // A malformed length cannot be skipped past (the next packet boundary
+        // is unknown): drop the connection, and what was buffered, and let
+        // the reconnect with backoff run.
+        chunks = [];
+        pending = 0;
         this.emit('error', err);
         socket.destroy();
         return;
       }
-      buffer = Buffer.from(split.rest);
-      for (const p of split.packets) this.#handle(p, socket);
+      // Copy the tail so a small remainder does not pin a large chunk.
+      chunks = split.rest.length ? [Buffer.from(split.rest)] : [];
+      pending = split.rest.length;
+      need = split.need;
+      skip = split.skip;
+      for (const size of split.skipped) {
+        this.oversized++;
+        this.emit('oversize', size);
+      }
+      for (const p of split.packets) {
+        if (socket.destroyed) break;
+        this.#handle(p, socket);
+      }
     });
 
     socket.on('error', (err) => this.emit('error', err));
