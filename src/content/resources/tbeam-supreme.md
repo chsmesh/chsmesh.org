@@ -51,7 +51,6 @@ The built-in GPS allows:
 
 ## Battery Life
 
-With a quality 18650:
-- 24-48 hours of active use
-- Several days with power saving enabled
-- Carry spare batteries for extended trips
+The T-Beam is built on an ESP32 chip, which uses a lot of power for a small radio. Plan on roughly a day from one 3,000 mAh 18650 cell, and carry charged spares for anything longer.
+
+Do not turn on Power Saving to stretch it on a radio you use with your phone. That setting switches off Bluetooth and the screen, and the app cannot connect until you press the radio's button.

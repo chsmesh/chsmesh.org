@@ -78,7 +78,7 @@
       "title": "Expect about a day from an ESP32 radio",
       "body": "ESP32 boards use several times the power of nRF52 boards even when idle. A day or less on a small battery is normal for them, not a fault.",
       "steps": [
-        "In Settings, then Power, turn on power saving. The radio sleeps when idle, and the app may take a little longer to reconnect.",
+        "Leave power saving (in Settings, then Power) turned off on a radio you use with your phone. It turns Bluetooth and the screen off while the radio sleeps, and you must press the radio's button to wake it before the app can connect. Only turn it on if you accept that.",
         "Fit a larger battery if the case allows it, or carry a USB power bank.",
         "For a radio that has to run for days, or on solar, choose an nRF52 board."
       ],

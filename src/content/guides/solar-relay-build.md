@@ -159,7 +159,7 @@ Set these on the bench, then test for a few days before mounting.
 
 Choose the role with the group, not on your own. See the role table in the [coverage guide](/guides/lowcountry-coverage/#choosing-a-role).
 
-- **Router** only for a site well above the trees that the group has agreed needs one. This role turns on power saving by itself.
+- **Router** only for a site well above the trees that the group has agreed needs one. On ESP32 boards this role turns on power saving by itself, which switches Bluetooth off while the node sleeps. The nRF52 board in this build is not affected.
 - **Client Base** or **Client** for a relay on your own roof.
 
 ### Name
