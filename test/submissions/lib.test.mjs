@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { slugify, validate, buildFile, yamlLines, renderMarkdown, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDateTime, zoneOffsetMinutes, CMS_LABEL_PREFIX, SUBMISSION_STATUS, KINDS, CONTACT_KINDS, SPECS, contactNotice, submissionNotice, summarise, parseRequestTarget, rateLimitKey, createRateLimiter } from '../../services/submissions/lib.mjs';
+import { slugify, validate, buildFile, yamlLines, renderMarkdown, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDateTime, zoneOffsetMinutes, CMS_LABEL_PREFIX, SUBMISSION_STATUS, KINDS, CONTACT_KINDS, SPECS, contactNotice, submissionNotice, summarise, parseRequestTarget, rateLimitKey, createRateLimiter, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/lib.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 test('turnstile verdict requires success, matching hostname and action', () => {
@@ -337,6 +337,21 @@ test('host notice carries the contact details, fits Discord limits and cannot pi
   }
   // A honeypot hit is still delivered, flagged.
   assert.match(contactNotice('host', { name: 'N', area: 'A' }, { suspect: true }).embeds[0].title, /^Possible spam - /);
+});
+
+test('the trap field trips on text, and only on its own name', () => {
+  assert.equal(trippedHoneypot({ [HONEYPOT_FIELD]: 'buy now' }), true);
+  for (const blank of ['', '   ', undefined, null, 0, ['x'], { a: 1 }]) {
+    assert.equal(trippedHoneypot({ [HONEYPOT_FIELD]: blank }), false, JSON.stringify(blank));
+  }
+  assert.equal(trippedHoneypot({}), false);
+  assert.equal(trippedHoneypot(null), false);
+  // The field's old name, which browsers autofill: a real visitor's
+  // submission from a page that still has it must not be dropped.
+  assert.equal(trippedHoneypot({ website: 'https://example.com' }), false);
+  // A trap field is never part of what gets published.
+  assert.equal(HONEYPOT_FIELD in SPECS.guide.fields, false);
+  for (const kind of [...KINDS, ...CONTACT_KINDS]) assert.equal(HONEYPOT_FIELD in SPECS[kind].fields, false, kind);
 });
 
 // ---------------------------------------------------------------------------

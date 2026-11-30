@@ -3,9 +3,15 @@
 interface Props {
   id: string;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  // The dialog's accessible name: the id of a heading inside it, or a label
+  // when it has no visible title. With neither, the script below names the
+  // dialog after the first `[data-modal-title]` or heading in the slot
+  // (SubmissionForm marks its title that way).
+  labelledby?: string;
+  label?: string;
 }
 
-const { id, size = 'lg' } = Astro.props;
+const { id, size = 'lg', labelledby, label } = Astro.props;
 
 const sizeClasses = {
   sm: 'max-w-md',
@@ -16,7 +22,14 @@ const sizeClasses = {
 };
 ---
 
-<div id={id} class="modal hidden" role="dialog" aria-modal="true">
+<div
+  id={id}
+  class="modal hidden"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby={labelledby}
+  aria-label={labelledby ? undefined : label}
+>
   <div class="modal-backdrop" data-modal-close={id}></div>
   <div class={`modal-content ${sizeClasses[size]}`}>
     <div class="modal-body">
@@ -151,6 +164,42 @@ const sizeClasses = {
     );
   }
 
+  // What each open modal made inert, so closing undoes exactly that.
+  const inertedByModal = new WeakMap<HTMLElement, HTMLElement[]>();
+
+  // `aria-modal` only asks assistive tech to ignore the page behind; `inert`
+  // makes the browser do it, for pointer, keyboard and screen reader alike.
+  // The modal is not a child of <body>, so this walks up from it and takes
+  // every sibling on the way.
+  function setBackgroundInert(modal: HTMLElement, inert: boolean) {
+    if (!inert) {
+      inertedByModal.get(modal)?.forEach((element) => {
+        element.inert = false;
+      });
+      inertedByModal.delete(modal);
+      return;
+    }
+    const inerted: HTMLElement[] = [];
+    for (let node: HTMLElement = modal; node !== document.body && node.parentElement; node = node.parentElement) {
+      for (const sibling of Array.from(node.parentElement.children)) {
+        if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
+        if (['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(sibling.tagName)) continue;
+        sibling.inert = true;
+        inerted.push(sibling);
+      }
+    }
+    inertedByModal.set(modal, inerted);
+  }
+
+  // Name a dialog that was not given one after its title.
+  function nameDialog(modal: HTMLElement) {
+    if (modal.hasAttribute('aria-labelledby') || modal.hasAttribute('aria-label')) return;
+    const title = modal.querySelector<HTMLElement>('[data-modal-title], h1, h2, h3, h4, h5, h6');
+    if (!title) return;
+    if (!title.id) title.id = `${modal.id}-title`;
+    modal.setAttribute('aria-labelledby', title.id);
+  }
+
   function openModal(modal: HTMLElement) {
     const opener = document.activeElement;
     if (opener instanceof HTMLElement) {
@@ -161,6 +210,9 @@ const sizeClasses = {
 
     modal.classList.remove('hidden');
     document.body.classList.add('modal-open');
+    setBackgroundInert(modal, true);
+    // For what the dialog holds: a form clears the messages of its last visit.
+    modal.dispatchEvent(new CustomEvent('modal:open'));
 
     // Move focus into the dialog: first visible form control if there is one,
     // else the first focusable element (the close button), else the dialog itself.
@@ -179,6 +231,9 @@ const sizeClasses = {
     if (modal.classList.contains('hidden')) return;
     modal.classList.add('hidden');
     document.body.classList.remove('modal-open');
+    // Before focus goes back: the opener is inert until this runs.
+    setBackgroundInert(modal, false);
+    modal.dispatchEvent(new CustomEvent('modal:close'));
 
     // Restore focus to whatever opened the modal.
     const opener = openerByModal.get(modal);
@@ -216,6 +271,8 @@ const sizeClasses = {
   }
 
   function initModals() {
+    document.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
+
     // Open modal
     document.querySelectorAll('[data-modal-open]').forEach((trigger) => {
       trigger.addEventListener('click', () => {
