@@ -5,7 +5,8 @@
 # redeploys this stack
 # (see "Release and deploy (Komodo)" in README.md). The stack's environment,
 # with secrets interpolated from Komodo Variables, is written to .env next to
-# this file and passed to the submissions service only.
+# this file. Compose interpolates the `${...}` references below from it, so
+# each service receives only the variables listed under its `environment`.
 #
 # Only the site joins the shared `proxy` network that Traefik watches. The
 # submissions service sits on the stack's private network, where nginx reaches
@@ -15,9 +16,26 @@
 services:
   submissions:
     image: ghcr.io/chsmesh/chsmesh-submissions:latest
-    env_file:
-      - path: .env
-        required: true
+    # Only the variables this service reads, interpolated from .env (a
+    # variable exported in the shell that runs compose wins over .env). Not
+    # `env_file: .env`: that would also hand it the status service's MQTT
+    # password. The defaults repeat the service's own, because an empty value
+    # does not fall back there.
+    environment:
+      SITE_ORIGIN: ${SITE_ORIGIN:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-chsmesh/chsmesh.org}
+      GITHUB_BASE_BRANCH: ${GITHUB_BASE_BRANCH:-main}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      GITHUB_OAUTH_SCOPE: ${GITHUB_OAUTH_SCOPE:-public_repo}
+    # A build submission is up to 13 MB of JSON, held several times over
+    # while it is parsed, decoded and re-encoded for the GitHub API; nginx
+    # lets at most four through at once (limit_conn uploads_total).
+    mem_limit: 512m
+    pids_limit: 128
     user: "1000:1000"
     read_only: true
     tmpfs:
@@ -44,7 +62,9 @@ services:
     tmpfs:
       - /var/cache/nginx
       - /var/run
-      - /tmp
+      # nginx spools request bodies here before proxying them: at most four
+      # 13 MB build uploads at once (limit_conn uploads_total in nginx.conf).
+      - /tmp:size=128m
     cap_drop:
       - ALL
     security_opt:
@@ -79,7 +99,20 @@ services:
       STATUS_MQTT_URL: ${STATUS_MQTT_URL:-mqtts://mqtt.locomesh.cc:8883}
       STATUS_MQTT_USERNAME: ${STATUS_MQTT_USERNAME:-chsmesh-status}
       STATUS_MQTT_PASSWORD: ${STATUS_MQTT_PASSWORD:-}
+      STATUS_MQTT_ROOT: ${STATUS_MQTT_ROOT:-msh/US/SC/LoCo}
       STATUS_FEED_TOPICS: ${STATUS_FEED_TOPICS:-}
+      # Optional limits and the map region. Empty means the service's own
+      # default (see docs/status.md).
+      STATUS_MQTT_MAX_PACKET_BYTES: ${STATUS_MQTT_MAX_PACKET_BYTES:-}
+      STATUS_MAX_NODES: ${STATUS_MAX_NODES:-}
+      STATUS_MAX_GATEWAYS: ${STATUS_MAX_GATEWAYS:-}
+      STATUS_MAX_SNAPSHOT_NODES: ${STATUS_MAX_SNAPSHOT_NODES:-}
+      STATUS_POSITION_BOUNDS: ${STATUS_POSITION_BOUNDS:-}
+      # STATUS_MQTT_ALLOW_PLAINTEXT is deliberately not passed here: it lets
+      # the service send the MQTT password over an unencrypted connection and
+      # is for a local test broker only (docker-compose.yml).
+    mem_limit: 256m
+    pids_limit: 128
     user: "1000:1000"
     read_only: true
     volumes:

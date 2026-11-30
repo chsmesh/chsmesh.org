@@ -78,6 +78,39 @@ function parseLocations(serverBody) {
   return locations;
 }
 
+/**
+ * Evaluate an nginx `map` block the way nginx does for the forms this config
+ * uses: regex entries (`~pattern`, optionally quoted) are tried in file order
+ * and the first match wins, otherwise `default` applies. The patterns are
+ * plain PCRE that JavaScript's RegExp reads the same way.
+ */
+function parseMap(config, source, variable) {
+  const header = `map ${source} ${variable} {`;
+  const start = config.indexOf(header);
+  assert.notEqual(start, -1, `nginx.conf must define \`${header.slice(0, -2)}\``);
+  const body = config.slice(start + header.length, config.indexOf('}', start));
+
+  const entries = [];
+  let fallback = '';
+  for (const line of body.split('\n')) {
+    const match = line.trim().match(/^("[^"]*"|\S+)\s+("[^"]*"|[^\s;]+);$/);
+    if (!match) continue;
+    const unquote = (text) => text.replace(/^"|"$/g, '');
+    const [key, value] = [unquote(match[1]), unquote(match[2])];
+    if (key === 'default') fallback = value;
+    else if (key.startsWith('~')) entries.push({ regex: new RegExp(key.slice(1)), value });
+    else throw new Error(`unsupported map key ${key}`);
+  }
+  return (input) => entries.find((entry) => entry.regex.test(input))?.value ?? fallback;
+}
+
+function serverLocations() {
+  const [serverBody] = parseBlocks(readFile(nginxConfigPath));
+  return parseLocations(serverBody);
+}
+
+const isApiLocation = (loc) => /\/api\//.test(loc.matcher);
+
 test('should keep every security header in the shared include file', () => {
   const headers = readFile(securityHeadersPath);
 
@@ -87,6 +120,7 @@ test('should keep every security header in the shared include file', () => {
     'X-XSS-Protection',
     'Referrer-Policy',
     'Permissions-Policy',
+    'Cross-Origin-Opener-Policy',
     'Strict-Transport-Security',
     'Content-Security-Policy',
   ]) {
@@ -205,20 +239,214 @@ test('should scope the immutable one-year cache to hashed /_astro/ output', () =
   assert.match(immutable[0].body, /expires\s+1y\s*;/, '/_astro/ must use a one-year expiry');
 });
 
-test('should deny dotfiles before the static asset regex location', () => {
-  const [serverBody] = parseBlocks(readFile(nginxConfigPath));
+test('should deny hidden files in every location, except /.well-known/', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const [serverBody] = parseBlocks(nginxConfig);
   const locations = parseLocations(serverBody);
 
-  const dotfileIndex = locations.findIndex((loc) => loc.matcher === '~ /\\.');
-  const assetIndex = locations.findIndex((loc) => /\\\.\(js\|css/.test(loc.matcher));
-
-  assert.notEqual(dotfileIndex, -1, 'nginx must deny hidden files');
-  assert.notEqual(assetIndex, -1, 'nginx must define the static asset regex location');
-  assert.ok(
-    dotfileIndex < assetIndex,
-    'the dotfile deny block must precede the asset regex so nginx first-match-wins ordering favours it'
+  // A regex location is skipped under the `^~` prefix locations (/admin/,
+  // /_astro/, /downloads/, /api/), so the deny must not be one.
+  assert.equal(
+    locations.some((loc) => /^~\*?\s+\S*\\\.(\s|$)/.test(loc.matcher)),
+    false,
+    'the hidden-file deny must not be a regex location, which `^~` locations suppress'
   );
-  assert.match(locations[dotfileIndex].body, /deny\s+all\s*;/);
+  const serverLevel = locations.reduce((body, loc) => body.replace(loc.body, ''), serverBody);
+  assert.match(
+    serverLevel,
+    /if\s+\(\$hidden_path\)\s*\{\s*return\s+403;\s*\}/,
+    'the server block must refuse hidden paths before any location is chosen'
+  );
+
+  const hidden = parseMap(nginxConfig, '$uri', '$hidden_path');
+  for (const uri of [
+    '/.env',
+    '/.git/config',
+    '/admin/.secret',
+    '/_astro/.hidden',
+    '/downloads/.htpasswd',
+    '/api/.env',
+    '/guides/.DS_Store',
+    '/.well-known',
+    '/.well-knownx/a',
+    '/.well-known/.hidden',
+    '/.well-known/acme/.hidden',
+  ]) {
+    assert.equal(hidden(uri), '1', `${uri} must be refused`);
+  }
+  for (const uri of [
+    '/',
+    '/about/',
+    '/favicon.svg',
+    '/_astro/index.abc123.js',
+    '/api/auth/callback.js',
+    '/guides/what-is-meshtastic/',
+    '/.well-known/security.txt',
+    '/.well-known/acme-challenge/token',
+  ]) {
+    assert.equal(hidden(uri), '0', `${uri} must be served`);
+  }
+});
+
+test('should rate limit every submit location on the client address, and nothing else under /api/', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const locations = serverLocations();
+
+  // The key is the address itself. A key derived from the request path
+  // (a map on $request_uri) let /api/./submit/guide through uncounted: the
+  // location, and the service, resolve the dot segment, the map did not.
+  assert.match(
+    nginxConfig,
+    /^\s*limit_req_zone\s+\$client_limit_key\s+zone=submissions:\S+\s+rate=10r\/m;/m,
+    'the submissions zone must be keyed on the client address (a /64 for IPv6)'
+  );
+  assert.doesNotMatch(nginxConfig, /\$submissions_limit_key/, 'no path-derived rate-limit key');
+
+  const submit = locations.filter((loc) => /\/api\/submit\//.test(loc.matcher));
+  assert.deepEqual(
+    submit.map((loc) => loc.matcher).sort(),
+    ['= /api/submit/build', '^~ /api/submit/'],
+    'the submit endpoints must be the exact build location and the /api/submit/ prefix'
+  );
+  for (const loc of submit) {
+    assert.match(
+      loc.body,
+      /^\s*limit_req\s+zone=submissions\s+burst=5\s+nodelay;/m,
+      `location ${loc.matcher} must apply the submissions rate limit itself`
+    );
+  }
+
+  // The CMS sign-in handshake is exempt on purpose: form spam must not lock
+  // editors out.
+  const rest = locations.find((loc) => loc.matcher === '^~ /api/');
+  assert.ok(rest, 'nginx must proxy the rest of /api/ (the CMS sign-in handshake)');
+  assert.doesNotMatch(rest.body, /limit_req\b/, 'the sign-in handshake must stay outside the submissions rate limit');
+});
+
+test('should answer 400 to any /api/ request whose raw path is not already normalised', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const api = serverLocations().filter(isApiLocation);
+
+  // proxy_pass through a variable forwards the raw request path, so each
+  // proxying location must refuse a path that differs from the normalised
+  // one it was matched on.
+  assert.equal(api.length, 4, 'expected the status, build, submit and catch-all /api/ locations');
+  for (const loc of api) {
+    assert.match(loc.body, /proxy_pass\s+\$\w+_upstream;/, `location ${loc.matcher} proxies through a variable`);
+    assert.match(
+      loc.body,
+      /if\s+\(\$api_path_not_normal\)\s*\{\s*return\s+400;\s*\}/,
+      `location ${loc.matcher} must reject a raw path that is not in normal form`
+    );
+  }
+  const proxying = serverLocations().filter((loc) => /\bproxy_pass\b/.test(loc.body));
+  assert.equal(proxying.every(isApiLocation), true, 'only the /api/ locations may proxy');
+
+  const notNormal = parseMap(nginxConfig, '$request_uri', '$api_path_not_normal');
+  for (const requestUri of [
+    '/api/./submit/guide',
+    '/api/../api/submit/guide',
+    '/api//submit/guide',
+    '//api/submit/guide',
+    '//[/../api/submit/guide',
+    '/api/submit/guide/..',
+    '/api/submit/guide/.',
+    '/api/submit/.guide',
+    '/api/%2e/submit/guide',
+    '/api/%2E%2E/api/submit/guide',
+    '/api/submit%2fguide',
+    '/api/submit/guide%3Fx',
+    '/api\\submit/guide',
+    '/api/submit/guide;x',
+    '/api/submit/guide#x',
+    '/api/submit/gu ide',
+    '/api/auth/../submit/guide?x=1',
+    '/api/status/./summary',
+    '',
+  ]) {
+    assert.equal(notNormal(requestUri), '1', `${JSON.stringify(requestUri)} must get a 400`);
+  }
+  // Only the path is judged: OAuth query strings carry encoded and
+  // slash-laden values and must pass untouched.
+  for (const requestUri of [
+    '/api/submit/guide',
+    '/api/submit/build',
+    '/api/submit/guide/',
+    '/api/auth',
+    '/api/auth?provider=github&site_id=chsmesh.org&scope=public_repo',
+    '/api/auth?provider=github&site_id=cms.netlify.com&scope=repo%2Cuser',
+    '/api/auth/callback?code=0a1b2c3d4e5f&state=00112233445566778899aabbccddeeff',
+    '/api/auth/callback?code=a%2Fb//c/../d/./e&state=%2e%2e',
+    '/api/auth/callback?error=access_denied&error_description=The+user+denied%20access&error_uri=https://docs.github.com/a//b',
+    '/api/auth/callback.js',
+    '/api/status/summary',
+    '/api/status/summary?',
+  ]) {
+    assert.equal(notNormal(requestUri), '0', `${requestUri} must be proxied`);
+  }
+});
+
+test('should give the 13 MB body allowance to the exact build endpoint only', () => {
+  const locations = serverLocations();
+
+  const large = locations.filter((loc) => /client_max_body_size\s+13m;/.test(loc.body));
+  assert.deepEqual(
+    large.map((loc) => loc.matcher),
+    ['= /api/submit/build'],
+    'only an exact-match location may take the large body, or /api/submit/buildX would too'
+  );
+  for (const loc of locations.filter(isApiLocation)) {
+    if (loc === large[0] || loc.matcher === '^~ /api/status/') continue;
+    assert.match(loc.body, /client_max_body_size\s+64k;/, `location ${loc.matcher} must keep the small body cap`);
+  }
+
+  // Large uploads are also bounded in number: nginx spools each to /tmp and
+  // the service holds it in memory.
+  const nginxConfig = readFile(nginxConfigPath);
+  assert.match(nginxConfig, /^\s*limit_conn_zone\s+\$client_limit_key\s+zone=uploads_per_ip:\S+;/m);
+  assert.match(large[0].body, /^\s*client_body_timeout\s+\d+s;/m, 'a stalled upload must give its slot back');
+  assert.match(nginxConfig, /^\s*limit_conn_zone\s+\$server_name\s+zone=uploads_total:\S+;/m);
+  assert.match(large[0].body, /^\s*limit_conn\s+uploads_per_ip\s+\d+;/m, 'build uploads must be limited per client');
+  assert.match(large[0].body, /^\s*limit_conn\s+uploads_total\s+\d+;/m, 'build uploads must be limited in total');
+});
+
+test('should rate limit the status endpoint per client, generously', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const status = serverLocations().find((loc) => loc.matcher === '^~ /api/status/');
+  assert.ok(status, 'nginx must proxy /api/status/');
+
+  const zone = nginxConfig.match(/^\s*limit_req_zone\s+\$binary_remote_addr\s+zone=status:\S+\s+rate=(\d+)r\/s;/m);
+  assert.ok(zone, 'nginx must define a per-address status zone');
+  // The page polls once a minute; many visitors can share one NAT address.
+  assert.ok(Number(zone[1]) >= 1, 'the status limit must leave room for many polling visitors behind one address');
+  assert.match(status.body, /^\s*limit_req\s+zone=status\s+burst=\d+\s+nodelay;/m);
+  assert.doesNotMatch(status.body, /zone=submissions/, 'status polling must not draw on the submissions limit');
+  assert.match(nginxConfig, /^\s*limit_req_status\s+429;/m);
+  assert.match(nginxConfig, /^\s*limit_conn_status\s+429;/m);
+});
+
+test('should set a Cross-Origin-Opener-Policy that keeps the CMS sign-in popup working', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const headers = readFile(securityHeadersPath);
+
+  assert.match(headers, /^add_header Cross-Origin-Opener-Policy \$coop_policy always;$/m);
+  const coop = parseMap(nginxConfig, '$uri', '$coop_policy');
+  assert.equal(coop('/'), 'same-origin');
+  assert.equal(coop('/guides/what-is-meshtastic/'), 'same-origin');
+  // /admin/ opens the GitHub sign-in popup and needs its window.opener link.
+  assert.equal(coop('/admin/'), 'same-origin-allow-popups');
+  assert.equal(coop('/admin/index.html'), 'same-origin-allow-popups');
+  // The popup comes back from github.com to /api/auth/callback; any policy
+  // there would detach it from the opener. Empty means no header.
+  assert.equal(coop('/api/auth'), '');
+  assert.equal(coop('/api/auth/callback'), '');
+});
+
+test('should switch the legacy XSS auditor off rather than on', () => {
+  const headers = readFile(securityHeadersPath);
+
+  assert.match(headers, /^add_header X-XSS-Protection "0" always;$/m);
+  assert.doesNotMatch(headers.replace(/^\s*#.*$/gm, ''), /mode=block/);
 });
 
 test('should keep the CSP connect-src to self, the analytics origin and the admin map', () => {
@@ -334,4 +562,20 @@ test('should make browsers revalidate the service worker on every check', () => 
   const manifest = locations.find((loc) => loc.matcher === '= /manifest.webmanifest');
   assert.ok(manifest, 'nginx must declare a location for the web app manifest');
   assert.match(manifest.body, /default_type\s+application\/manifest\+json;/);
+});
+
+test('should limit an IPv6 client by its /64 and every other client by its address', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const block = nginxConfig.match(/map \$remote_addr \$client_limit_key \{([\s\S]*?)\n    \}/);
+  assert.ok(block, 'nginx.conf must define $client_limit_key from $remote_addr');
+  assert.match(block[1], /default\s+\$binary_remote_addr;/);
+  const pattern = block[1].match(/"~\*(\^[^"]+)"\s+\$v6_prefix;/);
+  assert.ok(pattern, 'the IPv6 entry must capture the prefix as $v6_prefix');
+  // nginx named groups are (?<name>…), which JavaScript shares.
+  const prefix = (address) => address.match(new RegExp(pattern[1], 'i'))?.groups.v6_prefix;
+  assert.equal(prefix('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2:');
+  assert.equal(prefix('2001:db8:1:2::1'), prefix('2001:db8:1:2:ffff:ffff:ffff:ffff'));
+  assert.notEqual(prefix('2001:db8:1:2::1'), prefix('2001:db8:1:3::1'));
+  // Falls back to the whole address: IPv4, and IPv6 with a compressed prefix.
+  for (const address of ['203.0.113.7', '2001:db8::1', '::1']) assert.equal(prefix(address), undefined, address);
 });
