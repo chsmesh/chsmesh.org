@@ -3,7 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import { getCollection, render } from 'astro:content';
 import { getTaxonomyLabels } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
-import { formatMeetupDate, formatMeetupTime, isPastMeetup } from '../../utils/meetups';
+import { formatMeetupDate, formatMeetupEnd, formatMeetupTime, isAllDayMeetup, isPastMeetup, meetupEndsAt } from '../../utils/meetups';
 import { meetupShareCard } from '../../utils/shareCards';
 
 export async function getStaticPaths() {
@@ -16,23 +16,28 @@ export async function getStaticPaths() {
 
 const { meetup } = Astro.props;
 const { Content } = await render(meetup);
-const { title, date, endDate, location, address, description, rsvpLink, coordinates, maxAttendees, recurring } = meetup.data;
+const { title, date, location, address, description, rsvpLink, coordinates, maxAttendees, recurring } = meetup.data;
 const meetupsDetail = await getGlobal('meetups-detail', 'meetups-detail');
 const labels = await getTaxonomyLabels();
 
+// Past or upcoming as of this build. Both states are in the markup, one of
+// them hidden, and src/utils/meetupStatusClient.mjs switches them over in the
+// browser once `data-ends-at` has passed.
 const isPast = isPastMeetup(meetup.data);
 const formattedDate = formatMeetupDate(date);
-const formattedTime = formatMeetupTime(date);
+// A meetup written as a date on its own has no time to show.
+const formattedTime = isAllDayMeetup(meetup.data) ? undefined : formatMeetupTime(date);
+const formattedEnd = formatMeetupEnd(meetup.data);
 const shareCard = meetupShareCard(meetup);
 
-const statusLabel = isPast
-  ? labels.meetupStatuses.past ?? 'Past Event'
-  : labels.meetupStatuses.upcoming ?? 'Upcoming';
+const pastLabel = labels.meetupStatuses.past ?? 'Past Event';
+const upcomingLabel = labels.meetupStatuses.upcoming ?? 'Upcoming';
 
+// Zero or a missing value means no limit, so there is nothing to say.
 const maxAttendeesLabel =
-  maxAttendees === undefined
-    ? undefined
-    : meetupsDetail.maxAttendeesLabel.replace('{count}', String(maxAttendees));
+  maxAttendees !== undefined && maxAttendees > 0
+    ? meetupsDetail.maxAttendeesLabel.replace('{count}', String(maxAttendees))
+    : undefined;
 
 const mapsUrl = coordinates
   ? `https://www.google.com/maps/search/?api=1&query=${coordinates.lat},${coordinates.lng}`
@@ -42,7 +47,12 @@ const mapsUrl = coordinates
 ---
 
 <Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt}>
-  <article>
+  <article
+    data-meetup
+    data-meetup-state={isPast ? 'past' : 'upcoming'}
+    data-starts-at={date.toISOString()}
+    data-ends-at={meetupEndsAt(meetup.data).toISOString()}
+  >
     <!-- Header -->
     <section class="hero hero-pattern py-12">
       <div class="container-narrow">
@@ -57,11 +67,8 @@ const mapsUrl = coordinates
 
         <div class="flex items-start justify-between gap-4 mb-4">
           <h1 class="text-white">{title}</h1>
-          {isPast ? (
-            <span class="badge bg-white/20 text-white shrink-0">{statusLabel}</span>
-          ) : (
-            <span class="badge bg-green-500 text-white shrink-0">{statusLabel}</span>
-          )}
+          <span class="badge bg-white/20 text-white shrink-0" data-meetup-when="past" hidden={!isPast}>{pastLabel}</span>
+          <span class="badge bg-green-500 text-white shrink-0" data-meetup-when="upcoming" hidden={isPast}>{upcomingLabel}</span>
         </div>
 
         <p class="text-xl text-primary-100">{description}</p>
@@ -81,10 +88,10 @@ const mapsUrl = coordinates
               {meetupsDetail.dateTimeHeading}
             </h3>
             <p class="text-lg font-medium text-neutral-900">{formattedDate}</p>
-            <p class="text-neutral-600">{formattedTime}</p>
-            {endDate && (
+            {formattedTime && <p class="text-neutral-600">{formattedTime}</p>}
+            {formattedEnd && (
               <p class="text-sm text-neutral-500 mt-1">
-                Until {formatMeetupTime(endDate)}
+                Until {formattedEnd}
               </p>
             )}
             {recurring && (
@@ -121,16 +128,19 @@ const mapsUrl = coordinates
           </div>
         </div>
 
-        <!-- RSVP Button -->
-        {rsvpLink && !isPast && (
-          <div class="mt-8 text-center">
-            <a href={rsvpLink} target="_blank" rel="noopener noreferrer" class="btn-primary btn-lg">
-              {meetupsDetail.rsvpLabel}
-              <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-              </svg>
-            </a>
-            {maxAttendees && (
+        <!-- RSVP button and attendee limit: only while the meetup is upcoming.
+             The limit is shown with or without an RSVP link. -->
+        {(rsvpLink || maxAttendeesLabel) && (
+          <div class="mt-8 text-center" data-meetup-when="upcoming" hidden={isPast}>
+            {rsvpLink && (
+              <a href={rsvpLink} target="_blank" rel="noopener noreferrer" class="btn-primary btn-lg">
+                {meetupsDetail.rsvpLabel}
+                <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </a>
+            )}
+            {maxAttendeesLabel && (
               <p class="text-sm text-neutral-500 mt-2">{maxAttendeesLabel}</p>
             )}
           </div>
@@ -168,3 +178,9 @@ const mapsUrl = coordinates
     )}
   </article>
 </Layout>
+
+<script>
+  import { watchMeetups } from '../../utils/meetupStatusClient.mjs';
+
+  watchMeetups();
+</script>
