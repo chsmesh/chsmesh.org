@@ -24,7 +24,7 @@ pros:
 cons:
   - Larger form factor
   - More expensive
-  - 18650 battery sold separately
+  - 18650 battery sold separately, and the holder only fits unprotected flat-top cells
 ---
 
 The T-Beam Supreme is the go-to choice when you need GPS tracking or extended battery life. The swappable 18650 battery means you can carry spares for multi-day use.
@@ -37,7 +37,7 @@ The T-Beam Supreme is the go-to choice when you need GPS tracking or extended ba
 
 ## Recommended Additions
 
-- 18650 battery (Samsung 30Q or similar, 3000mAh+)
+- 18650 battery (Samsung 30Q or similar, 3000mAh+). Buy an **unprotected, flat-top** cell: the holder only fits those. Protected and button-top cells are longer and usually do not fit.
 - Better antenna for improved range
 - Protective case
 
