@@ -13,14 +13,14 @@ mission:
   leadIn: "We believe in the power of community-owned infrastructure. Our mesh network provides:"
   bullets:
     - title: Emergency resilience
-      description: When cell towers fail during hurricanes or disasters, our network keeps working
+      description: The mesh does not depend on cell towers or the internet. It does depend on relays and members' radios staying up, and it is not a substitute for 911
     - title: Privacy
-      description: No accounts, no carrier, no corporate surveillance
+      description: No accounts, no carrier, no central server. The public channel is readable by anyone with a radio; private channels use a key only you hand out
     - title: Accessibility
       description: Free to use with affordable hardware (about $30-75 to get started)
     - title: Education
       description: Learn about radio technology, networking, and open-source hardware
-  outro: Whether you're interested in emergency preparedness, outdoor adventures, privacy-focused communication, or just love tinkering with technology, you're welcome here.
+  outro: Whether you're interested in emergency preparedness, outdoor adventures, messaging without a carrier, or just love tinkering with technology, you're welcome here.
 getInvolved:
   heading: Get Involved
   cards:
@@ -77,7 +77,7 @@ faqs:
       Simply get a Meshtastic device, flash the latest firmware, and configure it for the default US settings. If you're in range of our network, you'll automatically connect! Join our Discord for help getting started.
   - question: Is the network private?
     answer: >-
-      By default, the primary channel uses a shared encryption key for basic network traffic. For private conversations, you can create encrypted secondary channels with custom keys. Location and telemetry sharing is optional and configurable.
+      Not by default. The public channel uses a key that every Meshtastic radio has, so anyone with a radio can read it. Treat it as public. Direct messages are encrypted for the person you send them to, and you can add a private channel with its own key for family or friends. Your node name, and your position if you share it, appear on public maps, including our Network Status page. Sharing your position is optional.
   - question: Does this website track me?
     answer: >-
       We count visits with Umami, an open-source analytics tool we host ourselves. It sets no cookies, does not store IP addresses, and does not follow you to other sites. It records page views and a few actions: opening a submission form, submitting one, and clicking a link on the Resources page. If your browser sends Do Not Track or Global Privacy Control, the analytics script is not loaded at all. Our submission forms use Cloudflare Turnstile to block spam, which loads a script from Cloudflare on each page. Separately, the Network Status page shows nodes heard on the public LongFast channel; message text is never stored.
