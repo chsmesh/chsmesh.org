@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { unified } from '@astrojs/markdown-remark';
 import { rehypeCanonicalLinks } from './src/utils/rehypeCanonicalLinks.mjs';
 import { rehypeGlossaryLinks } from './src/utils/rehypeGlossaryLinks.mjs';
+import { rehypeResourceBody } from './src/utils/rehypeResourceBody.mjs';
 import { loadGlossaryTerms } from './src/utils/glossary.mjs';
 import { HANDBOOK_PATH } from './src/utils/downloads.mjs';
 import offline, { OFFLINE_PATH } from './src/integrations/offline.mjs';
@@ -45,6 +46,10 @@ export default defineConfig({
         // Internal links in markdown prose bypass resolveLink, so canonicalize
         // them here instead - see src/utils/rehypeCanonicalLinks.mjs.
         rehypeCanonicalLinks,
+        // Resource bodies are shown inside their cards on /resources/, many to
+        // a page: demote their headings below the card title and keep heading
+        // ids unique - see src/utils/rehypeResourceBody.mjs.
+        rehypeResourceBody,
       ],
     }),
   },
