@@ -21,7 +21,8 @@ You are a content-focused specialist ensuring content files are accurate, consis
 ```markdown
 ---
 title: "February 2026 Meetup"
-date: 2026-02-15
+date: "2026-02-15T18:00" # Charleston time, no UTC offset; "2026-02-15" alone means all day
+endDate: "2026-02-15T21:00" # optional; defaults to 3 hours after the start
 location: "Charleston, SC"
 description: "Monthly community meetup."
 featured: true

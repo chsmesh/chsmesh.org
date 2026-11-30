@@ -234,7 +234,8 @@ featured: false
 ```yaml
 ---
 title: "Event Name"
-date: "2026-05-15"
+date: "2026-05-15T18:00"    # Charleston time
+endDate: "2026-05-15T21:00" # optional; without it the meetup is taken to last 3 hours
 location: "Charleston, SC"
 description: "Brief description of the event"
 coordinates:
@@ -242,6 +243,11 @@ coordinates:
   lng: -79.9311
 ---
 ```
+Write `date` and `endDate` as Charleston wall clock time with no UTC offset; the
+build works out daylight or standard time for that date. A value that carries
+an offset (`"2026-05-15T18:00:00-04:00"`, which is what the CMS and the
+submission form save) is read as exactly that moment. A date on its own
+(`"2026-05-15"`) is an all-day meetup, shown without a time.
 
 **Glossary terms**: Add a `.json` file to `src/content/glossary/`. The file name
 (lower-case, hyphenated) becomes the entry's anchor on `/glossary/`:

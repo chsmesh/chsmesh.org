@@ -1,7 +1,7 @@
 node_modules
 dist
 services
-# The site imports the shared meetup time zone (src/utils/meetups.ts).
+# The site imports the shared meetup time zone and its helpers (src/utils/meetupDates.mjs).
 !services/submissions/time-zone.mjs
 docs
 .git

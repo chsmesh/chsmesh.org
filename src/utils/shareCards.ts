@@ -34,8 +34,8 @@ export function guideShareCard(guide: CollectionEntry<'guides'>, labels: Taxonom
 }
 
 export function meetupShareCard(meetup: CollectionEntry<'meetups'>): PageShareCard {
-  const { title, date, location } = meetup.data;
-  const when = formatMeetupDateTime(date);
+  const { title, location } = meetup.data;
+  const when = formatMeetupDateTime(meetup.data);
   return withVersion(`/og/meetups/${meetup.id}.png`, `CHS Mesh meetup: ${title}. ${when}, at ${location}`, {
     kind: 'Meetup',
     title,

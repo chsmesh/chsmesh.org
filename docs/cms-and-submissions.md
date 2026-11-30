@@ -82,7 +82,9 @@ show the same branch.
   time even if your computer is set to another zone, and saves the value
   with its UTC offset (`-04:00` in summer, `-05:00` in winter). The site
   always shows meetup times in Charleston time. If you edit a meetup file by
-  hand, keep the offset; without one the time is not read as Charleston time.
+  hand, either keep the offset or leave it off altogether: a time with no
+  offset (`2026-10-03T18:00`) is read as Charleston time, and a date on its
+  own (`2026-10-03`) as an all-day meetup.
 - **Public submissions appear in the Workflow view** under **In review**,
   alongside editors' own drafts. Open one to edit it, then move it to
   **Ready** and publish, exactly as for your own entries. They are also

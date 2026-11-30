@@ -18,12 +18,16 @@ const home = await getGlobal('home', 'home');
 const site = await getGlobal('site', 'site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 
-// Sort and filter
+// Sort and filter. The next three upcoming meetups are shown. Three more are
+// rendered hidden as spares: the page is only rebuilt on a merge, so
+// src/utils/meetupStatusClient.mjs hides a meetup once it has ended and
+// brings the next one in.
+const MEETUP_SLOTS = 3;
 const now = new Date();
 const upcomingMeetups = allMeetups
   .filter((m) => isUpcomingMeetup(m.data, now))
   .sort((a, b) => a.data.date.getTime() - b.data.date.getTime() || a.id.localeCompare(b.id))
-  .slice(0, 3);
+  .slice(0, MEETUP_SLOTS * 2);
 
 const featuredGuides = allGuides
   .filter((g) => g.data.category === 'getting-started')
@@ -118,7 +122,7 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolveHref(home.bui
 
   <!-- Upcoming Meetups Section -->
   {upcomingMeetups.length > 0 && (
-    <section class="section">
+    <section class="section" data-meetup-scope data-meetup-section="upcoming">
       <div class="container-wide">
         <div class="flex items-center justify-between mb-8">
           <h2>{home.meetupsSection.heading}</h2>
@@ -129,9 +133,9 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolveHref(home.bui
             </svg>
           </a>
         </div>
-        <div class="card-grid">
+        <div class="card-grid" data-meetup-list="upcoming" data-meetup-limit={MEETUP_SLOTS} data-meetup-feature-first>
           {upcomingMeetups.map((meetup, index) => (
-            <MeetupCard meetup={meetup} featured={index === 0} />
+            <MeetupCard meetup={meetup} featured={index === 0} hidden={index >= MEETUP_SLOTS} />
           ))}
         </div>
       </div>
