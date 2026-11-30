@@ -41,5 +41,8 @@
     "@types/leaflet": "1.9",
     "playwright-core": "1.65.1",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "fflate": "0.7.5"
   }
 }
