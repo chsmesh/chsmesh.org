@@ -2,6 +2,7 @@ import rehypeRaw from 'rehype-raw';
 import { rehypeCanonicalLinks } from './rehypeCanonicalLinks.mjs';
 import { rehypeGlossaryLinks } from './rehypeGlossaryLinks.mjs';
 import { rehypeResourceBody } from './rehypeResourceBody.mjs';
+import { rehypeTableScroll } from './rehypeTableScroll.mjs';
 
 /**
  * The rehype plugins the site adds to Astro's markdown pipeline, in order.
@@ -39,5 +40,8 @@ export function siteRehypePlugins({ glossaryTerms = [] } = {}) {
     // page: demote their headings below the card title and keep heading ids
     // unique - see rehypeResourceBody.mjs.
     rehypeResourceBody,
+    // Wide tables scroll inside the text column instead of widening the page
+    // on a phone - see rehypeTableScroll.mjs.
+    rehypeTableScroll,
   ];
 }

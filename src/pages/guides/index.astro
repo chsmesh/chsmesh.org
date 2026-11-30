@@ -94,7 +94,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
             {activeTabs.map(([key, cat]) => (
               <a
                 href={`#${key}`}
-                class="btn-ghost text-sm"
+                class="btn btn-ghost text-sm min-h-11"
               >
                 {cat.label}
                 <span class="ml-1 text-xs bg-neutral-200 px-1.5 py-0.5 rounded-full">

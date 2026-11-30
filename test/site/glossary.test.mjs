@@ -11,6 +11,7 @@ import rehypeRaw from 'rehype-raw';
 import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
 import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.mjs';
 import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.mjs';
+import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.mjs';
 import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -220,6 +221,7 @@ test('should register the glossary plugin ahead of the canonical-link plugin', (
     [rehypeGlossaryLinks, { terms: TERMS }],
     rehypeCanonicalLinks,
     rehypeResourceBody,
+    rehypeTableScroll,
   ]);
 });
 

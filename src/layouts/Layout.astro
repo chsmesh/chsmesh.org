@@ -130,7 +130,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <!-- Installable app and offline reading: see "Offline mode" in the README. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href={appIconHref('apple-touch-icon')} />
-    <meta name="theme-color" content="#0d9488" />
+    <meta name="theme-color" content="#0f766e" />
 
     <!-- Canonical URL -->
     {!noIndex && <link rel="canonical" href={canonicalUrl} />}
@@ -163,7 +163,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
       <nav class="container-wide" aria-label="Main">
         <div class="flex items-center justify-between h-16">
           <!-- Logo -->
-          <a href="/" class="flex items-center gap-2 text-primary-600 hover:text-primary-700">
+          <a href="/" class="flex items-center gap-2 text-primary-700 hover:text-primary-800">
             <svg class="w-8 h-8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="2" />
               <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
@@ -269,11 +269,11 @@ const canonicalUrl = new URL(currentPath, Astro.site);
 
           <!-- Quick Links -->
           <div>
-            <h2 class="heading-sm font-semibold mb-4" style="color: white;">{footer?.quickLinks.heading}</h2>
+            <h2 class="text-lg font-semibold text-white mb-4">{footer?.quickLinks.heading}</h2>
             <ul class="space-y-2 text-sm">
               {footerQuickLinks.map((link) => (
                 <li>
-                  <a href={link.href} class="hover:text-white transition-colors" target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} aria-current={ariaCurrentFor(link.href)}>
+                  <a href={link.href} class="text-primary-300 hover:text-white transition-colors" target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} aria-current={ariaCurrentFor(link.href)}>
                     {link.label}
                     {link.external && (
                       <>
@@ -291,11 +291,11 @@ const canonicalUrl = new URL(currentPath, Astro.site);
 
           <!-- Community -->
           <div>
-            <h2 class="heading-sm font-semibold mb-4" style="color: white;">{footer?.community.heading}</h2>
+            <h2 class="text-lg font-semibold text-white mb-4">{footer?.community.heading}</h2>
             <ul class="space-y-2 text-sm">
               {footerCommunityLinks.map((link) => (
                 <li>
-                  <a href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} class="hover:text-white transition-colors" aria-current={ariaCurrentFor(link.href)}>
+                  <a href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} class="text-primary-300 hover:text-white transition-colors" aria-current={ariaCurrentFor(link.href)}>
                     {link.label}
                     {link.external && (
                       <>
