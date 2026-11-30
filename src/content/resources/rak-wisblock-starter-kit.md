@@ -16,6 +16,7 @@ pros:
   - No Wi-Fi to configure or leave switched on by accident
   - Modular, so you can add GPS or sensors later
 cons:
+  - Sold in regional versions, so order the US915 one
   - No screen, case or battery in the basic kit
   - Battery and solar plugs are small JST connectors with a polarity you must check
   - No Wi-Fi, so it cannot be an MQTT gateway by itself

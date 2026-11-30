@@ -15,6 +15,7 @@ pros:
   - SMA connector (common)
   - Advertised gain of 5 dBi
 cons:
+  - Fits SMA only, so check your radio is not RP-SMA or U.FL
   - Larger than stock antenna
   - Not weatherproof
 ---
