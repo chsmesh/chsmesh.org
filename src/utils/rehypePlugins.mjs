@@ -1,6 +1,7 @@
 import rehypeRaw from 'rehype-raw';
 import { rehypeCanonicalLinks } from './rehypeCanonicalLinks.mjs';
 import { rehypeGlossaryLinks } from './rehypeGlossaryLinks.mjs';
+import { rehypeResourceBody } from './rehypeResourceBody.mjs';
 
 /**
  * The rehype plugins the site adds to Astro's markdown pipeline, in order.
@@ -34,5 +35,9 @@ export function siteRehypePlugins({ glossaryTerms = [] } = {}) {
     // Internal links in markdown prose bypass resolveLink, so canonicalize
     // them here instead - see rehypeCanonicalLinks.mjs.
     rehypeCanonicalLinks,
+    // Resource bodies are shown inside their cards on /resources/, many to a
+    // page: demote their headings below the card title and keep heading ids
+    // unique - see rehypeResourceBody.mjs.
+    rehypeResourceBody,
   ];
 }

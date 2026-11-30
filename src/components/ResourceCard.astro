@@ -1,5 +1,5 @@
 ---
-import type { CollectionEntry } from 'astro:content';
+import { render, type CollectionEntry } from 'astro:content';
 import { getTaxonomyLabels } from '../utils/taxonomy';
 
 interface Props {
@@ -11,6 +11,12 @@ const { title, description, category, priceRange, pros, cons, links, featured, i
 
 const labels = await getTaxonomyLabels();
 const categoryLabel = labels.resourceCategories[category] ?? category;
+
+// The markdown under the frontmatter: specs, what is in the box, and the
+// things to check before buying or plugging in. Shown in a disclosure so the
+// cards stay scannable; entries without a body get no disclosure at all.
+const hasBody = Boolean(resource.body?.trim());
+const { Content } = hasBody ? await render(resource) : { Content: null };
 ---
 
 <!-- The id is the anchor that hardware lists on /builds/<slug>/ link to. -->
@@ -76,6 +82,20 @@ const categoryLabel = labels.resourceCategories[category] ?? category;
       </div>
     )}
 
+    {Content && (
+      <details class="resource-more group mb-4 border-t border-neutral-100">
+        <summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 [&::-webkit-details-marker]:hidden">
+          <svg class="w-4 h-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+          <span>More details<span class="sr-only"> about {title}</span></span>
+        </summary>
+        <div class="resource-more-body prose max-w-none pt-1 text-sm">
+          <Content />
+        </div>
+      </details>
+    )}
+
     {links.length > 0 && (
       <div class="flex flex-wrap gap-2 pt-3 border-t border-neutral-100">
         {links.map((link) => (
@@ -101,3 +121,39 @@ const categoryLabel = labels.resourceCategories[category] ?? category;
     )}
   </div>
 </article>
+
+<style>
+  /* The body is markdown rendered by <Content />, so its elements carry no
+     scope attribute and are reached with :global(). The global heading sizes
+     are unlayered, so text-* utilities cannot shrink them; these can. */
+  .resource-more-body {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .resource-more-body :global(:is(h4, h5, h6)) {
+    margin: 1rem 0 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--color-neutral-900);
+  }
+  .resource-more-body :global(:is(p, ul, ol)) {
+    margin-bottom: 0.625rem;
+  }
+  .resource-more-body :global(li) {
+    margin-bottom: 0.25rem;
+  }
+  .resource-more-body > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  /* Wide content scrolls inside the card instead of widening the grid. */
+  .resource-more-body :global(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .resource-more-body :global(img) {
+    max-width: 100%;
+    height: auto;
+  }
+</style>
