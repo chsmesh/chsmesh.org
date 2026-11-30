@@ -78,3 +78,14 @@ test('anything that is not a whole still JPEG, PNG or WebP is refused', () => {
   // A JPEG header with no image data behind it.
   refused(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), /not a complete JPEG/);
 });
+
+test('WebP: a frame larger than the declared canvas is refused', () => {
+  // Rewrite the VP8 frame header of a valid file so the bitstream claims
+  // 16383x16383 while the VP8X canvas still says 1024x768.
+  const lying = Buffer.from(webp());
+  const at = lying.indexOf('VP8 ', 0, 'latin1');
+  assert.ok(at > 0);
+  lying.writeUInt16LE(0x3fff, at + 8 + 6);
+  lying.writeUInt16LE(0x3fff, at + 8 + 8);
+  assert.throws(() => sanitizeImage(lying), /does not match its declared size/);
+});
