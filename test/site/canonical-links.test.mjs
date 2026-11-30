@@ -77,7 +77,7 @@ test('should register the canonical-link plugin and the trailing-slash rule', ()
 
   assert.match(
     config,
-    /rehypePlugins:\s*\[(?:\s*\[[^\]]*\],)*\s*rehypeCanonicalLinks,?\s*\]/,
+    /rehypePlugins:\s*\[(?:\s*\[[^\]]*\],)*\s*rehypeCanonicalLinks\b[^\]]*\]/,
     'markdown prose links must be canonicalized at build time'
   );
   assert.match(

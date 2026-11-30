@@ -205,7 +205,7 @@ test('should register the glossary plugin ahead of the canonical-link plugin', (
 
   assert.match(
     config,
-    /rehypePlugins:\s*\[\s*\[rehypeGlossaryLinks,\s*\{\s*terms:\s*glossaryTerms\s*\}\],\s*rehypeCanonicalLinks,?\s*\]/,
+    /rehypePlugins:\s*\[\s*\[rehypeGlossaryLinks,\s*\{\s*terms:\s*glossaryTerms\s*\}\],\s*rehypeCanonicalLinks\b[^\]]*\]/,
     'guides must be auto-linked, and the generated links canonicalized afterwards'
   );
 });

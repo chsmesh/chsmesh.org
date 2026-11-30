@@ -4,6 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { unified } from '@astrojs/markdown-remark';
 import { rehypeCanonicalLinks } from './src/utils/rehypeCanonicalLinks.mjs';
+import { rehypeTableScroll } from './src/utils/rehypeTableScroll.mjs';
 import { rehypeGlossaryLinks } from './src/utils/rehypeGlossaryLinks.mjs';
 import { loadGlossaryTerms } from './src/utils/glossary.mjs';
 import { HANDBOOK_PATH } from './src/utils/downloads.mjs';
@@ -45,8 +46,16 @@ export default defineConfig({
         // Internal links in markdown prose bypass resolveLink, so canonicalize
         // them here instead - see src/utils/rehypeCanonicalLinks.mjs.
         rehypeCanonicalLinks,
+        // Wide tables scroll inside the text column instead of widening the
+        // page on a phone - see src/utils/rehypeTableScroll.mjs.
+        rehypeTableScroll,
       ],
     }),
+    // The default theme (github-dark) draws comments at 3.05:1, below WCAG AA.
+    // This one keeps the same palette family with comments at about 6:1.
+    shikiConfig: {
+      theme: 'github-dark-default',
+    },
   },
   image: {
     // Avoid a hard dependency on the optional `sharp` binary so builds succeed
