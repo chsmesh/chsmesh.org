@@ -126,11 +126,9 @@ If others are nearby, you might get a response. No response doesn't mean it's br
 
 ### Battery Settings
 
-For portable use:
+Leave **Power Saving** (under **Settings** > **Power**) turned off on a radio you use with your phone. It switches off Bluetooth and the screen to save power, so the app cannot connect until you press the radio's button to wake it. It is meant for unattended nodes such as solar relays.
 
-1. **Settings** > **Power**
-2. Enable **Power Saving** for better battery life
-3. Set appropriate sleep intervals
+To make a battery last longer, shorten the screen timeout and turn GPS off on a radio that stays in one place. If it still runs flat quickly, see [My battery dies too quickly](/troubleshooting/#battery-drain).
 
 ### Bluetooth Settings
 

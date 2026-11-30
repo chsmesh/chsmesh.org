@@ -1,6 +1,6 @@
 ---
 title: "Gizont 915MHz Antenna"
-description: "Affordable upgraded antenna that significantly improves range over stock antennas. Great value for the price."
+description: "Inexpensive replacement for the antenna that came with your radio, made for 915 MHz."
 category: accessories
 order: 1
 featured: true
@@ -10,16 +10,16 @@ links:
     url: "https://www.amazon.com/dp/B09X7PP94P"
     type: purchase
 pros:
-  - Significant range improvement
+  - Often better than the antenna in the box
   - Very affordable
   - SMA connector (common)
-  - 5dBi gain
+  - Advertised gain of 5 dBi
 cons:
   - Larger than stock antenna
   - Not weatherproof
 ---
 
-The single best upgrade you can make to your Meshtastic setup. Replacing the stock antenna with this ~$10 upgrade can double or triple your effective range.
+A cheap and easy upgrade. Do not expect miracles from it: a somewhat better antenna adds some range, it does not double it. If the antenna that came with your radio is badly made or tuned for the wrong frequency, the improvement can be bigger. Getting the radio near a window or up high does more than any antenna swap.
 
 ## Why Upgrade?
 

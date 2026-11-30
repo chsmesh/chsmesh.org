@@ -5,7 +5,7 @@ difficulty: beginner
 category: getting-started
 order: 2
 readingTime: 8
-lastUpdated: 2026-04-21
+lastUpdated: 2026-11-29
 ---
 
 ## Overview
@@ -14,45 +14,57 @@ Choosing your first Meshtastic device can be overwhelming. This guide breaks dow
 
 ## Quick Recommendations
 
-**Just want an answer?** Here's what we recommend: (prices may be out-of-date)
+**Just want an answer?** It depends on what the radio is for.
 
-| Use Case | Recommendation | Price |
-|----------|---------------|-------|
-| First device, general use | Heltec V3 | ~$20-25 |
-| GPS tracking important | LilyGo T-Beam Supreme | ~$45-55 |
-| Low-power / long battery | LilyGo T-Echo (nRF52) | ~$55-70 |
-| Solar / permanent install | RAK WisBlock (nRF52840) | ~$60-90 |
-| Backbone relay / repeater | B&Q Station G2 | ~$109 |
+| What you want | Recommendation | Why |
+|---|---|---|
+| The cheapest way to try it | Heltec V3 | Costs the least and has a screen. Runs about a day on a small battery. |
+| A radio for the storm kit | LilyGo T-Echo | Low-power chip, so it runs for days. Comes with a case, a battery, a screen and GPS. |
+| GPS tracking with swappable batteries | LilyGo T-Beam Supreme | Built-in GPS and a holder for an 18650 cell you can swap for a charged spare. |
+| A solar or permanent relay | RAK WisBlock | Low-power chip and a solar charging input on the board. |
+
+We do not list prices here because they change often. Price ranges and links for the devices we list are on the [Resources](/resources/) page.
 
 ## Key Considerations
 
-### 1. Built-in GPS
+### 1. Battery life and the chip inside
+
+This matters more than anything else on the box. Meshtastic radios are built on one of two families of chip:
+
+- **ESP32** boards (Heltec V3, T-Beam Supreme) are cheap and common, but power-hungry. Expect roughly a day from a single 18650 cell, and less from a smaller battery.
+- **nRF52** boards (T-Echo, RAK WisBlock) use a fraction of the power. The same battery lasts several times longer.
+
+If the radio is for power outages, or will run on solar, choose an nRF52 board. If you want to try Meshtastic for the least money and will keep the radio near a charger, an ESP32 board is fine. [Hurricane Season Preparedness](/guides/hurricane-preparedness/#power-for-a-multi-day-outage) has rough runtime figures for both.
+
+### 2. Built-in GPS
 
 Some devices have GPS built in, others don't:
 
-- **With GPS**: LilyGo T-Beam (Supreme / S3), RAK WisBlock (with GPS module), B&Q Station G2, B&Q Nano G2 Ultra
-- **Without GPS**: Heltec V3, LilyGo T-Echo, most basic boards
+- **With GPS**: LilyGo T-Beam Supreme, LilyGo T-Echo
+- **GPS as an add-on**: RAK WisBlock (with a GPS module)
+- **Without GPS**: Heltec V3
 
-If you want to share your location or track assets, get a device with GPS. If you just want messaging from a fixed location, you can skip it.
+If you want the radio to share its own location, get a device with GPS. Without one, the app can share your phone's location while it is connected. If you just want messaging from a fixed location, you can skip GPS.
 
-### 2. Screen
+### 3. Screen
 
 Having a screen lets you:
 - See messages without your phone
 - Check battery status
 - View node information
 
-Most popular devices (Heltec, T-Beam) include small OLED screens.
+The Heltec V3 and T-Beam Supreme have small OLED screens. The T-Echo has an e-paper screen that is easy to read in sunlight. The basic RAK WisBlock kit has no screen.
 
-### 3. Battery
+### 4. Battery
 
-- **Heltec V3**: Small internal battery holder, limited capacity
-- **T-Beam**: 18650 battery slot - easy to swap, high capacity
-- **Station G2**: Built-in battery with USB-C charging
+- **Heltec V3**: No battery and no battery holder. It has a small two-pin battery connector on the board, so you add your own lithium battery or run it from a USB power bank.
+- **T-Beam Supreme**: Holder for one 18650 cell. Easy to swap, but the cell is sold separately.
+- **T-Echo**: Comes with a battery inside the case.
+- **RAK WisBlock**: Battery connector on the board. You add your own battery.
 
-For portable use, the T-Beam's swappable 18650 batteries are convenient.
+**Check the polarity before you plug in any battery.** Battery plugs are not standardized, and many batteries are wired the opposite way round to what the board expects. Compare the red and black wires with the `+` and `-` markings on the board. A reversed battery can destroy the board at once.
 
-### 4. Case/Enclosure
+### 5. Case/Enclosure
 
 Consider whether you want:
 - A bare board (cheapest, most hackable)
@@ -63,82 +75,71 @@ Consider whether you want:
 
 ### Heltec LoRa 32 V3
 
-**Best for**: Budget-conscious beginners, portable use
+**Best for**: Trying Meshtastic for the least money
 
 **Pros**:
-- Inexpensive (~$20)
+- Inexpensive
 - Compact size
 - Built-in screen
-- USB-C charging
+- USB-C
 - Good community support
 
 **Cons**:
 - No GPS
-- Small battery capacity
-- Needs external antenna for best range
+- No battery included, and no holder for one
+- ESP32 chip, so about a day on a small battery
+- May not charge a connected battery through a USB-C to USB-C cable. Use a USB-A to USB-C cable instead.
 
 ### LilyGo T-Beam Supreme
 
-**Best for**: GPS tracking, longer battery life
+**Best for**: GPS tracking, swappable batteries
 
 **Pros**:
-- Built-in u-blox or L76K GPS (choose at purchase)
-- 18650 battery slot (swappable, high capacity)
-- 1.3" SH1106 OLED screen
+- Built-in GPS
+- 18650 battery holder, so you can swap in a charged spare
+- Built-in screen
 - USB-C charging
-- ESP32-S3 with 16 MB flash / 8 MB PSRAM
 - Well-documented
 
 **Cons**:
-- Larger form factor than Heltec V3
-- More expensive (~$45-55)
-- 18650 battery sold separately
-
-### RAK WisBlock
-
-**Best for**: Custom builds, solar installations
-
-**Pros**:
-- Modular design
-- Low power consumption
-- Great for solar projects
-- Industrial quality
-
-**Cons**:
-- More complex assembly
-- Higher cost for full kit
-- Steeper learning curve
-
-### B&Q Station G2
-
-**Best for**: Backbone relays, rooftop/mast repeaters, maximum range
-
-**Pros**:
-- 35 dBm PA with high receiver sensitivity
-- Ready to use out of box
-- Built-in GPS and battery
-- Weather-resistant enclosure
-- USB-C
-
-**Cons**:
-- Higher price (~$109)
-- Less hackable than bare boards
-- Frequently sold out — order early
+- Larger than the Heltec V3
+- More expensive
+- 18650 cell sold separately. The holder only fits **unprotected, flat-top** cells; protected and button-top cells are longer and usually do not fit.
+- ESP32 chip: roughly a day per 18650, so carry spares
 
 ### LilyGo T-Echo
 
-**Best for**: All-day carry, efficient battery use, pocketable messenger
+**Best for**: All-day carry, the storm kit, a pocketable messenger
 
 **Pros**:
-- nRF52840 chipset — much lower power draw than ESP32
-- Built-in e-paper display readable in sunlight
-- Compact, enclosed form factor out of the box
-- Good community support
+- nRF52 chip, with much lower power draw than an ESP32
+- Built-in GPS
+- E-paper screen, readable in sunlight
+- Comes with a case and a battery
 
 **Cons**:
-- No built-in GPS on all variants (check before buying)
-- Smaller community than Heltec/T-Beam
-- Slower Bluetooth pairing on some phones
+- Costs more than a Heltec V3
+
+### RAK WisBlock
+
+**Best for**: Solar relays, custom builds
+
+**Pros**:
+- Modular design
+- nRF52 chip, with low power use
+- Solar charging input on the base board
+- Add GPS or sensors later
+
+**Cons**:
+- No screen, case or battery in the basic kit
+- Some assembly needed
+- Steeper learning curve
+
+[Building a Solar Relay Node](/guides/solar-relay-build/) uses this board.
+
+### A note on the B&Q Station G2
+
+Older posts and videos recommend the Station G2 for rooftop relays. It has been discontinued. Meshtastic still supports it, but it is no longer sold new. If you are offered a used one, know what it is: a high-power radio with no battery, which needs a USB-C Power Delivery charger or an external 9 to 19 V supply. GPS is an optional add-on. Ask in the [Discord](https://discord.gg/8Btn3fck2U) before buying one for a relay.
 
 ## Where to Buy
 
@@ -148,30 +149,29 @@ Consider whether you want:
 - Various accessories
 
 ### AliExpress (Budget Option)
-- All devices cheaper
+- Often cheaper
 - 2-4 week shipping
-- Direct from manufacturer
 
 ### Specialty Retailers
 - Rokland (US-based, antenna specialists)
-- B&Q Consulting on Tindie / uniteng.com (Station G2, Nano G2 Ultra — designed by Neil Hao)
 - RAK Store (WisBlock ecosystem)
 
 ## Our Charleston Recommendation
 
-For Charleston specifically, we recommend the **Heltec V3** or **T-Beam Supreme** for most new members because:
+Two things about Charleston shape our advice:
 
-1. **Flat terrain** - We don't need extreme range; mesh density matters more
-2. **Hurricane prep** - Swappable batteries (T-Beam) or USB power banks work great
-3. **Community support** - Most local members use these devices, so help is available
+1. **Flat, wooded ground** - No radio you can buy fixes a bad spot. Buy something modest and spend the effort on getting it near a window or up high. [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) explains why.
+2. **Hurricanes** - A radio for the storm kit has to run for days without wall power. That favors an nRF52 device such as the **T-Echo**, or any radio with a large USB power bank.
 
-For anyone planning a rooftop or elevated fixed node to fill coverage gaps, a **B&Q Station G2** is worth the extra cost. A growing number of 2026 Charleston members are also running **nRF52-based devices (T-Echo, RAK WisBlock)** for better battery life.
+If you mostly want to try the mesh and learn, the **Heltec V3** is the cheapest way in. If the radio is for storm season, choose the **T-Echo** or another nRF52 device. Either way, people in the group use these devices, so help is available.
+
+If you are thinking about a rooftop or other fixed relay, talk to the group first and read [Building a Solar Relay Node](/guides/solar-relay-build/).
 
 ## What Else You'll Need
 
 Regardless of device, plan to get:
 
-1. **Better antenna** - The included antennas are often mediocre. A $10-15 upgrade makes a big difference.
+1. **Better antenna** - The included antennas are often mediocre. An inexpensive replacement helps a little, but where the radio sits matters far more.
 2. **Case** (if not included) - 3D printed or purchased
 3. **Power solution** - USB power bank, battery, or wall adapter
 
