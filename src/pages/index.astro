@@ -27,7 +27,7 @@ const upcomingMeetups = allMeetups
 
 const featuredGuides = allGuides
   .filter((g) => g.data.category === 'getting-started')
-  .sort((a, b) => a.data.order - b.data.order)
+  .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
   .slice(0, 3);
 
 // Builds a moderator marked as featured, newest first.

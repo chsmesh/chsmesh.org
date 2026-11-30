@@ -2,11 +2,11 @@
 #
 # Both base images are pinned by multi-arch manifest digest so a rebuild can
 # never silently pick up a different base image from a mutable tag. Refresh the
-# digests deliberately (docker buildx imagetools inspect node:20-slim) as part
+# digests deliberately (docker buildx imagetools inspect node:22-slim) as part
 # of a reviewed dependency bump.
 #
 # Stage 1: Build the Astro site
-FROM node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 AS builder
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS builder
 
 WORKDIR /app
 

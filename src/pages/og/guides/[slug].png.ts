@@ -9,7 +9,7 @@ import { getTaxonomyLabels } from '../../../utils/taxonomy';
 export const getStaticPaths = (async () => {
   const guides = await getCollection('guides');
   return guides.map((guide) => ({
-    params: { slug: guide.slug },
+    params: { slug: guide.id },
     props: { guide },
   }));
 }) satisfies GetStaticPaths;

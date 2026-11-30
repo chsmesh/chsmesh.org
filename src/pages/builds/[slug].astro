@@ -8,7 +8,7 @@ import { getGlobal } from '../../utils/global';
 export async function getStaticPaths() {
   const builds = await getBuilds();
   return builds.map((build) => ({
-    params: { slug: build.slug },
+    params: { slug: build.id },
     props: { build },
   }));
 }
@@ -19,7 +19,7 @@ const { title, builder, description, date, photos, area, nodeName, mapLink } = b
 const { detail } = await getGlobal('builds', 'builds');
 const hardware = await resolveHardware(build);
 const [cover, ...morePhotos] = photos;
-const hasBody = build.body.trim().length > 0;
+const hasBody = (build.body ?? '').trim().length > 0;
 // The cover photo is the share image, described as what it is: the layout's
 // defaults are for the 1200x630 PNG cards.
 const coverType = `image/${cover.image.format === 'jpg' ? 'jpeg' : cover.image.format}`;

@@ -1,9 +1,16 @@
-import { defineCollection, reference, z } from 'astro:content';
-import { validateFlow } from '../utils/troubleshooting.mjs';
+import { defineCollection, reference } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+import { validateFlow } from './utils/troubleshooting.mjs';
+
+// Every collection is a folder under src/content/. An entry's id is its file
+// name without the extension, which is also its URL slug or page anchor.
+const markdown = (folder: string) => glob({ pattern: '**/[^_]*.md', base: `./src/content/${folder}` });
+const json = (folder: string) => glob({ pattern: '**/[^_]*.json', base: `./src/content/${folder}` });
 
 // Meetups collection - community events and gatherings
 const meetups = defineCollection({
-  type: 'content',
+  loader: markdown('meetups'),
   schema: z.object({
     title: z.string(),
     date: z.coerce.date(),
@@ -12,7 +19,7 @@ const meetups = defineCollection({
     address: z.string().optional(),
     description: z.string(),
     featured: z.boolean().default(false),
-    rsvpLink: z.string().url().optional(),
+    rsvpLink: z.url().optional(),
     coordinates: z
       .object({
         lat: z.number(),
@@ -31,7 +38,7 @@ const meetups = defineCollection({
 
 // Guides collection - tutorials and how-to articles
 const guides = defineCollection({
-  type: 'content',
+  loader: markdown('guides'),
   schema: z.object({
     title: z.string(),
     description: z.string(),
@@ -59,7 +66,7 @@ const guides = defineCollection({
 
 // Resources collection - device recommendations and external links
 const resources = defineCollection({
-  type: 'content',
+  loader: markdown('resources'),
   schema: z.object({
     title: z.string(),
     description: z.string(),
@@ -76,7 +83,7 @@ const resources = defineCollection({
       .array(
         z.object({
           label: z.string(),
-          url: z.string().url(),
+          url: z.url(),
           type: z.enum(['purchase', 'docs', 'download', 'community']).optional(),
         })
       )
@@ -94,7 +101,7 @@ const resources = defineCollection({
 // width and height on every <img>). Entries arrive through the public form
 // (services/submissions, which strips photo metadata) or the CMS.
 const builds = defineCollection({
-  type: 'content',
+  loader: markdown('builds'),
   schema: ({ image }) =>
     z.object({
       title: z.string(),
@@ -129,7 +136,7 @@ const builds = defineCollection({
       // The node's name on the mesh, as listed on /status/.
       nodeName: z.string().optional(),
       // The node's entry on a mesh map, if the builder wants it linked.
-      mapLink: z.string().url().optional(),
+      mapLink: z.url().optional(),
     }),
 });
 
@@ -138,7 +145,7 @@ const builds = defineCollection({
 // markdown) so src/utils/glossary.mjs can read the terms for the auto-linking
 // rehype plugin without a YAML parser.
 const glossary = defineCollection({
-  type: 'data',
+  loader: json('glossary'),
   schema: z.object({
     term: z.string().min(1),
     // Shown in the hover tooltip on auto-linked terms, so it has to stay short.
@@ -161,7 +168,7 @@ const taxonomyItem = z.object({
 
 // Taxonomies - labels and icons for categories, difficulties, statuses
 const taxonomies = defineCollection({
-  type: 'content',
+  loader: markdown('taxonomies'),
   schema: z.object({
     guideCategories: z.array(taxonomyItem).default([]),
     guideDifficulties: z.array(taxonomyItem).default([]),
@@ -187,7 +194,7 @@ const stepId = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, numbers and single hyphens, e.g. "antenna-attached"');
 
 const troubleshooting = defineCollection({
-  type: 'data',
+  loader: json('troubleshooting'),
   schema: z
     .object({
       // The problem in the visitor's words, e.g. "I can't see any other nodes".
@@ -237,7 +244,7 @@ const troubleshooting = defineCollection({
     })
     .superRefine((flow, ctx) => {
       for (const message of validateFlow(flow)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['steps'] });
+        ctx.addIssue({ code: 'custom', message, path: ['steps'] });
       }
     }),
 });
@@ -250,7 +257,7 @@ const ctaSchema = z.object({
 
 // Global content - site metadata, navigation, and page copy
 const global = defineCollection({
-  type: 'content',
+  loader: markdown('global'),
   schema: z.discriminatedUnion('type', [
     z.object({
       type: z.literal('navigation'),
@@ -261,7 +268,7 @@ const global = defineCollection({
       type: z.literal('site'),
       title: z.string(),
       description: z.string(),
-      links: z.record(z.string()).optional(),
+      links: z.record(z.string(), z.string()).optional(),
     }),
     z.object({
       type: z.literal('home'),
@@ -541,7 +548,7 @@ const global = defineCollection({
       share: z.object({
         heading: z.string(),
         body: z.string(),
-        url: z.string().url().startsWith('https://meshtastic.org/e/'),
+        url: z.url().startsWith('https://meshtastic.org/e/'),
         buttonLabel: z.string(),
         qrAlt: z.string(),
         warning: z.string().optional(),

@@ -32,7 +32,7 @@ export const glossaryHref = (/** @type {string} */ slug) => `/glossary/#${slug}`
  * subfolders or guides will not link to them.
  *
  * Shape is validated by the `glossary` collection schema in
- * src/content/config.ts (`npm run check` and the build); this only reads.
+ * src/content.config.ts (`npm run check` and the build); this only reads.
  *
  * @param {string | URL} dir
  * @returns {GlossaryTerm[]}

@@ -14,7 +14,7 @@ const offline = await getGlobal('offline', 'offline');
 const handbook = await getGlobal('handbook', 'handbook');
 const glossary = await getGlobal('glossary', 'glossary');
 const troubleshooting = await getGlobal('troubleshooting', 'troubleshooting');
-const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.data.order);
+const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 ---
 
 <Layout title={offline.pageTitle} description={offline.pageDescription} noIndex>
@@ -27,7 +27,7 @@ const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.d
       <ul class="space-y-2">
         <li><a href={HANDBOOK_PATH}>{handbook.pageTitle}</a></li>
         {guides.map((guide) => (
-          <li><a href={`/guides/${guide.slug}/`}>{guide.data.title}</a></li>
+          <li><a href={`/guides/${guide.id}/`}>{guide.data.title}</a></li>
         ))}
         <li><a href="/guides/">{offline.guidesLabel}</a></li>
         <li><a href={TROUBLESHOOTING_PATH}>{troubleshooting.pageTitle}</a></li>

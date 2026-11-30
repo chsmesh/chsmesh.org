@@ -8,7 +8,7 @@ import { meetupShareCard } from '../../../utils/shareCards';
 export const getStaticPaths = (async () => {
   const meetups = await getCollection('meetups');
   return meetups.map((meetup) => ({
-    params: { slug: meetup.slug },
+    params: { slug: meetup.id },
     props: { meetup },
   }));
 }) satisfies GetStaticPaths;

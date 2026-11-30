@@ -45,7 +45,7 @@ links:
 
 ## Best Practices
 
-1. **Follow schema** - Match fields and enums in `src/content/config.ts`.
+1. **Follow schema** - Match fields and enums in `src/content.config.ts`.
 2. **Use ISO dates** - Dates must parse cleanly (`YYYY-MM-DD`).
 3. **Set `order` intentionally** - Guides and resources are ordered by `order`.
 4. **Describe clearly** - Use concise descriptions for cards and SEO.
@@ -65,7 +65,7 @@ project/
 ```
 
 `src/content/meetups/` already exists (a `.gitkeep` keeps it in git) and the
-collection is defined in `src/content/config.ts` — it simply has no entries yet.
+collection is defined in `src/content.config.ts` — it simply has no entries yet.
 Add the first meetup as an `.md` file in that directory.
 
 ## Common Patterns

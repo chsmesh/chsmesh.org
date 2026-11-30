@@ -57,7 +57,7 @@ allGuides.forEach((guide) => {
 
 // Sort guides within each category by order
 Object.values(categories).forEach((cat) => {
-  cat.guides.sort((a, b) => a.data.order - b.data.order);
+  cat.guides.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 });
 
 // Filter tabs to only show categories with guides
