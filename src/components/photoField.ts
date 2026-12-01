@@ -135,7 +135,8 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
         alt.value = photo.alt;
         alt.maxLength = ALT_MAX;
         alt.placeholder = 'e.g., Solar node on a fence post (optional)';
-        alt.className = 'w-full px-2 py-1 text-sm border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500';
+        // text-base: anything smaller makes iOS Safari zoom in on focus.
+        alt.className = 'w-full px-3 py-2 text-base border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500';
         alt.addEventListener('input', () => {
           photo.alt = alt.value;
         });
@@ -167,6 +168,9 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
     // Also while a batch is being prepared: a second pick would count its room
     // before the first batch had landed, and both would fit.
     input!.disabled = preparing > 0 || photos.length >= max;
+    // The input is emptied after every pick, so on its own `required` would
+    // never be satisfied. It is required only until a photo is held.
+    input!.required = required && photos.length === 0;
   }
 
   input.addEventListener('change', async () => {

@@ -9,7 +9,7 @@ prerequisites:
   - Comfortable flashing and configuring a Meshtastic radio
   - A drill, a step bit and basic hand tools
   - A site you own or have written permission to use
-lastUpdated: 2026-11-22
+lastUpdated: 2026-11-29
 ---
 
 ## Overview
@@ -26,7 +26,7 @@ This is a reference build, not the only way to do it. Prices are rough, as of la
 |---|---|---|
 | Board | [RAK WisBlock Meshtastic Starter Kit](/resources/#resource-rak-wisblock-starter-kit), US915 | $30-40 |
 | Battery | One protected 18650 lithium-ion cell, 3,000 mAh or more, in a holder with leads; or a flat lithium-polymer pack of similar size | $10-15 |
-| Solar panel | 5 V or 6 V, 3 to 6 W, with a weatherproof lead | $15-25 |
+| Solar panel | 5 V, 3 to 6 W, with a weatherproof lead | $15-25 |
 | Enclosure | IP65 or better polycarbonate or ABS junction box, about 4 × 4 × 3 in, light gray or white | $10-15 |
 | Antenna | Outdoor-rated 915 MHz fiberglass omni, 3 to 6 dBi, N connector | $20-40 |
 | Antenna lead | Short bulkhead pigtail from the board's small IPEX (U.FL) connector to an N connector, 6 to 8 in | $8 |
@@ -44,7 +44,7 @@ The power budget below explains it in numbers. The short reason: a board built o
 ### Choosing the other parts
 
 - **Battery.** Buy a name-brand cell with a protection circuit from a reputable seller. Unbranded cells with implausible capacity ratings are common and are a fire risk. One good 3,000 mAh cell is enough for this build.
-- **Panel.** The base board's solar input is made for a 5 V panel. Check the maximum input voltage in your board's datasheet before connecting a 6 V panel, and never connect a 12 V or 18 V panel directly.
+- **Panel.** The base board's solar input is made for a 5 V panel. RAK's [datasheet for the base board](https://docs.rakwireless.com/product-categories/wisblock/rak19007/datasheet/) says the panel's output must not exceed 5.5 V, or the board can be permanently damaged. Do not connect a 6 V, 12 V or 18 V panel directly. If your kit has a different base board, check its datasheet.
 - **Enclosure.** Choose a light color. A dark box in full sun gets far hotter inside than the air around it.
 - **Antenna.** A moderate-gain antenna suits a relay that serves the neighborhood around it. The coverage guide explains why more gain is not better.
 
@@ -82,7 +82,11 @@ A small panel and charger deliver about half the panel's rated power to the batt
 
 **daily harvest (Wh) ≈ panel watts × peak sun hours × 0.5**
 
-For a 5 W panel tilted at 60° in December: 5 × 4.1 × 0.5 ≈ **10 Wh a day**, against about 1 Wh used. That is a wide margin, and it should be. The margin is what recharges the battery quickly after a run of cloud, and what covers a panel partly shaded by a tree that has grown.
+For a 5 W panel tilted at 60° in December: 5 × 4.1 × 0.5 ≈ 10 Wh a day.
+
+The board's charger sets a ceiling on that. RAK's datasheet lists a charging current of 350 mA, which is about 1.3 W going into the cell however large the panel is. Over 4.1 sun hours that is roughly **5 Wh a day**, so plan on the smaller figure. A panel bigger than the charger can use is not wasted: it reaches that ceiling earlier in the morning and under thin cloud.
+
+Against about 1 Wh used, 5 Wh is still a wide margin, and it should be. The margin is what recharges the battery after a run of cloud, and what covers a panel partly shaded by a tree that has grown.
 
 ### Getting through cloud
 
@@ -159,7 +163,7 @@ Set these on the bench, then test for a few days before mounting.
 
 Choose the role with the group, not on your own. See the role table in the [coverage guide](/guides/lowcountry-coverage/#choosing-a-role).
 
-- **Router** only for a site well above the trees that the group has agreed needs one. This role turns on power saving by itself.
+- **Router** only for a site well above the trees that the group has agreed needs one. On ESP32 boards this role turns on power saving by itself, which switches Bluetooth off while the node sleeps. The nRF52 board in this build is not affected.
 - **Client Base** or **Client** for a relay on your own roof.
 
 ### Name
@@ -183,7 +187,9 @@ A relay does not move, so it does not need a GPS.
 
 ### Telemetry
 
-Device telemetry reports battery level and channel use every 30 minutes by default. Leave it on at that interval. It is how you can tell from the ground, in the app, whether the node is healthy. Watch the battery level over the first sunny and cloudy days: it should recover fully by early afternoon after a clear morning.
+Device telemetry is the report of battery level and channel use. On current firmware (2.7.13 and later) it is not broadcast over the mesh by default, so a relay left on its defaults will not tell you its battery level. In the Telemetry module settings, turn on device telemetry and leave the interval at 30 minutes. Before you mount the node, confirm from another node that its battery readings arrive.
+
+This is how you can tell from the ground, in the app, whether the node is healthy. Watch the battery level over the first sunny and cloudy days: it should recover fully by early afternoon after a clear morning.
 
 ### Remote administration
 
@@ -228,7 +234,7 @@ Do not work on a roof alone, in wind, or when it is wet. Use a ladder that exten
 
 ### Lightning and grounding
 
-South Carolina sees a great deal of lightning, about 11 cloud-to-ground flashes per square mile each year. Nothing protects a small node from a direct strike, and at this price the node is expendable. What matters is that the strike does not come into the building.
+South Carolina sees a great deal of lightning: about 11 cloud-to-ground flashes per square mile each year, averaged over 2009 to 2018 ([Vaisala figures published by the National Weather Service](https://www.weather.gov/media/safety/09-18Flashes_Flash_Density_State.pdf)). Nothing protects a small node from a direct strike, and at this price the node is expendable. What matters is that the strike does not come into the building.
 
 - A **self-contained solar node** with no wire running indoors is the safest arrangement, which is one more reason to build it this way. Mount it on a mast that is already grounded, or on a structure that has its own lightning protection, and do not make it the tallest thing on the roof if you can avoid it.
 - If **any cable runs into the building**, whether coax or power, the National Electrical Code's rules for antennas apply (Article 810). In outline: the mast is bonded to the building's grounding system with heavy copper wire, a listed surge arrester goes on the cable where it enters, and any separate ground rod is bonded back to the building's main ground. Have an electrician do this or check it. A ground rod that is not bonded to the house ground can make things worse, not better.
@@ -248,7 +254,7 @@ There is no form to register a node. The network finds it.
 
 A good build needs a look once or twice a year. Do it in spring, before hurricane season.
 
-- Check the node's battery level in the app, and that the [status page](/status/) still hears it, from the ground first.
+- Check the node's battery level in the app, and that the [status page](/status/) still hears it, from the ground first. The battery level only shows if device telemetry is turned on, as described under Telemetry above.
 - Wipe the panel. Pollen season cuts its output noticeably.
 - Check the antenna joint and its tape, the gland and the clamps.
 - Open the box, look for moisture or corrosion, and replace the desiccant.

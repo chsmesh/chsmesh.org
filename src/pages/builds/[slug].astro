@@ -52,7 +52,7 @@ const otherBuilds = (await getBuilds()).filter((other) => other.id !== build.id)
         <h1 class="text-white mb-4">{title}</h1>
         <p class="text-xl text-primary-100">{description}</p>
 
-        <div class="mt-6 text-sm text-primary-200 flex flex-wrap gap-4">
+        <div class="mt-6 text-sm text-primary-100 flex flex-wrap gap-4">
           <span>{detail.builderLabel} {builder}</span>
           <span>
             {date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}
@@ -93,7 +93,7 @@ const otherBuilds = (await getBuilds()).filter((other) => other.id !== build.id)
                   <li class="flex items-start gap-2 text-neutral-700">
                     <span class="w-1.5 h-1.5 bg-primary-400 rounded-full mt-2 shrink-0"></span>
                     {item.href ? (
-                      <a href={item.href} class="text-primary-600 hover:text-primary-700 underline">{item.name}</a>
+                      <a href={item.href} class="text-primary-700 hover:text-primary-800 underline">{item.name}</a>
                     ) : (
                       <span>{item.name}</span>
                     )}

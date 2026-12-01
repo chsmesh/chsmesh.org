@@ -1,7 +1,11 @@
 ---
+import { getGlobal } from '../utils/global';
 
 interface Props {
   config: FormConfig;
+  // Level of the form's title. 2 suits a form that is the whole dialog; pass 3
+  // where the form sits under a page section that already has an h2.
+  headingLevel?: 2 | 3;
 }
 
 export interface FormField {
@@ -17,8 +21,9 @@ export interface FormField {
   max?: number; // For photos fields: the most photos accepted
   step?: number | string;
   options?: { value: string; label: string }[];
-  gridCol?: 1 | 2; // For half-width fields in grid
-  className?: string;
+  gridCol?: 1 | 2; // 2 = half width from the `sm` breakpoint up, beside its neighbours
+  className?: string; // Extra classes for the control itself
+  autocomplete?: string; // Autofill hint; email fields default to "email"
   subFields?: FormField[]; // For dynamic-array fields
 }
 
@@ -48,8 +53,35 @@ export interface FormConfig {
   disclaimerText: string;
 }
 
-const { config } = Astro.props;
+const { config, headingLevel = 2 } = Astro.props;
 const { kind } = config;
+const TitleTag = `h${headingLevel}` as 'h2' | 'h3';
+const GroupTitleTag = `h${headingLevel + 1}` as 'h3' | 'h4';
+const site = await getGlobal('site', 'site');
+
+// Fields render in config order. Neighbouring `gridCol: 2` fields share one
+// row from the `sm` breakpoint up; below it they stack, because two
+// `datetime-local` inputs do not fit side by side on a phone.
+type FieldGroup = { grid: boolean; fields: FormField[] };
+const fieldGroups: FieldGroup[] = [];
+for (const field of config.fields) {
+  const grid = field.gridCol === 2 && field.type !== 'dynamic-array';
+  const last = fieldGroups.at(-1);
+  if (grid && last?.grid) last.fields.push(field);
+  else fieldGroups.push({ grid, fields: [field] });
+}
+const hasRequired = config.fields.some((field) => field.required || field.subFields?.some((sub) => sub.required));
+
+// text-base (16px) on every control: iOS Safari zooms the page when a smaller
+// one takes focus.
+const controlClass =
+  'w-full px-3 py-2 text-base border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent';
+
+// The trap field's name. Keep in step with HONEYPOT_FIELD in
+// services/submissions/lib.mjs (test/build/forms.test.mjs checks the two).
+// It must not look like anything autofill knows: the service drops a
+// submission that fills it, and tells the sender it went through.
+const honeypotField = 'extra_details';
 // Forms POST to the same-origin submissions service behind nginx's /api/
 // location. The CSP connect-src is 'self' only, so a cross-origin base would be
 // blocked by the browser; refuse it at build time instead.
@@ -80,6 +112,7 @@ const formConfigJson = JSON.stringify({
   submitUrl,
   turnstileSiteKey,
   turnstileAction,
+  discordUrl: site.links?.discord ?? '',
 }).replace(/</g, '\\u003c');
 ---
 
@@ -92,7 +125,7 @@ const formConfigJson = JSON.stringify({
     set:html={formConfigJson}
   />
 
-  <h3 class="text-xl font-semibold mb-2">{config.title}</h3>
+  <TitleTag id={`${config.id}-heading`} data-modal-title class="submission-form-title mb-2">{config.title}</TitleTag>
   <p class="text-sm text-neutral-600 mb-6">{config.description}</p>
 
   <!--
@@ -100,174 +133,154 @@ const formConfigJson = JSON.stringify({
     method submits as GET and would put what was typed, contact details
     included, into the URL, the browser history and the access log.
   -->
-  <form id={config.id} method="post" class="space-y-4">
+  <form id={config.id} method="post" class="space-y-4" aria-labelledby={`${config.id}-heading`}>
     <noscript>
       <p class="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
         This form needs JavaScript to send. If it is turned off, please contact us on Discord instead.
       </p>
     </noscript>
+    {hasRequired && (
+      <p class="text-xs text-neutral-600">
+        Fields marked with an asterisk (<span class="text-red-700">*</span>) are required.
+      </p>
+    )}
     <div class="space-y-4">
-      {config.fields.map((field) => {
-        const isGridField = field.gridCol === 2;
-        const isDynamicArray = field.type === 'dynamic-array';
-        return isGridField || isDynamicArray ? null : (
-          <div class={field.className}>
-            <label for={`${config.id}-${field.name}`} class="block text-sm font-medium text-neutral-700 mb-1">
-              {field.label}
-              {field.required && <span class="text-red-500">*</span>}
-            </label>
-            
-            {field.type === 'textarea' ? (
-              <textarea
-                id={`${config.id}-${field.name}`}
-                name={field.name}
-                required={field.required}
-                rows={field.rows || 3}
-                placeholder={field.placeholder}
-                maxlength={field.maxLength}
-                class="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              ></textarea>
-            ) : field.type === 'select' ? (
-              <select
-                id={`${config.id}-${field.name}`}
-                name={field.name}
-                required={field.required}
-                class="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              >
-                {field.placeholder && <option value="">{field.placeholder}</option>}
-                {field.options?.map(opt => (
-                  <option value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-            ) : field.type === 'number' ? (
-              <input
-                type="number"
-                id={`${config.id}-${field.name}`}
-                name={field.name}
-                required={field.required}
-                min={field.min}
-                max={field.max}
-                step={field.step}
-                placeholder={field.placeholder}
-                class="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              />
-            ) : field.type === 'photos' ? (
-              <div
-                data-photo-field={field.name}
-                data-max={field.max ?? 6}
-                data-required={field.required ? '' : undefined}
-              >
-                {/* No name: the files never go into FormData. photoField.ts
-                    re-encodes each one and the submit handler adds the result
-                    to the JSON payload. */}
-                <input
-                  type="file"
-                  id={`${config.id}-${field.name}`}
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  aria-required={field.required ? 'true' : undefined}
-                  class="block w-full text-sm text-neutral-700 border border-neutral-300 rounded-md file:mr-3 file:px-3 file:py-2 file:border-0 file:bg-primary-100 file:text-primary-700 file:text-sm file:font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60"
-                />
-                <p data-photo-status role="status" aria-live="polite" class="text-xs text-neutral-700 mt-2 empty:hidden"></p>
-                <ul data-photo-list class="mt-3 space-y-2 empty:hidden"></ul>
-              </div>
-            ) : field.type !== 'dynamic-array' ? (
-              <input
-                type={field.type as 'text' | 'email' | 'datetime-local' | 'url'}
-                id={`${config.id}-${field.name}`}
-                name={field.name}
-                required={field.required}
-                placeholder={field.placeholder}
-                maxlength={field.maxLength}
-                class="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              />
-            ) : null}
-            
-            {field.helpText && (
-              <p class="text-xs text-neutral-500 mt-1">{field.helpText}</p>
-            )}
-          </div>
-        );
-      })}
+      {fieldGroups.map((group) => (
+        <div class={group.grid ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : undefined}>
+          {group.fields.map((field) => {
+            const id = `${config.id}-${field.name}`;
+            const helpId = field.helpText ? `${id}-help` : undefined;
+            // The control's own `required` is what assistive tech announces;
+            // the asterisk is the visual cue, explained above the fields.
+            const requiredMark = field.required && <span class="text-red-700 ml-0.5" aria-hidden="true">*</span>;
 
-      <!-- Handle dynamic array fields -->
-      {config.fields.filter(f => f.type === 'dynamic-array').map((field) => (
-        <div class="border border-neutral-300 rounded-md p-4 bg-neutral-50">
-          <div class="flex items-center justify-between mb-3">
-            <h4 class="font-medium text-neutral-700">
-              {field.label}
-              {field.required && <span class="text-red-500">*</span>}
-            </h4>
-          </div>
-          
-          {field.helpText && (
-            <p class="text-xs text-neutral-600 mb-4">{field.helpText}</p>
-          )}
-          
-          <div data-array-field={field.name} class="space-y-3">
-            <!-- Dynamic items will be added here -->
-          </div>
-          
-          <button
-            type="button"
-            data-add-item={field.name}
-            class="mt-3 px-3 py-2 text-sm bg-primary-100 text-primary-700 rounded-md hover:bg-primary-200 transition-colors"
-          >
-            + Add {field.label.replace(/s$/, '')}
-          </button>
+            if (field.type === 'dynamic-array') {
+              const itemLabel = field.label.replace(/s$/, '');
+              return (
+                <div
+                  role="group"
+                  aria-labelledby={`${id}-label`}
+                  aria-describedby={helpId}
+                  class="border border-neutral-300 rounded-md p-4 bg-neutral-50"
+                >
+                  <GroupTitleTag id={`${id}-label`} class="submission-form-group-title mb-3">
+                    {field.label}{requiredMark}
+                  </GroupTitleTag>
+
+                  {field.helpText && (
+                    <p id={helpId} class="text-xs text-neutral-600 mb-4">{field.helpText}</p>
+                  )}
+
+                  {/* Rows are added here by the script */}
+                  <div data-array-field={field.name} data-item-label={itemLabel} class="space-y-3"></div>
+
+                  <button
+                    type="button"
+                    data-add-item={field.name}
+                    class="mt-3 min-h-11 px-3 py-2 text-sm bg-primary-100 text-primary-800 rounded-md hover:bg-primary-200 transition-colors"
+                  >
+                    + Add {itemLabel}
+                  </button>
+                </div>
+              );
+            }
+
+            // Everything the control variants below have in common.
+            const control = {
+              id,
+              name: field.name,
+              required: field.required,
+              'aria-describedby': helpId,
+              class: [controlClass, field.className].filter(Boolean).join(' '),
+            };
+            const autocomplete = field.autocomplete ?? (field.type === 'email' ? 'email' : undefined);
+
+            return (
+              <div class="min-w-0">
+                <label for={id} class="block text-sm font-medium text-neutral-700 mb-1">
+                  {field.label}{requiredMark}
+                </label>
+
+                {field.type === 'textarea' ? (
+                  <textarea
+                    {...control}
+                    rows={field.rows || 3}
+                    placeholder={field.placeholder}
+                    maxlength={field.maxLength}
+                  ></textarea>
+                ) : field.type === 'select' ? (
+                  <select {...control} autocomplete={autocomplete}>
+                    {field.placeholder && <option value="">{field.placeholder}</option>}
+                    {field.options?.map(opt => (
+                      <option value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                ) : field.type === 'photos' ? (
+                  <div
+                    data-photo-field={field.name}
+                    data-max={field.max ?? 6}
+                    data-required={field.required ? '' : undefined}
+                  >
+                    {/* No name: the files never go into FormData. photoField.ts
+                        re-encodes each one and the submit handler adds the result
+                        to the JSON payload. It also empties this input after every
+                        pick, so it keeps `required` only while no photo is held. */}
+                    <input
+                      type="file"
+                      id={id}
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      required={field.required}
+                      aria-describedby={helpId}
+                      class="block w-full text-base text-neutral-700 border border-neutral-300 rounded-md file:mr-3 file:px-3 file:py-2 file:border-0 file:bg-primary-100 file:text-primary-800 file:text-sm file:font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60"
+                    />
+                    <p data-photo-status role="status" aria-live="polite" class="text-xs text-neutral-700 mt-2 empty:hidden"></p>
+                    <ul data-photo-list class="mt-3 space-y-2 empty:hidden"></ul>
+                  </div>
+                ) : (
+                  <input
+                    {...control}
+                    type={field.type}
+                    placeholder={field.placeholder}
+                    autocomplete={autocomplete}
+                    {...(field.type === 'number'
+                      ? { min: field.min, max: field.max, step: field.step }
+                      : { maxlength: field.maxLength })}
+                  />
+                )}
+
+                {field.helpText && (
+                  <p id={helpId} class="text-xs text-neutral-600 mt-1">{field.helpText}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       ))}
-
-      <!-- Handle grid fields (2-column layout) -->
-      {config.fields.some(f => f.gridCol === 2) && (
-        <div class="grid grid-cols-2 gap-4">
-          {config.fields.filter(f => f.gridCol === 2 && f.type !== 'dynamic-array').map((field) => (
-            <div>
-              <label for={`${config.id}-${field.name}`} class="block text-sm font-medium text-neutral-700 mb-1">
-                {field.label}
-                {field.required && <span class="text-red-500">*</span>}
-              </label>
-              
-              {field.type === 'number' ? (
-                <input
-                  type="number"
-                  id={`${config.id}-${field.name}`}
-                  name={field.name}
-                  required={field.required}
-                  min={field.min}
-                  max={field.max}
-                  step={field.step}
-                  placeholder={field.placeholder}
-                  class="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                />
-              ) : (
-                <input
-                  type={field.type as 'text' | 'url' | 'datetime-local' | 'email'}
-                  id={`${config.id}-${field.name}`}
-                  name={field.name}
-                  required={field.required}
-                  placeholder={field.placeholder}
-                  class="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                />
-              )}
-              
-              {field.helpText && (
-                <p class="text-xs text-neutral-500 mt-1">{field.helpText}</p>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
     </div>
 
     <!--
       Honeypot: hidden from people (and from the accessibility tree), but bots
       that fill every input will populate it. The submissions service silently
-      drops any payload where `website` is non-empty.
+      drops any payload where it is non-empty, so nothing about it may invite a
+      browser or password manager to fill it in for a real person: the name and
+      label match no autofill category, and the common managers are told to
+      skip it.
     -->
     <div class="honeypot" aria-hidden="true">
-      <label for={`${config.id}-website`}>Website</label>
-      <input type="text" id={`${config.id}-website`} name="website" tabindex="-1" autocomplete="off" />
+      <label for={`${config.id}-${honeypotField}`}>Leave this field empty</label>
+      <input
+        type="text"
+        id={`${config.id}-${honeypotField}`}
+        name={honeypotField}
+        data-honeypot
+        tabindex="-1"
+        autocomplete="off"
+        data-1p-ignore
+        data-lpignore="true"
+        data-bwignore
+        data-form-type="other"
+      />
     </div>
 
     {turnstileSiteKey && (
@@ -279,27 +292,49 @@ const formConfigJson = JSON.stringify({
       ></div>
     )}
 
-    <!-- Error Message -->
+    <!-- Error Message. Focusable so a failed submit can move focus to it. -->
     <div
       id={`${config.id}-error`}
       role="alert"
-      aria-live="assertive"
-      class="hidden p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700"
+      tabindex="-1"
+      class="submission-form-error hidden p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700 focus:outline-none focus:ring-2 focus:ring-red-400"
     ></div>
 
     <!-- Success Message -->
     <div
       id={`${config.id}-success`}
       role="status"
-      aria-live="polite"
-      class="hidden p-3 bg-green-50 border border-green-200 rounded-md text-sm text-green-700"
-    ></div>
+      tabindex="-1"
+      class="hidden p-3 bg-green-50 border border-green-200 rounded-md text-sm text-green-800 focus:outline-none focus:ring-2 focus:ring-green-500"
+    >
+      <p data-success-text></p>
+      <button
+        type="button"
+        data-success-close
+        class="hidden mt-3 min-h-11 px-4 py-2 rounded-md border border-green-700 bg-white font-medium text-green-800 hover:bg-green-100"
+      >
+        Close
+      </button>
+    </div>
 
-    <!-- Submit Button -->
+    <p
+      id={`${config.id}-offline`}
+      data-offline-note
+      hidden
+      class="p-3 bg-accent-50 border border-accent-200 rounded-md text-sm text-neutral-800"
+    >
+      You are offline, so this form cannot be sent right now. What you have typed stays here; submit once you are back online.
+    </p>
+
+    <!--
+      Submit Button. Never `disabled`: that drops keyboard focus to the page
+      when it is applied to the focused button. The script sets aria-disabled
+      and ignores presses instead.
+    -->
     <button type="submit" id={`${config.id}-submit`} class="btn-primary w-full">
       <span id={`${config.id}-text`}>Submit</span>
       <span id={`${config.id}-loading`} class="hidden">
-        <svg class="animate-spin h-5 w-5 inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <svg class="animate-spin h-5 w-5 inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
@@ -307,7 +342,7 @@ const formConfigJson = JSON.stringify({
       </span>
     </button>
 
-    <p class="text-xs text-neutral-500 text-center">{config.disclaimerText}</p>
+    <p class="text-xs text-neutral-600 text-center">{config.disclaimerText}</p>
   </form>
 </div>
 
@@ -323,6 +358,28 @@ const formConfigJson = JSON.stringify({
   /* Reserve the widget's height so the form does not jump when it renders. */
   .turnstile-slot {
     min-height: 65px;
+  }
+  /* The global sheet sizes headings by element and is unlayered, so Tailwind
+     text utilities cannot override it. These keep the titles one size
+     whichever heading level the form is given. */
+  :global(.submission-form-title) {
+    font-size: 1.5rem;
+  }
+  :global(.submission-form-group-title) {
+    font-size: 1.125rem;
+    font-weight: 500;
+    color: var(--color-neutral-700);
+  }
+  button[type='submit'][aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  /* Added by the script, so it carries no scope attribute; the global link
+     colour is too pale on the error background. */
+  .submission-form-error :global(a.submission-form-error-link) {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
   }
 </style>
 
@@ -390,7 +447,16 @@ const formConfigJson = JSON.stringify({
 
   // What to tell someone when the service turns a submission down. Field
   // errors come back as a list; everything else is keyed off the status.
-  class SubmissionError extends Error {}
+  // `discord` adds a link to the Discord server: for failures that trying
+  // again will not obviously fix.
+  class SubmissionError extends Error {
+    constructor(message: string, readonly discord = false) {
+      super(message);
+    }
+  }
+  const KEPT = 'What you typed is still here.';
+  const OFFLINE_MESSAGE = `You appear to be offline, so this was not sent. ${KEPT} Reconnect, then submit again.`;
+  const UNREACHABLE_MESSAGE = `We could not reach the submissions service, so this was not sent. ${KEPT} Please try again in a few minutes.`;
   async function rejectionMessage(response: Response): Promise<string> {
     const detail: { errors?: unknown } | null = await response.json().catch(() => null);
     if (response.status === 400 && Array.isArray(detail?.errors) && detail.errors.length > 0) {
@@ -405,7 +471,8 @@ const formConfigJson = JSON.stringify({
   function initForm(
     config: ClientFormConfig,
     SUBMIT_URL: string,
-    turnstile: { siteKey: string; action: string }
+    turnstile: { siteKey: string; action: string },
+    discordUrl: string
   ) {
     const formNode = document.getElementById(config.id);
     if (!(formNode instanceof HTMLFormElement)) {
@@ -464,120 +531,201 @@ const formConfigJson = JSON.stringify({
       .map((root) => initPhotoField(root, config.id))
       .filter((field): field is PhotoField => field !== null);
 
-    // Store dynamic array data
-    const dynamicArrays: Record<string, Record<string, unknown>[]> = {};
+    // Dynamic-array rows live in the DOM and nowhere else. A row is added or
+    // removed as a single node, so what was typed into the other rows is never
+    // re-rendered, and submit reads the values straight from the inputs.
     const dynamicArrayFields = config.fields.filter(f => f.type === 'dynamic-array');
-    dynamicArrayFields.forEach(field => {
-      dynamicArrays[field.name] = [];
-    });
+    let rowCount = 0; // only ever grows, so ids stay unique after a removal
 
-    function renderDynamicArrayItem(
-      fieldName: string,
-      index: number,
-      subFields: ClientFormField[],
-      data: Record<string, unknown> = {}
-    ) {
-      const container = form.querySelector(`[data-array-field="${fieldName}"]`);
-      if (!container) return;
+    function arrayContainer(fieldName: string) {
+      return form.querySelector<HTMLElement>(`[data-array-field="${fieldName}"]`);
+    }
 
-      const itemDiv = document.createElement('div');
-      itemDiv.className = 'bg-white p-3 rounded border border-neutral-200 space-y-3';
-      itemDiv.dataset.itemIndex = String(index);
+    // Names each row "Link 2" and its button "Remove link 2", by position.
+    function numberRows(container: HTMLElement) {
+      const itemLabel = container.dataset.itemLabel || 'Item';
+      container.querySelectorAll<HTMLElement>('[data-array-item]').forEach((row, index) => {
+        row.setAttribute('aria-label', `${itemLabel} ${index + 1}`);
+        row
+          .querySelector('[data-remove-item]')
+          ?.setAttribute('aria-label', `Remove ${itemLabel.toLowerCase()} ${index + 1}`);
+      });
+    }
 
-      // Render subfields
-      let itemHTML = '';
-      subFields.forEach(subField => {
-        const fieldId = escapeHtml(`${config.id}-${fieldName}-${index}-${subField.name}`);
-        const value = data[subField.name] || '';
-        // Sub-fields are inside the <form>, so `required` drives native
-        // constraint validation; `aria-required` announces it to screen readers
-        // (some older ATs do not map `required` on dynamically inserted nodes).
-        const requiredAttrs = subField.required ? ' required aria-required="true"' : '';
+    function addRow(field: ClientFormField): HTMLElement | null {
+      const container = arrayContainer(field.name);
+      if (!container) return null;
 
-        itemHTML += `<div>
-          <label for="${fieldId}" class="block text-xs font-medium text-neutral-700 mb-1">
-            ${escapeHtml(subField.label)}
-            ${subField.required ? '<span class="text-red-500">*</span>' : ''}
-          </label>`;
+      const rowId = rowCount++;
+      const row = document.createElement('div');
+      row.className = 'bg-white p-3 rounded border border-neutral-200 space-y-3';
+      row.dataset.arrayItem = '';
+      row.setAttribute('role', 'group');
+
+      // text-base: anything smaller makes iOS Safari zoom in on focus.
+      const controlClass =
+        'w-full px-3 py-2 text-base border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500';
+      let rowHTML = '';
+      (field.subFields ?? []).forEach(subField => {
+        const fieldId = escapeHtml(`${config.id}-${field.name}-${rowId}-${subField.name}`);
+        // No `name`: these stay out of FormData and are read by collectRows.
+        // They are inside the <form>, so `required` drives native constraint
+        // validation; `aria-required` announces it to screen readers (some
+        // older ATs do not map `required` on dynamically inserted nodes).
+        const attrs =
+          `id="${fieldId}" data-sub-field="${escapeHtml(subField.name)}"` +
+          `${subField.required ? ' required aria-required="true"' : ''} class="${controlClass}"`;
+
+        rowHTML += `<div>
+          <label for="${fieldId}" class="block text-sm font-medium text-neutral-700 mb-1">${escapeHtml(subField.label)}${
+            subField.required ? '<span class="text-red-700 ml-0.5" aria-hidden="true">*</span>' : ''
+          }</label>`;
 
         if (subField.type === 'select') {
-          itemHTML += `<select id="${fieldId}"${requiredAttrs} class="w-full px-2 py-1 text-sm border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500">
-            ${subField.options?.map(opt => `<option value="${escapeHtml(opt.value)}" ${value === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+          rowHTML += `<select ${attrs}>
+            ${subField.options?.map(opt => `<option value="${escapeHtml(opt.value)}">${escapeHtml(opt.label)}</option>`).join('')}
           </select>`;
         } else {
-          itemHTML += `<input type="${escapeHtml(subField.type)}" id="${fieldId}"${requiredAttrs} value="${escapeHtml(value)}" placeholder="${escapeHtml(subField.placeholder || '')}" class="w-full px-2 py-1 text-sm border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500" />`;
+          rowHTML += `<input type="${escapeHtml(subField.type)}" ${attrs} placeholder="${escapeHtml(subField.placeholder || '')}" />`;
         }
-        itemHTML += '</div>';
+        rowHTML += '</div>';
       });
 
-      itemHTML += `<button type="button" class="mt-2 text-xs text-red-600 hover:text-red-700 font-medium" data-remove-item="${fieldName}" data-index="${index}">Remove</button>`;
+      // min-h/min-w-11 = a 44px tap target; the negative margin keeps the word
+      // lined up with the fields above it.
+      rowHTML +=
+        '<button type="button" data-remove-item class="min-h-11 min-w-11 -ml-3 px-3 inline-flex items-center rounded text-sm font-medium text-red-700 hover:text-red-800 hover:underline focus:outline-none focus:ring-2 focus:ring-red-400">Remove</button>';
 
-      itemDiv.innerHTML = itemHTML;
+      row.innerHTML = rowHTML;
 
-      // Add remove handler
-      const removeButton = itemDiv.querySelector(`[data-remove-item]`);
-      if (removeButton instanceof HTMLElement) {
-        removeButton.addEventListener('click', (e) => {
-          e.preventDefault();
-          dynamicArrays[fieldName].splice(index, 1);
-          renderDynamicArrayItems(fieldName, subFields);
+      row.querySelector('[data-remove-item]')?.addEventListener('click', () => {
+        row.remove();
+        numberRows(container);
+        // The focused button went with its row. Without this, focus falls
+        // back to <body> and a keyboard user starts again from the top.
+        form.querySelector<HTMLElement>(`[data-add-item="${field.name}"]`)?.focus();
+      });
+
+      container.appendChild(row);
+      numberRows(container);
+      return row;
+    }
+
+    function collectRows(field: ClientFormField): Record<string, unknown>[] {
+      const container = arrayContainer(field.name);
+      if (!container) return [];
+      return Array.from(container.querySelectorAll('[data-array-item]')).map(row => {
+        const item: Record<string, unknown> = {};
+        row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-sub-field]').forEach(control => {
+          item[control.dataset.subField ?? ''] = control.value;
         });
-      }
-
-      return itemDiv;
-    }
-
-    function renderDynamicArrayItems(fieldName: string, subFields: ClientFormField[]) {
-      const container = form.querySelector(`[data-array-field="${fieldName}"]`);
-      if (!container) return;
-
-      container.innerHTML = '';
-      dynamicArrays[fieldName].forEach((item, index) => {
-        const itemNode = renderDynamicArrayItem(fieldName, index, subFields, item);
-        if (itemNode) container.appendChild(itemNode);
+        return item;
       });
     }
 
-    // Setup add buttons for dynamic arrays
     dynamicArrayFields.forEach(field => {
-      const addBtn = form.querySelector(`[data-add-item="${field.name}"]`);
-      if (addBtn instanceof HTMLElement) {
-        addBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          dynamicArrays[field.name].push({});
-          renderDynamicArrayItems(field.name, field.subFields ?? []);
-        });
-      }
+      form.querySelector(`[data-add-item="${field.name}"]`)?.addEventListener('click', () => {
+        // Straight into the new row, ready to type.
+        addRow(field)?.querySelector<HTMLElement>('input, select')?.focus();
+      });
     });
 
-    function showError(message: string) {
-      errorMessage.textContent = message;
+    const successText = successMessage.querySelector<HTMLElement>('[data-success-text]');
+    const successClose = successMessage.querySelector<HTMLElement>('[data-success-close]');
+    const offlineNote = form.querySelector<HTMLElement>('[data-offline-note]');
+    const modal = form.closest<HTMLElement>('.modal');
+
+    function clearMessages() {
+      errorMessage.classList.add('hidden');
+      errorMessage.replaceChildren();
+      successMessage.classList.add('hidden');
+    }
+
+    // Focus goes to the message: it is announced, and a keyboard user carries
+    // on from where the problem is described rather than from wherever the
+    // browser left them.
+    function showError(message: string, { discord = false } = {}) {
+      errorMessage.replaceChildren(message);
+      if (discord && /^https:\/\//.test(discordUrl)) {
+        const link = document.createElement('a');
+        link.href = discordUrl;
+        // A new tab, so following it does not throw away what was typed.
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'submission-form-error-link';
+        link.textContent = 'tell us on Discord (opens in a new tab)';
+        errorMessage.append(' If it keeps happening, ', link, '.');
+      }
       errorMessage.classList.remove('hidden');
       successMessage.classList.add('hidden');
+      errorMessage.focus();
     }
 
     function showSuccess(message: string) {
-      successMessage.textContent = message;
+      if (successText) successText.textContent = message;
+      successClose?.classList.toggle('hidden', !modal);
       successMessage.classList.remove('hidden');
       errorMessage.classList.add('hidden');
+      successMessage.focus({ preventScroll: true });
+      // Respect prefers-reduced-motion: jump instead of smooth-scrolling.
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      successMessage.scrollIntoView(
+        prefersReducedMotion
+          ? { block: 'nearest' }
+          : { behavior: 'smooth', block: 'nearest' }
+      );
     }
 
-    function setLoading(isLoading: boolean) {
-      submitButton.disabled = isLoading;
-      if (isLoading) {
-        submitText.classList.add('hidden');
-        submitLoading.classList.remove('hidden');
-      } else {
-        submitText.classList.remove('hidden');
-        submitLoading.classList.add('hidden');
-      }
+    if (modal) {
+      // Through the modal's own close control, so Modal.astro's close handling
+      // (including giving focus back to whatever opened it) runs.
+      successClose?.addEventListener('click', () => {
+        modal.querySelector<HTMLElement>('button[data-modal-close]')?.click();
+      });
+      // Modal.astro fires this each time the dialog opens: a message from the
+      // last visit says nothing about this one.
+      modal.addEventListener('modal:open', clearMessages);
     }
+
+    let submitting = false;
+    // The submit button is marked unavailable, not disabled, while a
+    // submission is in flight or the browser reports no connection. It keeps
+    // focus and still takes a press; the submit handler decides what to do.
+    function syncSubmitState() {
+      const offline = navigator.onLine === false;
+      if (offlineNote) offlineNote.hidden = !offline;
+      if (submitting || offline) submitButton.setAttribute('aria-disabled', 'true');
+      else submitButton.removeAttribute('aria-disabled');
+      if (offline && offlineNote) submitButton.setAttribute('aria-describedby', offlineNote.id);
+      else submitButton.removeAttribute('aria-describedby');
+      submitText.classList.toggle('hidden', submitting);
+      submitLoading.classList.toggle('hidden', !submitting);
+    }
+    window.addEventListener('online', () => {
+      // "You appear to be offline" stops being true the moment this fires.
+      if (errorMessage.textContent === OFFLINE_MESSAGE) {
+        const hadFocus = document.activeElement === errorMessage;
+        clearMessages();
+        if (hadFocus) submitButton.focus();
+      }
+      syncSubmitState();
+    });
+    window.addEventListener('offline', syncSubmitState);
+    syncSubmitState();
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      // The button stays focusable while a submission is in flight, so a
+      // second press (or Enter in a field) has to be ignored here.
+      if (submitting) return;
 
-      errorMessage.classList.add('hidden');
-      successMessage.classList.add('hidden');
+      clearMessages();
+      if (navigator.onLine === false) {
+        showError(OFFLINE_MESSAGE);
+        return;
+      }
 
       // Get form data
       const formData = new FormData(form);
@@ -595,25 +743,6 @@ const formConfigJson = JSON.stringify({
         }
       }
 
-      // Collect dynamic array data
-      dynamicArrayFields.forEach(field => {
-        const items: Record<string, unknown>[] = [];
-        dynamicArrays[field.name].forEach((_, index) => {
-          const item: Record<string, unknown> = {};
-          (field.subFields ?? []).forEach(subField => {
-            const fieldId = `${config.id}-${field.name}-${index}-${subField.name}`;
-            const inputElement = document.getElementById(fieldId);
-            if (inputElement instanceof HTMLInputElement || inputElement instanceof HTMLSelectElement) {
-              item[subField.name] = inputElement.value;
-            }
-          });
-          items.push(item);
-        });
-        if (items.length > 0) {
-          dynamicArrays[field.name] = items;
-        }
-      });
-
       // Build data object from form
       const data: Record<string, any> = {};
       for (const [key, value] of formData.entries()) {
@@ -630,9 +759,8 @@ const formConfigJson = JSON.stringify({
 
       // Merge dynamic arrays
       dynamicArrayFields.forEach(field => {
-        if (dynamicArrays[field.name] && dynamicArrays[field.name].length > 0) {
-          data[field.name] = dynamicArrays[field.name];
-        }
+        const rows = collectRows(field);
+        if (rows.length > 0) data[field.name] = rows;
       });
 
       // Apply transformation rules
@@ -669,7 +797,8 @@ const formConfigJson = JSON.stringify({
         data[field.name] = field.collect();
       });
 
-      setLoading(true);
+      submitting = true;
+      syncSubmitState();
 
       try {
         // Build payload with rules
@@ -739,62 +868,53 @@ const formConfigJson = JSON.stringify({
         payload.submittedAt = new Date().toISOString();
         if (turnstileToken) payload.turnstileToken = turnstileToken;
 
-        const response = await fetch(SUBMIT_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          throw new SubmissionError((await rejectionMessage(response)) || `HTTP error! status: ${response.status}`);
+        let response: Response;
+        try {
+          response = await fetch(SUBMIT_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+          });
+        } catch (cause) {
+          // fetch rejects only when no response arrived at all.
+          console.error('Submission error:', cause);
+          // Read again: the connection may have gone since the check above.
+          const offline = !navigator.onLine;
+          throw new SubmissionError(offline ? OFFLINE_MESSAGE : UNREACHABLE_MESSAGE, !offline);
         }
 
-        showSuccess(config.successMessage);
+        if (!response.ok) {
+          const reason = await rejectionMessage(response);
+          throw new SubmissionError(
+            reason ||
+              `The submissions service could not take this right now (error ${response.status}). ${KEPT} Please try again in a few minutes.`,
+            !reason
+          );
+        }
+
         track('form-submit', { form: config.id });
         form.reset();
         photoFields.forEach((field) => field.reset());
         resetTurnstile();
+        dynamicArrayFields.forEach(field => arrayContainer(field.name)?.replaceChildren());
 
-        // Reset dynamic arrays
-        dynamicArrayFields.forEach(field => {
-          dynamicArrays[field.name] = [];
-          renderDynamicArrayItems(field.name, field.subFields ?? []);
-        });
-
-        // Close modal if form is inside one. Go through the modal's own close
-        // control so Modal.astro's close handling (including focus restoration
-        // to the opener) runs, rather than toggling classes directly.
-        const modal = form.closest('.modal');
-        if (modal) {
-          setTimeout(() => {
-            const closeButton = modal.querySelector<HTMLElement>('button[data-modal-close]');
-            if (closeButton) {
-              closeButton.click();
-            } else {
-              modal.classList.add('hidden');
-              document.body.classList.remove('modal-open');
-            }
-          }, 2000); // Close after 2 seconds so user sees success message
-        } else {
-          // Respect prefers-reduced-motion: jump instead of smooth-scrolling.
-          const prefersReducedMotion =
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          successMessage.scrollIntoView(
-            prefersReducedMotion
-              ? { block: 'nearest' }
-              : { behavior: 'smooth', block: 'nearest' }
-          );
-        }
+        // A form in a modal stays open, with a Close button beside the
+        // message, so the confirmation is there for as long as it takes to
+        // read or to be read out.
+        showSuccess(config.successMessage);
       } catch (error) {
-        console.error('Submission error:', error);
-        const known = error instanceof SubmissionError && !error.message.startsWith('HTTP error');
-        showError(known ? error.message : 'Failed to submit. Please try again or contact us on Discord.');
+        if (error instanceof SubmissionError) {
+          showError(error.message, { discord: error.discord });
+        } else {
+          console.error('Submission error:', error);
+          showError(`Something went wrong and this was not sent. ${KEPT} Please try again.`, { discord: true });
+        }
         resetTurnstile();
       } finally {
-        setLoading(false);
+        submitting = false;
+        syncSubmitState();
       }
     });
   }
@@ -809,10 +929,12 @@ const formConfigJson = JSON.stringify({
         return;
       }
       if (!parsed || !parsed.config) return;
-      initForm(parsed.config, parsed.submitUrl || '', {
-        siteKey: parsed.turnstileSiteKey || '',
-        action: parsed.turnstileAction || '',
-      });
+      initForm(
+        parsed.config,
+        parsed.submitUrl || '',
+        { siteKey: parsed.turnstileSiteKey || '', action: parsed.turnstileAction || '' },
+        typeof parsed.discordUrl === 'string' ? parsed.discordUrl : ''
+      );
     });
   }
 

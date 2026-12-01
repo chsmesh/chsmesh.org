@@ -21,7 +21,7 @@ intro:
   body: Meshtastic is an open-source project that enables long-range, low-power mesh networking using affordable LoRa radios. Messages hop between nodes to extend range far beyond a single radio's capability. 
 features:
   - title: Off-Grid Communication
-    description: Stay connected without cell towers or internet. Perfect for emergencies, hiking, or events.
+    description: Send messages without cell towers or internet. Useful after a storm, on a hike, or at an event.
     icon: radio
   - title: Community Driven
     description: Join local meetups, learn from experienced operators, and help expand coverage.

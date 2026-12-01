@@ -89,14 +89,14 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
         <div class="grid md:grid-cols-3 gap-4">
           {communityRoles.map((role) => (
             <div class="card card-body">
-              <h3 class="font-semibold mb-1">{role.name}</h3>
+              <h3 class="text-lg font-semibold mb-1">{role.name}</h3>
               <p class="text-sm text-neutral-600">{role.description}</p>
             </div>
           ))}
         </div>
         <p class="text-center mt-6 text-neutral-500">
           {about.community.ctaText}{' '}
-          <a href={communityCtaHref} class="text-primary-600 hover:underline">{about.community.ctaLabel}</a>
+          <a href={communityCtaHref} class="text-primary-700 hover:underline">{about.community.ctaLabel}</a>
         </p>
       </div>
 
@@ -106,7 +106,7 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
         <div class="space-y-4">
           {faqs.map((faq) => (
             <details class="card group">
-              <summary class="card-body cursor-pointer flex items-center justify-between font-medium hover:text-primary-600 transition-colors">
+              <summary class="card-body cursor-pointer flex items-center justify-between font-medium hover:text-primary-700 transition-colors">
                 {faq.question}
                 <svg class="w-5 h-5 text-neutral-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />

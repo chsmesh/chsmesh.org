@@ -25,7 +25,7 @@
 
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { KINDS, CONTACT_KINDS, SPECS, contactNotice, createRateLimiter, isPlainObject, parseRequestTarget, rateLimitKey, submissionNotice, validate, buildFile, slugify, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDate } from './lib.mjs';
+import { KINDS, CONTACT_KINDS, SPECS, contactNotice, createRateLimiter, isPlainObject, parseRequestTarget, rateLimitKey, submissionNotice, validate, buildFile, slugify, pullRequestBody, pullRequestLabels, trippedHoneypot, turnstileVerdict, workflowBranch, zonedDate } from './lib.mjs';
 
 const env = (name, fallback = '') => (process.env[name] ?? fallback).trim();
 
@@ -349,10 +349,11 @@ async function handleSubmit(req, res, kind) {
 
   if (!isPlainObject(payload)) return refuse(400, { ok: false, errors: ['body must be a JSON object'] });
 
-  // Honeypot: the real form never fills `website`; bots do. Pretend success.
+  // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in
+  // lib.mjs); bots do. Pretend success.
   // A contact-only offer has no other record and its form is all identity
   // fields a browser may autofill, so it is delivered flagged instead.
-  const honeypot = typeof payload.website === 'string' && Boolean(payload.website.trim());
+  const honeypot = trippedHoneypot(payload);
   if (honeypot && !contactOnly) {
     console.log(`Dropped honeypot submission (${kind}) from ${ip}`);
     return send(res, 200, { ok: true });

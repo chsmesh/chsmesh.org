@@ -7,7 +7,7 @@ import type { FormConfig } from './SubmissionForm.astro';
  * `${PUBLIC_SUBMIT_BASE}/<kind>` (default `/api/submit/<kind>`). That endpoint is public and callable by anyone, so
  * the service (services/submissions) is the only trust boundary: it validates
  * input, rate limits and verifies Turnstile. Nothing the browser does here -
- * required attributes, zod schemas, the honeypot-free form markup - is a
+ * required attributes, the honeypot field in the form markup - is a
  * security control; it is only user-experience polish that an attacker skips
  * by POSTing to the endpoint directly.
  */
@@ -42,7 +42,7 @@ export const guideFormConfig: FormConfig = {
       rows: 12,
       placeholder: 'Write your guide in Markdown format. Use ## for headings, - for lists, **bold**, *italic*, etc.',
       helpText: 'Use Markdown formatting (headers, lists, code blocks, etc.)',
-      className: 'font-mono text-sm',
+      className: 'font-mono',
     },
     {
       name: 'category',
@@ -72,6 +72,7 @@ export const guideFormConfig: FormConfig = {
     },
     {
       name: 'author',
+      autocomplete: 'name',
       label: 'Author Name',
       type: 'text',
       placeholder: 'Your name or callsign (optional)',
@@ -133,7 +134,7 @@ export const meetupFormConfig: FormConfig = {
       rows: 8,
       placeholder: 'Optional: Additional details, agenda, what to bring, parking info, etc. (Markdown supported)',
       helpText: 'Use Markdown formatting for rich content (optional)',
-      className: 'font-mono text-sm',
+      className: 'font-mono',
     },
     {
       name: 'date',
@@ -255,7 +256,7 @@ export const resourceFormConfig: FormConfig = {
       rows: 8,
       placeholder: 'Optional: Detailed specs, usage tips, setup instructions, etc. (Markdown supported)',
       helpText: 'Use Markdown formatting for rich content (optional)',
-      className: 'font-mono text-sm',
+      className: 'font-mono',
     },
     {
       name: 'category',
@@ -379,6 +380,7 @@ export const buildFormConfig: FormConfig = {
     },
     {
       name: 'builder',
+      autocomplete: 'name',
       maxLength: 80,
       label: 'Your Name or Handle',
       type: 'text',
@@ -419,7 +421,7 @@ export const buildFormConfig: FormConfig = {
       rows: 6,
       placeholder: 'Optional: how you built it, what you would do differently, range you are seeing, etc. (Markdown supported)',
       helpText: 'Use Markdown formatting for rich content (optional)',
-      className: 'font-mono text-sm',
+      className: 'font-mono',
     },
     {
       name: 'area',
@@ -473,6 +475,7 @@ export const hostFormConfig: FormConfig = {
   fields: [
     {
       name: 'name',
+      autocomplete: 'name',
       maxLength: 80,
       label: 'Your Name',
       type: 'text',
@@ -481,6 +484,7 @@ export const hostFormConfig: FormConfig = {
     },
     {
       name: 'organization',
+      autocomplete: 'organization',
       maxLength: 120,
       label: 'Business or Organization',
       type: 'text',
@@ -548,6 +552,7 @@ export const hostFormConfig: FormConfig = {
     },
     {
       name: 'phone',
+      autocomplete: 'tel',
       maxLength: 40,
       label: 'Phone',
       type: 'text',

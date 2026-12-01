@@ -97,7 +97,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
       <div id="host-offer" class="anchor-target mb-16">
         <h2 class="text-2xl font-semibold mb-2">{page.offer.heading}</h2>
         <p class="text-neutral-600 mb-6">{page.offer.body}</p>
-        <SubmissionForm config={hostFormConfig} />
+        <SubmissionForm config={hostFormConfig} headingLevel={3} />
       </div>
 
       <!-- FAQ -->
@@ -106,7 +106,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
         <div class="space-y-4">
           {page.faq.items.map((faq) => (
             <details class="card group">
-              <summary class="card-body cursor-pointer flex items-center justify-between font-medium hover:text-primary-600 transition-colors">
+              <summary class="card-body cursor-pointer flex items-center justify-between font-medium hover:text-primary-700 transition-colors">
                 {faq.question}
                 <svg class="w-5 h-5 shrink-0 text-neutral-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />

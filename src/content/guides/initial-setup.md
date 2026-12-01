@@ -6,9 +6,10 @@ category: getting-started
 order: 4
 readingTime: 12
 prerequisites:
+  - The antenna attached to the radio before you power it on
   - Meshtastic firmware flashed to your device
   - Meshtastic app installed on your phone
-lastUpdated: 2026-11-22
+lastUpdated: 2026-11-29
 handbook: true
 meshSettings: true
 ---
@@ -28,9 +29,10 @@ Install the official Meshtastic app:
 
 ### Enable Bluetooth
 
-1. Turn on Bluetooth on your phone
-2. Power on your Meshtastic device
-3. Open the Meshtastic app
+1. Attach the antenna to the radio if it is not on already. Transmitting without one can damage the radio chip.
+2. Turn on Bluetooth on your phone
+3. Power on your Meshtastic device
+4. Open the Meshtastic app
 
 ### Pairing
 
@@ -71,7 +73,7 @@ For most users:
 Role options in the current stable firmware:
 - **Client**: Normal portable device, helps relay when awake
 - **Client Mute**: Receives but doesn't relay (saves battery)
-- **Client Hidden**: Receives and transmits but is hidden from node lists (stealth mode for coverage extension)
+- **Client Hidden**: Transmits only when it needs to and does not show up in other people's node lists. It saves power and airtime; it does not extend coverage
 - **Client Base**: Like Client, but prioritizes rebroadcasting for favorited nodes — ideal for your own rooftop/attic node
 - **Router**: Always-on, well-positioned fixed node that aggressively rebroadcasts
 - **Router Late**: Router that rebroadcasts only after giving closer nodes a chance first
@@ -124,11 +126,9 @@ If others are nearby, you might get a response. No response doesn't mean it's br
 
 ### Battery Settings
 
-For portable use:
+Leave **Power Saving** (under **Settings** > **Power**) turned off on a radio you use with your phone. It switches off Bluetooth and the screen to save power, so the app cannot connect until you press the radio's button to wake it. It is meant for unattended nodes such as solar relays.
 
-1. **Settings** > **Power**
-2. Enable **Power Saving** for better battery life
-3. Set appropriate sleep intervals
+To make a battery last longer, shorten the screen timeout and turn GPS off on a radio that stays in one place. If it still runs flat quickly, see [My battery dies too quickly](/troubleshooting/#battery-drain).
 
 ### Bluetooth Settings
 
@@ -140,7 +140,7 @@ For portable use:
 
 1. **Settings** > **Display**
 2. Adjust **Screen On Duration**
-3. Set **Auto Carousel** to rotate through info screens
+3. Leave the automatic screen carousel off. It keeps waking the screen, which drains the battery
 
 ## Common Issues
 

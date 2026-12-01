@@ -1,6 +1,6 @@
 // Time zone handling shared by the submissions service and the site. The
 // service's Docker build context is this directory, so the zone lives here
-// and the site imports it (src/utils/meetups.ts). public/admin/config.yml
+// and the site imports it (src/utils/meetupDates.mjs). public/admin/config.yml
 // repeats it as `input_timezone`; test/site/time-zone.test.mjs keeps the two
 // in step.
 
