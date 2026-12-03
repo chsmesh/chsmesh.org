@@ -1,0 +1,74 @@
+# Dependabot: weekly pull requests for npm packages, Docker base image digests
+# and GitHub Actions. Updates are grouped, so a normal week brings a handful of
+# pull requests, not one per package.
+#
+# Not covered here, update by hand: the lychee version and checksum
+# (LYCHEE_VERSION in .github/workflows/ci.yml and links.yml).
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    # The two services have a package.json but no dependencies today; they are
+    # listed so a first dependency is picked up without editing this file.
+    directories:
+      - /
+      - /services/submissions
+      - /services/status
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      # Minor and patch updates of everything that is not pinned to an exact
+      # version, in one pull request. Major updates come one at a time.
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
+        exclude-patterns:
+          - playwright-core
+    # playwright-core is pinned to an exact version in package.json and gets
+    # its own pull request: it brings a new Chromium, so look at the PDFs the
+    # build prints before merging.
+    ignore:
+      # Newer releases need about twice the memory to build, more than the
+      # server that builds the production image can be trusted to have. See
+      # "The CMS version is pinned" in docs/cms-and-submissions.md.
+      - dependency-name: '@sveltia/cms'
+      # @astrojs/check (0.9.12) accepts TypeScript 5 and 6 only. Remove this
+      # once a release of it allows TypeScript 7.
+      - dependency-name: typescript
+        versions: ['>=7']
+
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /services/submissions
+      - /services/status
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      docker:
+        patterns: ['*']
+    ignore:
+      # Stay on Node 22 until the move to the next Node line is made on
+      # purpose, together with `engines` in package.json, .nvmrc and the
+      # node-version in the workflows. Digest updates of node:22 still come.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    groups:
+      # Actions stay pinned by commit hash with the version in a comment;
+      # Dependabot updates both.
+      actions:
+        patterns: ['*']

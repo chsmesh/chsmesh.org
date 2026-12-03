@@ -416,6 +416,18 @@ Submission responses:
 - **CMS bundled from npm.** `src/pages/admin/index.astro` imports
   `@sveltia/cms` so the bundle ships as a hashed file under `/_astro/` and the
   `script-src 'self'` policy holds on the CMS page too.
+- **The CMS version is pinned at 0.210.3.** Newer releases were tried in
+  December 2026 (5.2.0). The sign-in page loads with
+  `public/admin/config.yml` and the Content Security Policy as they are,
+  apart from `logo_url`, which becomes `logo.src`. But they bring far more
+  code for Vite to bundle: in a container limited to 896 MB, `astro build`
+  was stopped for lack of memory (it passed with 1024 MB), where the pinned
+  version builds in 512 MB, and `dist/_astro/` grows from 2 MB to 23 MB. The
+  production image is built on a small server, so the pin stays, and
+  Dependabot is told to leave it alone (`.github/dependabot.yml`). To move
+  on, make sure the build server has that memory to spare, or stop bundling
+  the CMS through Vite; then open `/admin/` from a built image and check that
+  the console shows no configuration or Content Security Policy message.
 - **Photos travel in the JSON body and are cleaned without an image
   library.** Keeping one request format means the same validation, honeypot
   and Turnstile path covers every form, and stripping metadata by rebuilding

@@ -5,6 +5,13 @@ services
 # The site imports the shared meetup time zone and its helpers (src/utils/meetupDates.mjs).
 !services/submissions/time-zone.mjs
 docs
+# Not used by the build: tests, CI, editor and tool settings, generated types.
+test
+.github
+.vscode
+.claude
+.playwright-mcp
+.astro
 .git
 # The three places a checkout records which commit it is at, and nothing else
 # from .git: scripts/write-version.mjs stamps the image with it.

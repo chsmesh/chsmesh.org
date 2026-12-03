@@ -26,3 +26,7 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# local tool state: Claude Code worktrees, Playwright MCP snapshots
+.claude/worktrees/
+.playwright-mcp/
