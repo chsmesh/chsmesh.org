@@ -18,6 +18,9 @@ env:
   # Cloudflare's documented "always passes" test site key, so the build
   # exercises the Turnstile path (script tag, widget slot) without a real widget.
   PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+  # Dependabot cannot update lychee: change the version and the checksum of
+  # lychee-x86_64-unknown-linux-gnu.tar.gz by hand, here and in links.yml
+  # (test/security/build-hygiene.test.mjs fails if the two differ).
   LYCHEE_VERSION: 0.24.2
   LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
 
