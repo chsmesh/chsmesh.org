@@ -31,8 +31,8 @@ test('should reject an error answer and an answer that is not a summary', async 
 });
 
 test('should give up on a request that gets no answer in time', async () => {
-  const hanging = (url, { signal }) =>
-    new Promise((resolve, reject) => {
+  const hanging = (_url, { signal }) =>
+    new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason));
     });
 

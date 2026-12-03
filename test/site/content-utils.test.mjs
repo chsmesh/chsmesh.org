@@ -44,11 +44,11 @@ test('should read every label map from the default taxonomy entry', async () => 
   });
 });
 
-test('should give empty label maps when the taxonomy entry or a list is missing', async () => {
+test('should fail on a missing taxonomy entry, and give an empty map for a missing list', async () => {
   const empty = { guideCategories: {}, guideDifficulties: {}, resourceCategories: {}, meetupStatuses: {}, meetupBadges: {} };
   setContent({});
-  assert.equal(await getTaxonomyData(), undefined);
-  assert.deepEqual(await getTaxonomyLabels(), empty);
+  await assert.rejects(getTaxonomyData(), /Missing taxonomy entry "default"/);
+  await assert.rejects(getTaxonomyLabels(), /Missing taxonomy entry "default"/);
 
   setContent({ taxonomies: { default: { guideCategories: TAXONOMY.guideCategories } } });
   assert.deepEqual(await getTaxonomyLabels(), { ...empty, guideCategories: { hardware: 'Hardware', network: 'The network' } });

@@ -506,7 +506,7 @@ export function createServer(config = readConfig(), deps = {}) {
     return Boolean(SITE_ORIGIN && OAUTH_CLIENT_ID && OAUTH_CLIENT_SECRET);
   }
 
-  function handleAuthStart(req, res, url) {
+  function handleAuthStart(_req, res, url) {
     if (!oauthReady()) return send(res, 503, { ok: false, error: 'CMS sign-in is not configured' });
     const provider = url.searchParams.get('provider') ?? 'github';
     if (provider !== 'github') return send(res, 400, { ok: false, error: 'unsupported provider' });
