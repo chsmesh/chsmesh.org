@@ -1,13 +1,15 @@
 ---
 type: status
 pageTitle: Network Status
-pageDescription: Live health of the LoCoMesh Meshtastic network around Charleston - infrastructure, gateways, activity and channel load
+pageDescription: Charleston-area Meshtastic network status - live health of the CHS Mesh (LoCoMesh) infrastructure, gateways, activity and channel load
 hero:
   title: Network Status
   subtitle: How the Lowcountry mesh is doing right now
   size: small
 scope: >-
-  Built from what gateways upload to the LoCoMesh MQTT server. A node shows up
+  LoCoMesh, short for Low Country Mesh, is another name our volunteers use
+  for the same Charleston-area network as CHS Mesh. This page is built from
+  what gateways upload to the LoCoMesh MQTT server. A node shows up
   here when at least one gateway hears it, so quiet corners of the mesh may be
   missing. Positions are rounded to about 1 km and message text is never
   collected.

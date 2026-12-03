@@ -124,5 +124,7 @@ Your radio is set up. Here's what to do next:
 
 1. **Explore the area** - Walk around and see who you can reach. The [Network Status](/status/) page shows where nodes are heard
 2. **Join our [Discord](https://discord.gg/8Btn3fck2U)** - Connect with local users. Meetups are announced there first
-3. **Get more range** - [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) covers height, placement and antennas
-4. **Get ready for storm season** - [Hurricane Season Preparedness](/guides/hurricane-preparedness/)
+3. **Get more range** - [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) covers height and placement, and [Choosing and Fitting an Antenna](/guides/antennas/) covers the antenna
+4. **Learn the etiquette** - [Using the Mesh Day to Day](/guides/using-the-mesh/)
+5. **Set up a family channel** - [Set Up a Private Channel](/guides/private-channels/)
+6. **Get ready for storm season** - [Hurricane Season Preparedness](/guides/hurricane-preparedness/)

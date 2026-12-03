@@ -15,7 +15,7 @@ pros:
   - SMA connector (common)
   - Advertised gain of 5 dBi
 cons:
-  - Fits SMA only, so check your radio is not RP-SMA or U.FL
+  - Fits SMA only. A radio with just a U.FL socket, such as a bare Heltec V3, also needs an adapter cable
   - Larger than stock antenna
   - Not weatherproof
 ---
@@ -31,4 +31,4 @@ Stock antennas are designed to be cheap and small, not performant. A proper 915M
 
 ## Installation
 
-Simply unscrew your existing antenna and screw this one on. Make sure your device uses SMA (not RP-SMA or U.FL).
+Unplug the radio, unscrew your existing antenna and screw this one on finger-tight. Make sure your radio has an SMA socket, not RP-SMA. If it only has a small U.FL socket on the board, you also need a U.FL to SMA adapter cable. [Choosing and Fitting an Antenna](/guides/antennas/) shows how to tell them apart.
