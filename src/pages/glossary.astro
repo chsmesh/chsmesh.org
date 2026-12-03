@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
-import { glossaryLetter, glossaryParagraphs } from '../utils/glossary.mjs';
+import { glossaryLetter, glossaryParagraphs, glossarySearchText } from '../utils/glossary.mjs';
 
 const glossaryPage = await getGlobal('glossary', 'glossary');
 const entries = (await getCollection('glossary')).sort((a, b) =>
@@ -28,7 +28,7 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
   <Hero title={glossaryPage.hero.title} subtitle={glossaryPage.hero.subtitle} size={glossaryPage.hero.size ?? 'small'} />
 
   <section class="section">
-    <div class="container-narrow">
+    <div class="container-narrow" data-glossary>
       {entries.length === 0 ? (
         <div class="card card-body text-center py-12">
           <h2 class="text-xl font-semibold mb-2">{glossaryPage.empty.heading}</h2>
@@ -36,7 +36,31 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
         </div>
       ) : (
         <>
-          <nav class="glossary-index" aria-label="Glossary A to Z">
+          {/* Shown by src/utils/glossaryClient.mjs: without the script there is nothing to filter with. */}
+          <div
+            class="glossary-search"
+            data-glossary-search
+            data-count={glossaryPage.search.count}
+            data-empty={glossaryPage.search.empty}
+            hidden
+          >
+            <label for="glossary-search-input">{glossaryPage.search.label}</label>
+            <input
+              type="search"
+              id="glossary-search-input"
+              data-glossary-input
+              placeholder={glossaryPage.search.placeholder}
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              enterkeyhint="search"
+            />
+            <p class="glossary-search-status" role="status" data-glossary-status></p>
+          </div>
+
+          {/* Sticks under the header, so the letters and the way back up are
+              always in reach on a long page. */}
+          <nav class="glossary-index" aria-label={glossaryPage.indexLabel}>
             <ul>
               {alphabet.map((letter) => (
                 <li>
@@ -48,15 +72,21 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
                 </li>
               ))}
             </ul>
+            <a href="#top" class="glossary-index-top">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+              </svg>
+              {glossaryPage.backToTopLabel}
+            </a>
           </nav>
 
           {/* In the bar's order, so "#" comes last here too. */}
           {alphabet.filter((letter) => groups.has(letter)).map((letter) => (
-            <section class="mb-10" aria-labelledby={letterId(letter)}>
-              <h2 id={letterId(letter)} class="glossary-letter scroll-mt-24">{letter}</h2>
+            <section class="glossary-section mb-10" aria-labelledby={letterId(letter)} data-glossary-section>
+              <h2 id={letterId(letter)} class="glossary-letter">{letter}</h2>
               <dl>
                 {(groups.get(letter) ?? []).map((entry) => (
-                  <div id={entry.id} class="glossary-entry scroll-mt-24">
+                  <div id={entry.id} class="glossary-entry" data-glossary-entry={glossarySearchText(entry.data)}>
                     <dt>
                       <a href={`#${entry.id}`} class="glossary-entry-term">{entry.data.term}</a>
                       {entry.data.aliases.length > 0 && (
@@ -93,3 +123,10 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
     </div>
   </section>
 </Layout>
+
+<script>
+  import { enhanceGlossarySearch } from '../utils/glossaryClient.mjs';
+
+  const root = document.querySelector<HTMLElement>('[data-glossary]');
+  if (root) enhanceGlossarySearch(root);
+</script>

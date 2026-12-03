@@ -681,6 +681,19 @@ const global = defineCollection({
       }),
       alsoKnownAsLabel: z.string(),
       relatedLabel: z.string(),
+      // Accessible name of the A-Z bar.
+      indexLabel: z.string(),
+      // The link at the end of the A-Z bar.
+      backToTopLabel: z.string(),
+      // The search box above the list (src/utils/glossaryClient.mjs).
+      search: z.object({
+        label: z.string(),
+        placeholder: z.string(),
+        // `{count}` and `{total}` are replaced with numbers.
+        count: z.string(),
+        // Shown when nothing matches.
+        empty: z.string(),
+      }),
       empty: z.object({
         heading: z.string(),
         body: z.string(),

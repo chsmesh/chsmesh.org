@@ -746,6 +746,16 @@ collections:
               - { name: size, label: Size, widget: select, required: false, options: [small, large] }
           - { name: alsoKnownAsLabel, label: Aliases label, widget: string, hint: "Shown before a term's other names" }
           - { name: relatedLabel, label: Related terms label, widget: string }
+          - { name: indexLabel, label: A-Z bar name, widget: string, hint: "Read out by screen readers; not shown on the page" }
+          - { name: backToTopLabel, label: Back to top link, widget: string, hint: "The link at the end of the A-Z bar" }
+          - name: search
+            label: Search box
+            widget: object
+            fields:
+              - { name: label, label: Label, widget: string }
+              - { name: placeholder, label: Placeholder, widget: string }
+              - { name: count, label: Result count, widget: string, hint: "{count} and {total} are replaced with numbers, e.g. 'Showing {count} of {total} terms'" }
+              - { name: empty, label: No results message, widget: string }
           - name: empty
             label: Empty state
             widget: object
