@@ -3,7 +3,8 @@ import Layout from '../../layouts/Layout.astro';
 import OfflineIndicator from '../../components/OfflineIndicator.astro';
 import MeshSettings from '../../components/MeshSettings.astro';
 import { getCollection, render } from 'astro:content';
-import { getTaxonomyLabels } from '../../utils/taxonomy';
+import { getTaxonomyData, getTaxonomyLabels } from '../../utils/taxonomy';
+import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../utils/guideOrder.mjs';
 import { getGlobal } from '../../utils/global';
 import { guideShareCard } from '../../utils/shareCards';
 import { guidePdfHref } from '../../utils/downloads.mjs';
@@ -20,6 +21,7 @@ const { guide } = Astro.props;
 const { Content } = await render(guide);
 const { title, description, difficulty, category, readingTime, prerequisites, lastUpdated, author, meshSettings } = guide.data;
 const guidesDetail = await getGlobal('guides-detail', 'guides-detail');
+const guidesPage = await getGlobal('guides', 'guides');
 const labels = await getTaxonomyLabels();
 const difficultyLabel = labels.guideDifficulties[difficulty] ?? difficulty;
 const categoryLabel = labels.guideCategories[category] ?? category;
@@ -31,12 +33,16 @@ const difficultyColors = {
   advanced: 'badge-advanced',
 };
 
-// Get related guides in the same category
-const allGuides = await getCollection('guides');
-const relatedGuides = allGuides
-  .filter((g) => g.data.category === category && g.id !== guide.id)
-  .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
-  .slice(0, 3);
+// The guides in reading order, the same order the guides index and the
+// handbook show. Previous and next follow it, across categories, so the five
+// "Step n of 5" guides lead from one to the next and then into the rest.
+const categoryOrder = ((await getTaxonomyData())?.guideCategories ?? []).map((item) => item.key);
+const orderedGuides = sortGuides(await getCollection('guides'), categoryOrder);
+const { previous, next } = guideNeighbours(orderedGuides, guide.id);
+// Others in this category, not counting the two linked as previous and next.
+const relatedGuides = relatedTo(orderedGuides, guide.id);
+const PREVIOUS_LABEL = 'Previous guide';
+const NEXT_LABEL = 'Next guide';
 
 const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', encodeURIComponent(title));
 // Straight to this guide's file in GitHub's editor, not the repo home page.
@@ -50,13 +56,18 @@ const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : un
     <!-- Header -->
     <section class="hero hero-pattern py-12">
       <div class="container-narrow">
-        <nav class="mb-6 no-print">
-          <a href="/guides/" class="transition-colors inline-flex items-center gap-2">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-            </svg>
-            {guidesDetail.backLabel}
-          </a>
+        {/* Where this guide sits: the guides index, then its category there.
+            The guide's own title is the h1 just below, so it is not repeated. */}
+        <nav class="mb-4 no-print" aria-label="Breadcrumb">
+          <ol class="flex flex-wrap items-center gap-x-2">
+            <li>
+              <a href="/guides/" class="transition-colors inline-flex items-center min-h-11 underline">{guidesPage.pageTitle}</a>
+            </li>
+            <li class="flex items-center gap-x-2">
+              <span class="text-primary-100" aria-hidden="true">/</span>
+              <a href={`/guides/#${category}`} class="transition-colors inline-flex items-center min-h-11 underline">{categoryLabel}</a>
+            </li>
+          </ol>
         </nav>
 
         <div class="flex flex-wrap items-center gap-2 mb-4">
@@ -134,6 +145,46 @@ const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : un
         </div>
       </div>
     </section>
+
+    <!-- Previous and next guide, in reading order -->
+    <nav class="section-sm border-t border-neutral-200 no-print" aria-label="More guides">
+      <div class="container-narrow">
+        {(previous || next) && (
+          <div class="grid gap-4 sm:grid-cols-2 mb-6">
+            {previous && (
+              <a href={`/guides/${previous.id}/`} rel="prev" class="card card-body flex items-center gap-3 hover:border-primary-300 transition-colors">
+                <svg class="w-5 h-5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                </svg>
+                <span class="flex-grow">
+                  <span class="block text-sm text-neutral-500">{PREVIOUS_LABEL}</span>
+                  <span class="block text-lg font-medium text-neutral-900">{previous.data.title}</span>
+                </span>
+              </a>
+            )}
+            {next && (
+              <a href={`/guides/${next.id}/`} rel="next" class="card card-body flex items-center gap-3 sm:col-start-2 sm:text-right hover:border-primary-300 transition-colors">
+                <span class="flex-grow">
+                  <span class="block text-sm text-neutral-500">{NEXT_LABEL}</span>
+                  <span class="block text-lg font-medium text-neutral-900">{next.data.title}</span>
+                </span>
+                <svg class="w-5 h-5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                </svg>
+              </a>
+            )}
+          </div>
+        )}
+        <p class="text-center">
+          <a href="/guides/" class="inline-flex items-center gap-2 min-h-11 font-medium underline">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+            {guidesDetail.backLabel}
+          </a>
+        </p>
+      </div>
+    </nav>
 
     <!-- Related Guides -->
     {relatedGuides.length > 0 && (

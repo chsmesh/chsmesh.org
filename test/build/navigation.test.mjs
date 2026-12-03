@@ -127,3 +127,30 @@ test('should link each guide card once, by its title', { skip }, () => {
     assert.doesNotMatch(links[0][1], /Read Guide/);
   }
 });
+
+test('should show where a guide sits and lead to the next one', { skip }, () => {
+  const first = page('guides/what-is-meshtastic');
+  const crumbs = first.slice(first.indexOf('aria-label="Breadcrumb"'), first.indexOf('<h1'));
+  assert.match(crumbs, /<a href="\/guides\/"/);
+  assert.match(crumbs, /<a href="\/guides\/#getting-started"/);
+  assert.match(page('guides'), /<section id="getting-started"/, 'the category link needs somewhere to land');
+
+  // The five numbered guides, in the order their descriptions give.
+  const steps = ['what-is-meshtastic', 'choosing-first-device', 'flashing-firmware', 'join-the-charleston-mesh', 'initial-setup'];
+  steps.forEach((slug, index) => {
+    const html = page(`guides/${slug}`);
+    assert.match(html, new RegExp(`<meta name="description" content="Step ${index + 1} of 5\\.`), slug);
+    const previous = html.match(/<a href="([^"]+)" rel="prev"/)?.[1];
+    const next = html.match(/<a href="([^"]+)" rel="next"/)?.[1];
+    assert.equal(previous, index === 0 ? undefined : `/guides/${steps[index - 1]}/`, `${slug}: previous`);
+    if (index < steps.length - 1) assert.equal(next, `/guides/${steps[index + 1]}/`, `${slug}: next`);
+    else assert.ok(next, 'the last step leads on to the other guides');
+  });
+});
+
+test('should offer one way to share a build while there are none', { skip }, () => {
+  const html = page('builds');
+  if (/class="card-grid"/.test(html)) return; // builds exist: the hero and the footer section each have a button
+  assert.equal([...html.matchAll(/data-modal-open="build-modal"/g)].length, 1);
+  assert.match(html, /Location data is removed from every photo/);
+});

@@ -312,16 +312,21 @@ html {
 
 /*
  * Respect the OS "reduce motion" setting.
- * Covers smooth scrolling, the FAQ chevron rotation (about.astro uses
- * `group-open:rotate-180 transition-transform`), the submission form submit
- * spinner (`animate-spin`) and the fade-in utility below.
+ * Covers smooth scrolling, every transition (buttons, cards and links fade
+ * between states; about.astro's FAQ chevron rotates), the submission form
+ * submit spinner (`animate-spin`) and the fade-in utility below.
  */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
-  .transition-transform {
+  /* Every element, so a transition added later is covered without a new line
+     here. !important because the rules that set them come later in this
+     sheet, in component styles and in Tailwind's utilities. */
+  *,
+  ::before,
+  ::after {
     transition: none !important;
   }
 
