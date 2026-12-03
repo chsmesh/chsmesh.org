@@ -192,16 +192,17 @@ jobs:
             esac
           }
 
-          # 1. Which commit is live? After a 200 the new containers are
-          # already up, so this normally settles on the first request. After
-          # a 504, keep asking until the release lands or time runs out.
+          # 1. Which commit is live? After a 200 the new containers have been
+          # started, but the proxy can answer 404 for a few seconds while it
+          # switches over, which reads as "no stamp". Every image Komodo
+          # builds is stamped, so keep asking until the commit shows or time
+          # runs out. After a 504 the release itself may still be running,
+          # so wait longer.
           if [ "$RELEASE_STATE" = pending ]; then wait=$WAIT_PENDING; else wait=$WAIT_RELEASED; fi
           deadline=$(( $(date +%s) + wait ))
           while :; do
             live=$(live_commit)
             [ "$live" = "$RELEASE_SHA" ] && break
-            # Nothing to wait for: the release is done and has no stamp.
-            [ "$RELEASE_STATE" = released ] && [ "$live" = none ] && break
             [ "$(date +%s)" -ge "$deadline" ] && break
             sleep 10
           done
