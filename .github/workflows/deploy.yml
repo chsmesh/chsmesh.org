@@ -2,15 +2,14 @@ name: Deploy
 
 # Releases chsmesh.org after CI passes on a push to main (including commits
 # the CMS makes). Komodo is only reachable on the private network, so this
-# calls an n8n webhook that runs the Komodo `chsmesh-release` Procedure and
+# calls an n8n webhook that runs the Komodo `chsmesh-release` Action and
 # waits for it; the job passes or fails with the release itself, and then
 # with a check of the live site.
 #
-# Komodo builds the tip of main, whatever commit this run is for. So the job
-# releases only while the commit CI passed is still that tip, tells the
-# webhook which commit it means, and afterwards checks which commit the site
-# reports. See "Release and deploy (Komodo)" in README.md for what that does
-# and does not guarantee.
+# The job tells the webhook which commit it means, in a signed token, and
+# Komodo builds and deploys exactly that commit. Afterwards the job checks
+# which commit the site reports. See "Release and deploy (Komodo)" in
+# README.md.
 on:
   workflow_run:
     workflows: [CI]
@@ -22,8 +21,9 @@ permissions: {}
 
 # One release at a time, and never cancelled midway: cancelling would only
 # stop this job waiting while Komodo carried on. GitHub keeps just the newest
-# pending run. An older run that does get its turn after main has moved on
-# skips itself (first step below).
+# pending run, so releases happen in the order their commits reached main.
+# Re-running an old run after main has moved on releases nothing (first step
+# below): that would put an older commit back into production by accident.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -49,17 +49,19 @@ jobs:
       SITE_URL: https://chsmesh.org
 
     steps:
-      - name: Check the commit is still the tip of main
+      - name: Choose the commit to release
         id: target
         env:
           EVENT_NAME: ${{ github.event_name }}
+          # 1 the first time this run executes, higher when it is re-run.
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           # The commit CI passed. Empty for a manual run.
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          # Runs after any wait for the environment's reviewers or for an
-          # earlier release, which is when main is most likely to have moved.
-          # The repository is public, so this needs no token.
+          # Read the tip of main: a release by hand means that commit, and a
+          # re-run is only allowed while its commit is still that tip. The
+          # repository is public, so this needs no token.
           tip=''
           for attempt in 1 2 3; do
             tip=$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1) || tip=''
@@ -78,17 +80,22 @@ jobs:
           elif ! printf '%s' "$TESTED_SHA" | grep -Eqx '[0-9a-f]{40}'; then
             echo '::error::The CI run that started this job names no commit.'
             exit 1
-          elif [ "$TESTED_SHA" != "$tip" ]; then
-            echo "::notice::Not released: CI passed on $TESTED_SHA, but main is now at $tip. Komodo builds the tip of main, so releasing here would ship a commit CI has not passed. The CI run for $tip releases it when it passes."
+          elif [ "$TESTED_SHA" != "$tip" ] && [ "${RUN_ATTEMPT:-1}" -gt 1 ]; then
+            # A re-run of an old run. Releasing it would replace whatever is
+            # live with this older commit.
+            echo "::notice::Not released: this is a re-run for $TESTED_SHA, but main is now at $tip. To release main as it is, run this workflow by hand. To go back to an earlier release, use the rollback in README.md."
             {
               echo '### Release skipped'
               echo
-              echo "CI passed on \`$TESTED_SHA\`, but \`main\` has moved on to \`$tip\`."
-              echo 'That commit is released by its own CI run. To release now regardless, run this workflow by hand.'
+              echo "This run is for \`$TESTED_SHA\`, but \`main\` has moved on to \`$tip\`."
+              echo 'Re-running an old run does not release it. Run this workflow by hand to release `main`, or see the rollback steps in README.md.'
             } >> "$GITHUB_STEP_SUMMARY"
             echo 'release=false' >> "$GITHUB_OUTPUT"
             exit 0
           else
+            # The commit CI passed, even if main has moved on since: Komodo
+            # builds this commit, not the tip, and the newer commit follows
+            # in its own run if its CI passes.
             sha=$TESTED_SHA
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -111,9 +118,8 @@ jobs:
           #
           # `sha` is the commit this release is for. It is a claim inside the
           # token, so it is covered by the signature and cannot be altered by
-          # someone who only sees the request. A receiver that does not know
-          # the claim ignores it (RFC 7519, section 4); one that does can
-          # build exactly that commit. The step above made sure it is 40 hex
+          # someone who only sees the request. n8n hands it to Komodo, which
+          # builds exactly that commit. The step above made sure it is 40 hex
           # digits, so it is safe to place in the JSON as it is.
           b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
           now=$(date +%s)
@@ -139,7 +145,7 @@ jobs:
               echo 'state=pending' >> "$GITHUB_OUTPUT"
               ;;
             *)
-              echo "::error::Release did not succeed (HTTP $status). Check the chsmesh-release Procedure in Komodo."
+              echo "::error::Release did not succeed (HTTP $status). Check the chsmesh-release Action in Komodo."
               exit 1
               ;;
           esac
@@ -234,13 +240,13 @@ jobs:
           fi
           if [ "$live" = "$RELEASE_SHA" ]; then
             if [ "$RELEASE_STATE" = pending ]; then
-              echo "::warning::n8n timed out, but the site now serves $RELEASE_SHA, so the release landed. Only the site image reports its commit: check in Komodo that the Procedure finished for the other two services."
+              echo "::warning::n8n timed out, but the site now serves $RELEASE_SHA, so the release landed. Only the site image reports its commit: check in Komodo that the chsmesh-release Action finished for the other two services."
             fi
             summary '### Released' '' "\`$SITE_URL\` serves commit \`$RELEASE_SHA\` and passed its live check."
             exit 0
           fi
           if [ "$RELEASE_STATE" = pending ]; then
-            echo "::error::n8n stopped waiting for the release (HTTP 504) and the site has not started serving $RELEASE_SHA since (it reports: ${live:-no answer}). Check the chsmesh-release Procedure in Komodo."
+            echo "::error::n8n stopped waiting for the release (HTTP 504) and the site has not started serving $RELEASE_SHA since (it reports: ${live:-no answer}). Check the chsmesh-release Action in Komodo."
             summary '### Release not confirmed' '' "The webhook timed out and \`$SITE_URL\` does not report \`$RELEASE_SHA\` (it reports: ${live:-no answer})."
             exit 1
           fi
@@ -254,6 +260,6 @@ jobs:
             summary '### Release not confirmed' '' "\`$SITE_URL/version.json\` did not answer, so \`$RELEASE_SHA\` could not be confirmed."
             exit 1
           fi
-          echo "::error::The release succeeded, but the site serves $live, not $RELEASE_SHA, the commit this run is for. A newer commit probably reached main while Komodo was starting. If its own CI run passes it is released properly; if that run fails, production is on a commit CI rejected."
+          echo "::error::The release succeeded, but the site serves $live, not $RELEASE_SHA, the commit this run is for. Komodo is meant to build exactly the commit it is given, so check the chsmesh-release Action's log in Komodo and what CHSMESH_IMAGE_TAG is set to."
           summary '### Released a different commit' '' "This run was for \`$RELEASE_SHA\`, but \`$SITE_URL\` serves \`$live\`."
           exit 1
