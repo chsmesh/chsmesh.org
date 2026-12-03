@@ -513,6 +513,8 @@ const formConfigJson = JSON.stringify({
         sitekey: turnstile.siteKey,
         action: turnstile.action,
         size: 'flexible',
+        // Light or dark with the visitor's device, like the rest of the site.
+        theme: 'auto',
         // The token is injected into the form as a hidden input with this name.
         'response-field-name': 'cf-turnstile-response',
       });
