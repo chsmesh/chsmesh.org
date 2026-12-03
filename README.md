@@ -577,9 +577,10 @@ commit. The next release from `main` moves production forward again, so
 revert or fix the bad commit before merging anything else. Keep the last
 several commit tags when pruning images in GHCR.
 
-The older `chsmesh-release` Procedure still exists in Komodo. It builds the
-tip of `main` and redeploys, but it does not set `CHSMESH_IMAGE_TAG`, so the
-stack would keep running the previous release's images. Use the Action.
+To move forward again without waiting for a new commit, run the Action with
+`rollback=<tag>` naming the newer release. Running a single Build by hand in
+Komodo pushes an image but does not change `CHSMESH_IMAGE_TAG`, so the stack
+keeps running the release it was on; release through the Action.
 
 ### Self-hosting without Komodo
 
