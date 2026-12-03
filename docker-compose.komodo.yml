@@ -1,9 +1,12 @@
 # chsmesh.org production deployment as a Komodo Stack.
 #
 # The Komodo Builds `chsmesh`, `chsmesh-submissions` and `chsmesh-status` push
-# these images; the `chsmesh-release` Procedure runs the builds and then
-# redeploys this stack
-# (see "Release and deploy (Komodo)" in README.md). The stack's environment,
+# these images, each tagged with the short hash of the commit it was built
+# from; the `chsmesh-release` Action runs the builds for one commit, sets
+# CHSMESH_IMAGE_TAG to that tag and redeploys this stack, so all three
+# services always run images from the same commit
+# (see "Release and deploy (Komodo)" in README.md). Without the variable the
+# images fall back to `:latest`. The stack's environment,
 # with secrets interpolated from Komodo Variables, is written to .env next to
 # this file. Compose interpolates the `${...}` references below from it, so
 # each service receives only the variables listed under its `environment`.
@@ -15,7 +18,7 @@
 
 services:
   submissions:
-    image: ghcr.io/chsmesh/chsmesh-submissions:latest
+    image: ghcr.io/chsmesh/chsmesh-submissions:${CHSMESH_IMAGE_TAG:-latest}
     # Only the variables this service reads, interpolated from .env (a
     # variable exported in the shell that runs compose wins over .env). Not
     # `env_file: .env`: that would also hand it the status service's MQTT
@@ -54,7 +57,7 @@ services:
       retries: 3
 
   chsmesh:
-    image: ghcr.io/chsmesh/chsmesh:latest
+    image: ghcr.io/chsmesh/chsmesh:${CHSMESH_IMAGE_TAG:-latest}
     depends_on:
       - submissions
     user: "101:101"
@@ -94,7 +97,7 @@ services:
   # password comes from the Komodo Variable STATUS_MQTT_PASSWORD via .env
   # interpolation, and only these variables are passed to it.
   status:
-    image: ghcr.io/chsmesh/chsmesh-status:latest
+    image: ghcr.io/chsmesh/chsmesh-status:${CHSMESH_IMAGE_TAG:-latest}
     environment:
       STATUS_MQTT_URL: ${STATUS_MQTT_URL:-mqtts://mqtt.locomesh.cc:8883}
       STATUS_MQTT_USERNAME: ${STATUS_MQTT_USERNAME:-chsmesh-status}

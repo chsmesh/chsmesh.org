@@ -511,78 +511,75 @@ status service its own `STATUS_*` variables, including
 
 Releases are automatic. When CI passes on a push to `main` (including commits
 the CMS makes), `.github/workflows/deploy.yml` calls an n8n webhook, which
-runs the `chsmesh-release` Procedure over the private network Komodo lives on
-and waits for it: the Procedure builds the images and redeploys the stack,
-and the Deploy job passes or fails with it. To release by hand, run the Deploy
-workflow from the Actions tab or the `chsmesh-release` Procedure in Komodo.
+runs the `chsmesh-release` Action over the private network Komodo lives on
+and waits for it: the Action builds the images from that commit and redeploys
+the stack, and the Deploy job passes or fails with it. To release by hand, run
+the Deploy workflow from the Actions tab; it releases `main` as it is then.
 The site container listens on port 8080 and the Traefik service label must
 point at that port.
 
 #### Which commit gets released
 
-Komodo builds the tip of `main`, not the commit CI passed, so the Deploy job
-does three things around the webhook call:
+The commit CI passed, and only that one:
 
-1. **Before**: it reads the tip of `main` and releases only if that is still
-   the commit CI passed. If `main` has moved on, the job ends without calling
-   the webhook ("Not released" in its summary) and leaves the release to the
-   newer commit's own CI run. A release by hand skips this check and means
-   "whatever `main` is now". Re-running an old Deploy run therefore releases
-   nothing; run the workflow by hand instead.
-2. **With the call**: the commit travels as the `sha` claim of the signed JWT.
-   Nothing reads it yet (see below).
-3. **After**: it requests `/`, `/sw.js` and `/api/status/summary` on
-   https://chsmesh.org and fails if any does not answer, and it compares
+1. **GitHub** sends the commit as the `sha` claim of a short-lived signed
+   token. n8n checks the signature, refuses a call that names no commit, and
+   passes the commit to Komodo.
+2. **The `chsmesh-release` Action** pins the `chsmesh` Repo in Komodo to that
+   commit. The three Builds and the Stack all read that Repo, so the images
+   and the compose file come from the same commit. It builds the submissions
+   and status images, then the site image, and stops at the first failure.
+3. **Tags.** Komodo pushes each image as `latest`, as a version number and
+   under the short hash of the commit (for example `1665eb2`). The Action
+   checks that all three builds report the commit it asked for, writes that
+   short hash to the Komodo Variable `CHSMESH_IMAGE_TAG`, and deploys the
+   stack. `docker-compose.komodo.yml` takes its image tags from that variable
+   (the stack environment has `CHSMESH_IMAGE_TAG=[[CHSMESH_IMAGE_TAG]]`), so
+   the three services always run images built from one commit. If a build
+   fails, the variable is not touched and production stays as it was.
+4. **Afterwards** the Action clears the pin, so a build or deploy started by
+   hand in Komodo follows `main` as before, and the Deploy job requests `/`,
+   `/sw.js` and `/api/status/summary` on https://chsmesh.org and compares
    `/version.json` with the commit it released. The image build writes that
-   file (`scripts/write-version.mjs`) from the `SOURCE_COMMIT` build arg or,
-   without one, from the checkout's `.git`; a build that can tell neither is
-   stamped `unknown` and the comparison is skipped with a notice. If n8n gives
+   file (`scripts/write-version.mjs`) from the checkout's `.git`. If n8n gives
    up waiting (HTTP 504), the job keeps watching for up to 8 minutes and
    passes once the site serves the released commit.
 
-What this still does not cover, because it is decided in Komodo and n8n:
+Releases run one at a time, in the order their commits reached `main`. If a
+newer commit fails CI, the last one that passed is still released. Re-running
+an old Deploy run after `main` has moved on releases nothing, so an old commit
+cannot go back into production by accident.
 
-- A commit that reaches `main` in the seconds between step 1 and Komodo
-  cloning the repository is built instead. Step 3 then fails the job and names
-  both commits, but production is already on the newer one.
-- If the newest commit fails CI, a commit that passed just before it but was
-  still waiting its turn is not released either, since Komodo could only
-  build the failing tip.
-- The images are built again in Komodo, not promoted from CI, and all three
-  are tagged `:latest`, so there is no earlier image to roll back to. To roll
-  back today, revert the commit on `main` and let it release.
+What this does not cover:
+
+- The images are built again in Komodo, not promoted from CI, and the
+  Dockerfile uses `npm install`, so the deployed image is built from the
+  tested commit but is not the tested artifact. Promoting CI's image would
+  mean CI pushing to GHCR with `packages: write`; that is a separate decision.
 - Only the site image reports its commit. The two services are checked for
-  answering (`/api/status/summary`), not for their version.
+  answering (`/api/status/summary`), not for their version; the Action's own
+  check of what each build reports covers that inside Komodo.
 
-#### Finishing the job in Komodo and n8n
+#### Rolling back
 
-These changes are outside this repository. Each is safe to make on its own,
-in this order:
+Every release leaves its images in GHCR under the commit's short hash, so
+going back needs no rebuild:
 
-1. **n8n**: read `sha` from the verified token's payload (the Webhook node
-   should expose it as `jwtPayload` when it checks the JWT itself; confirm in
-   an execution) and refuse anything that is not 40 hex digits. Hand it to
-   Komodo, for example by setting a Komodo Variable `CHSMESH_RELEASE_SHA`
-   before running the Procedure.
-2. **Komodo Builds** (all three): build that commit instead of the branch
-   tip, and push each image under a tag naming the commit as well as
-   `latest`. For the `chsmesh` Build, also pass the build arg
-   `SOURCE_COMMIT=<sha>`.
-3. **Komodo Procedure**: stop at the first failed build, so the stack is
-   never redeployed with a mix of new and old images.
-4. **Stack**: once images carry SHA tags, change the three `image:` lines in
-   `docker-compose.komodo.yml` to `:${CHSMESH_IMAGE_TAG:-latest}` and have the
-   release set `CHSMESH_IMAGE_TAG` to the SHA in the stack environment. Make
-   that compose change only after step 2 has produced a SHA-tagged release;
-   with the variable unset it still means `:latest`.
-5. **Rollback** is then: set `CHSMESH_IMAGE_TAG` to the previous SHA and
-   redeploy the stack, with no rebuild. Keep the last several SHA tags in
-   GHCR when pruning.
-6. **This repository, last**: once Komodo builds the commit it is given, the
-   "is it still the tip" check in `deploy.yml` can go, and with it the second
-   limitation above. Promoting the image CI built instead of rebuilding would
-   mean CI pushing to GHCR with `packages: write`; that is a separate
-   decision.
+1. Find the tag of the release you want: the short hash of its commit, as
+   shown on the Builds in Komodo or in the `chsmesh-release` Action's log
+   ("Released ... as image tag ...").
+2. In Komodo, run the `chsmesh-release` Action with the argument
+   `rollback=<tag>`. It sets `CHSMESH_IMAGE_TAG` to that tag and redeploys
+   the stack.
+
+The compose file comes from `main` during a rollback, not from the older
+commit. The next release from `main` moves production forward again, so
+revert or fix the bad commit before merging anything else. Keep the last
+several commit tags when pruning images in GHCR.
+
+The older `chsmesh-release` Procedure still exists in Komodo. It builds the
+tip of `main` and redeploys, but it does not set `CHSMESH_IMAGE_TAG`, so the
+stack would keep running the previous release's images. Use the Action.
 
 ### Self-hosting without Komodo
 

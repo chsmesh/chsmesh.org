@@ -19,19 +19,23 @@ test('should give the deploy workflow no token permissions and no third-party ac
   assert.doesNotMatch(workflow, /^\s*(?:- )?uses:/m);
 });
 
-test('should check the tested commit against the tip of main before calling the webhook', () => {
-  const guard = workflow.indexOf('      - name: Check the commit is still the tip of main\n');
+test('should choose the commit before calling the webhook, and not release a re-run of an old one', () => {
+  const guard = workflow.indexOf('      - name: Choose the commit to release\n');
   const release = workflow.indexOf('      - name: Run the Komodo release through n8n\n');
-  assert.ok(guard !== -1 && guard < release, 'the tip check must come first');
+  assert.ok(guard !== -1 && guard < release, 'the commit must be chosen first');
 
-  const text = step('Check the commit is still the tip of main');
+  const text = step('Choose the commit to release');
   assert.match(text, /TESTED_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  assert.match(text, /RUN_ATTEMPT: \$\{\{ github\.run_attempt \}\}/);
   assert.match(text, /git ls-remote "\$REPO_URL" refs\/heads\/main/);
+  // An old run that is re-run after main has moved on must not put its
+  // commit back into production; a first attempt releases the commit CI passed.
+  assert.match(text, /\[ "\$TESTED_SHA" != "\$tip" \] && \[ "\$\{RUN_ATTEMPT:-1\}" -gt 1 \]/);
   // Untrusted event fields reach the shell through env, never by interpolation.
   assert.doesNotMatch(text.slice(text.indexOf('run: |')), /\$\{\{/);
 });
 
-test('should run the release and the live check only when the tip check allows it', () => {
+test('should run the release and the live check only when a commit was chosen', () => {
   for (const name of ['Run the Komodo release through n8n', 'Check the live site']) {
     assert.match(step(name), /\n        if: steps\.target\.outputs\.release == 'true'\n/, name);
   }
@@ -58,10 +62,10 @@ test('should request the three live paths and the build stamp with plain GETs', 
   assert.doesNotMatch(text, /-X |--data|--request/);
 });
 
-test('should still deploy :latest images until Komodo tags by commit', () => {
-  // docker-compose.komodo.yml may only move off :latest together with the
-  // Komodo-side change described in README "Finishing the job in Komodo and n8n".
+test('should deploy all three images at the one tag the release sets', () => {
+  // The chsmesh-release Action sets CHSMESH_IMAGE_TAG to the commit it built.
+  // A service left on a fixed tag could run code from a different commit.
   const images = [...komodoCompose.matchAll(/^\s+image: (\S+)$/gm)].map((match) => match[1]);
   assert.equal(images.length, 3);
-  for (const image of images) assert.match(image, /^ghcr\.io\/chsmesh\/[a-z-]+:(?:latest|\$\{CHSMESH_IMAGE_TAG:-latest\})$/);
+  for (const image of images) assert.match(image, /^ghcr\.io\/chsmesh\/[a-z-]+:\$\{CHSMESH_IMAGE_TAG:-latest\}$/);
 });
