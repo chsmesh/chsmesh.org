@@ -27,7 +27,8 @@ backend:
 publish_mode: editorial_workflow
 site_url: https://chsmesh.org
 display_url: https://chsmesh.org
-logo_url: /favicon.svg
+logo:
+  src: /favicon.svg
 
 media_folder: /public/images
 public_folder: /images

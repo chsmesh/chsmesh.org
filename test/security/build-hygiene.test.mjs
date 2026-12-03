@@ -172,7 +172,7 @@ test('should ignore only the updates that cannot be taken, each with its reason'
   const explained = [...config.matchAll(/\n(?:      #.*\n)+      - dependency-name: (\S+)\n/g)].map((match) => match[1]);
   // Every ignore entry has a comment above it saying why.
   assert.equal(explained.length, [...config.matchAll(/- dependency-name: /g)].length);
-  assert.deepEqual(explained.sort(), ["'@sveltia/cms'", 'node', 'typescript']);
+  assert.deepEqual(explained.sort(), ['node', 'typescript']);
 
   // The TypeScript entry is only right while @astrojs/check refuses 7.
   const lock = JSON.parse(read('package-lock.json'));
