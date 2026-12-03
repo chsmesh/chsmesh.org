@@ -1,5 +1,7 @@
 # build output
 dist/
+# `npm run test:fixtures` builds the test fixtures here
+dist-fixtures/
 # generated types
 .astro/
 

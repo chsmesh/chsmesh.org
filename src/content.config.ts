@@ -9,7 +9,14 @@ import { validateFlow } from './utils/troubleshooting.mjs';
 // Every collection is a folder under src/content/. A markdown entry's id is its
 // file name without the extension, slugified (lower-cased, punctuation
 // dropped); it is the entry's URL slug.
-const markdown = (folder: string) => glob({ pattern: '**/[^_]*.md', base: `./src/content/${folder}` });
+const markdown = (folder: string, base = './src/content') => glob({ pattern: '**/[^_]*.md', base: `${base}/${folder}` });
+// The meetups and builds collections can be empty, and then nothing renders
+// their detail pages, cards or share images. `npm run test:fixtures` sets
+// CONTENT_FIXTURES=1 and builds into dist-fixtures/ with the entries in
+// test/fixtures/content/ in place of those two folders, so they are rendered
+// and checked. Nothing else sets the flag, so fixtures never reach dist/.
+const FIXTURES_BASE = './test/fixtures/content';
+const withFixtures = (folder: string) => markdown(folder, process.env.CONTENT_FIXTURES === '1' ? FIXTURES_BASE : undefined);
 // A JSON entry's id is its file name exactly, minus the extension: it is the
 // entry's anchor on its page, and src/utils/glossary.mjs builds links from the
 // file name without slugifying it.
@@ -46,7 +53,7 @@ const meetupDate = z.string().transform((value, ctx) => {
 // schema runs, which loses whether the author wrote an offset. This puts the
 // text from the file back, so quoted and unquoted dates mean the same thing.
 const meetupsLoader = (): Loader => {
-  const loader = markdown('meetups');
+  const loader = withFixtures('meetups');
   return {
     ...loader,
     load: (context) =>
@@ -165,7 +172,7 @@ const resources = defineCollection({
 // width and height on every <img>). Entries arrive through the public form
 // (services/submissions, which strips photo metadata) or the CMS.
 const builds = defineCollection({
-  loader: markdown('builds'),
+  loader: withFixtures('builds'),
   schema: ({ image }) =>
     z.object({
       title: z.string(),

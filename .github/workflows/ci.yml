@@ -87,6 +87,14 @@ jobs:
         # worker lists only files that exist.
         run: npm run test:build
 
+      - name: Build and test the meetup and build pages from fixtures
+        # src/content/meetups/ and src/content/builds/ can be empty, and then
+        # the build above renders none of their detail pages, cards or share
+        # images. This builds again into dist-fixtures/ with the entries in
+        # test/fixtures/content/ and checks what comes out. dist/ is not
+        # touched: test:build above fails if a fixture ever reaches it.
+        run: npm run test:fixtures
+
       - name: Assert no inline executable scripts in the build
         run: |
           # nginx serves a Content-Security-Policy with script-src 'self', so
