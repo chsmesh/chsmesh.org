@@ -18,7 +18,7 @@ pros:
   - E-paper screen that is easy to read in sunlight
   - Firmware updates by dragging a file onto it, with no drivers
 cons:
-  - Sold in regional versions, so order the 915MHz one
+  - Sold in regional versions, so order the 915 MHz one
   - Antenna plugs into a small U.FL socket inside the case, so swapping it is fiddly
   - No Wi-Fi, so it cannot be an MQTT gateway by itself
   - Often out of stock at LilyGo
@@ -28,7 +28,7 @@ The T-Echo is a finished handheld: you do not add a case, a battery or a screen.
 
 ## Check before you order
 
-LilyGo sells the T-Echo for several frequency bands. Choose **915MHz** for use in the US. The versions marked BME280 add a temperature, humidity and pressure sensor, which you do not need for messaging.
+LilyGo sells the T-Echo for several frequency bands. Choose **915 MHz** for use in the US. The versions marked BME280 add a temperature, humidity and pressure sensor, which you do not need for messaging.
 
 ## Updating the firmware
 

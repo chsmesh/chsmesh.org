@@ -29,19 +29,19 @@ cons:
 
 The T-Beam Supreme is the one to choose when you need GPS tracking. Its 18650 battery is easy to swap, so you can carry charged spares for a longer trip.
 
-## What's Included
+## What's included
 
 - LilyGo T-Beam Supreme board
 - Basic 915 MHz antenna
-- 18650 battery holder (battery NOT included)
+- 18650 battery holder (battery not included)
 
-## Recommended Additions
+## Recommended additions
 
-- 18650 battery (Samsung 30Q or similar, 3000mAh+). Buy an **unprotected, flat-top** cell: the holder only fits those. Protected and button-top cells are longer and usually do not fit.
+- 18650 battery (Samsung 30Q or similar, 3,000 mAh or more). Buy an **unprotected, flat-top** cell: the holder only fits those. Protected and button-top cells are longer and usually do not fit.
 - Better antenna for improved range. See [Choosing and Fitting an Antenna](/guides/antennas/)
 - Protective case
 
-## GPS Features
+## GPS features
 
 The built-in GPS allows:
 - Location sharing with your group
@@ -49,7 +49,7 @@ The built-in GPS allows:
 - Asset tracking for vehicles or gear
 - Waypoint marking
 
-## Battery Life
+## Battery life
 
 The T-Beam is built on an ESP32 chip, which uses a lot of power for a small radio. Plan on roughly a day from one 3,000 mAh 18650 cell, and carry charged spares for anything longer.
 

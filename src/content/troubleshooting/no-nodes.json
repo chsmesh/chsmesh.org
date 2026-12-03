@@ -42,7 +42,7 @@
         "Set Region to US and save.",
         "Wait for the radio to restart, then reconnect the app."
       ],
-      "links": [{ "label": "Region settings in the setup guide", "href": "/guides/initial-setup/#region-critical" }],
+      "links": [{ "label": "Region settings in the setup guide", "href": "/guides/initial-setup/#region" }],
       "next": "preset"
     },
     {

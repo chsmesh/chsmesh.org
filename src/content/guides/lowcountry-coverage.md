@@ -10,8 +10,6 @@ prerequisites:
 lastUpdated: 2026-12-02
 ---
 
-## Overview
-
 Most Meshtastic advice is written by people with hills. Put a node on a ridge and it covers a county. The Lowcountry has no ridges: the land is flat, a few feet above the water, and covered in pines and live oaks. Coverage here behaves differently, and the rules of thumb that work elsewhere can mislead you.
 
 The short version: **height matters more than anything else you can change.** More than antenna gain, more than transmit power, more than which board you bought.
@@ -51,7 +49,7 @@ Look at those numbers next to the height of a mature live oak or loblolly pine, 
 
 ### Trees
 
-Trees are the main obstacle here. Measurements near this frequency put the loss through mixed woodland at around 0.17 dB for every metre of foliage the signal passes through, up to a ceiling of roughly 26 dB, and trees in leaf are about a fifth worse than bare ones. A 26 dB loss means only a quarter of one percent of the signal gets through. Live oaks and pines keep their leaves, so there is little winter improvement to look forward to.
+Trees are the main obstacle here. Measurements near this frequency put the loss through mixed woodland at around 0.17 dB for every meter of foliage the signal passes through, up to a ceiling of roughly 26 dB, and trees in leaf are about a fifth worse than bare ones. A 26 dB loss means only a quarter of one percent of the signal gets through. Live oaks and pines keep their leaves, so there is little winter improvement to look forward to.
 
 In practice:
 

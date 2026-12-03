@@ -10,8 +10,6 @@ prerequisites:
 lastUpdated: 2026-12-02
 ---
 
-## Overview
-
 The antenna is the cheapest part of a Meshtastic radio to improve and the easiest to get wrong. This guide covers whether you need a new one at all, how to buy one that fits, and how to tell whether it made a difference.
 
 Two rules come before everything else:

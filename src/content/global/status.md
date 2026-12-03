@@ -1,6 +1,6 @@
 ---
 type: status
-pageTitle: Network Status
+pageTitle: Charleston Mesh Network Status
 pageDescription: Charleston-area Meshtastic network status - live health of the CHS Mesh (LoCoMesh) infrastructure, gateways, activity and channel load
 hero:
   title: Network Status
@@ -31,7 +31,7 @@ activity:
   heading: Activity
   body: Packets uploaded per hour over the last 24 hours, each packet counted once however many gateways heard it.
 hops:
-  heading: Hops travelled
+  heading: Hops traveled
   body: How many relays a packet had passed through when a gateway heard it.
 map:
   heading: Where nodes are

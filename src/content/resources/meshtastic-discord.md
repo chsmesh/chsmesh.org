@@ -19,9 +19,9 @@ cons:
 
 The official Meshtastic Discord server is the primary community hub. With thousands of active members, you can get help with any issue quickly.
 
-## Useful Channels
+## Useful channels
 
 - **#general** - Main discussion
-- **#hardware** - Device-specific help
+- **#hardware** - Help with a specific radio
 - **#firmware** - Software and updates
 - **#regional** - Find local communities

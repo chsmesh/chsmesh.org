@@ -1,20 +1,18 @@
 ---
-title: "Official CHSmesh.org Discord"
-description: "Local Discord Server to connect with other Meshtastic enthusiasts."
+title: "CHS Mesh Discord (Charleston)"
+description: "Where the local mesh talks: setup help from people nearby, relay planning and meetup announcements."
 category: community
-order: 1
+order: 0
 links:
   - label: "Join Discord"
     url: "https://discord.gg/8Btn3fck2U"
     type: community
 pros:
-  - Local community
-  - Developer presence
-  - Quick help available
+  - People nearby, who know the local settings and coverage
+  - Meetups are announced here first
+  - Relay planning for the Charleston area
 cons:
-  - Not as many users
+  - Smaller and quieter than the global server
 ---
 
-## CHS Mesh Discord
-
-We also have our own local Discord specifically for Charleston - join us for local-specific help and meetup coordination!
+This is the Discord server for the Charleston-area mesh. Ask here when a question is about local settings, coverage in your neighborhood, hosting a relay or the next meetup. For questions about Meshtastic in general, the global server below has more people.

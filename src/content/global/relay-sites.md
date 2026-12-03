@@ -1,7 +1,7 @@
 ---
 type: relay-sites
 pageTitle: "Help Wanted: Relay Sites"
-pageDescription: Have a tall building, steeple, tower or rooftop in the Charleston area? Host a small relay node and help the community mesh network reach more of the Lowcountry.
+pageDescription: Have a tall building, steeple, tower or rooftop near Charleston? Host a small relay node and help the community mesh reach more of the Lowcountry.
 hero:
   title: "Help Wanted: Relay Sites"
   subtitle: Got height? A small radio on your roof can connect a whole neighborhood.

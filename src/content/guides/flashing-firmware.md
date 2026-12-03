@@ -1,87 +1,85 @@
 ---
 title: "Flashing Meshtastic Firmware"
-description: "Step 3 of 5. How to flash Meshtastic firmware to your device using the web flasher - no coding required."
+description: "Step 3 of 5. How to put Meshtastic firmware on your radio with the web flasher. No coding needed."
 difficulty: beginner
 category: getting-started
 order: 3
 readingTime: 10
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-02
 handbook: true
 prerequisites:
   - The antenna attached to the radio before it gets any power, USB included
-  - A Meshtastic-compatible device
+  - A Meshtastic-compatible radio
   - USB cable (data capable, not charge-only)
   - Chrome or Edge browser (Web Serial is not supported in Firefox or Safari)
 ---
 
-## Overview
-
-Flashing firmware is how you install or update the Meshtastic software on your device. Thanks to the web flasher, this is now incredibly easy - no coding or command line required.
+Flashing firmware is how you install or update the Meshtastic software on your radio. The web flasher does it from your browser, with no coding and no command line.
 
 **You may not need to flash at all.** If your radio already runs Meshtastic, you can skip this guide. You can tell because it shows the Meshtastic logo when it powers on, or the Meshtastic app finds it over Bluetooth. Go straight to [Join the Charleston Mesh](/guides/join-the-charleston-mesh/), and come back here when you want to update.
 
-## Before You Start
+## Before you start
 
-### Attach the Antenna First
+### Attach the antenna first
 
 **Attach the antenna before you power the radio on, and that includes plugging in the USB cable.** Transmitting without one can damage the radio chip.
 
-### Check Your USB Cable
+### Check your USB cable
 
-**This is the #1 issue people have!** Many USB cables are charge-only and don't carry data. If your device isn't detected:
+**A bad cable is the most common problem.** Many USB cables are charge-only and don't carry data. If your radio isn't detected:
 
 1. Try a different cable
-2. Use the cable that came with your device
+2. Use the cable that came with your radio
 3. Test with a known data cable
 
-### Identify Your Device
+### Identify your radio
 
-Know exactly which device you have:
-- **Heltec V3** (not V2!)
+Know exactly which radio you have:
+- **Heltec V3** (not the V2)
 - **LilyGo T-Beam** (note the version: Supreme, S3, etc.)
 - **LilyGo T-Echo** (built on an nRF52 chip, so you install firmware by dragging a file onto it instead of clicking "Flash")
 - **RAK WisBlock** (specify core module, e.g. RAK4631)
 - **B&Q Station G2 / Nano G2 Ultra** (these two are flashed differently: the Station G2 like a Heltec or T-Beam, the Nano G2 Ultra by dragging a file onto it)
 
-Pick the exact model in the web flasher and it shows the right steps for that radio. The drag-and-drop method is described under [Alternative Methods](#alternative-methods) below.
+Pick the exact model in the web flasher and it shows the right steps for that radio. The drag-and-drop method is described under [Alternative methods](#alternative-methods) below.
 
-Using the wrong firmware can brick your device.
+Firmware for the wrong model can leave a radio that will not start.
 
-## Flashing Process
+## Flashing process
 
-### Step 1: Open the Web Flasher
+### Step 1: Open the web flasher
 
 Go to [flasher.meshtastic.org](https://flasher.meshtastic.org) in Chrome or Edge.
 
-### Step 2: Select Your Device
+### Step 2: Select your radio
 
 1. Click "Select Device"
-2. Choose your exact device model from the list
+2. Choose your exact model from the list
 3. If unsure, check the markings on your board
 
-### Step 3: Connect Your Device
+### Step 3: Connect your radio
 
-1. Plug in your device via USB
+1. Plug in your radio via USB
 2. Click "Connect"
 3. Select the correct serial port from the popup
    - Usually shows as "CP210x" or "CH340" or similar
 
-**Device not showing?**
+**Radio not showing?**
 - Try a different USB port
 - Check your cable (see above)
 - On Windows, you may need to install drivers
 
-### Step 4: Flash the Firmware
+### Step 4: Flash the firmware
 
-1. Select the firmware version - pick the current stable release ("Stable") unless you have a reason to run Beta/Alpha
+1. Select the firmware version. Pick the newest release marked **Beta**: despite the name, that is the stable line. Alpha releases are for testing new features
 2. Click "Flash"
 3. Wait for the process to complete (1-3 minutes)
-4. Do not disconnect during flashing!
+4. Do not unplug the radio while it is flashing
 
 ### Step 5: Verify
 
 After flashing:
-1. Your device should reboot automatically
+1. Your radio should restart by itself
 2. The screen (if your radio has one) should show the Meshtastic logo
 3. It will then display the firmware version and node info
 
@@ -104,9 +102,9 @@ These are flashing problems. If the radio flashed fine but will not connect to t
 
 1. Hold the BOOT button while connecting
 2. Try flashing again
-3. If repeated failures, device may need recovery mode
+3. If it keeps failing, use the recovery steps below
 
-### Device bricked / won't boot
+### Radio won't start
 
 1. Hold BOOT button
 2. Press and release RESET while holding BOOT
@@ -115,12 +113,12 @@ These are flashing problems. If the radio flashed fine but will not connect to t
 
 ### Wrong firmware flashed
 
-If you accidentally flashed the wrong device type:
-1. Your device may not boot properly
+If you flashed firmware for a different model:
+1. Your radio may not start properly
 2. Use the recovery steps above
 3. Flash the correct firmware
 
-## Alternative Methods
+## Alternative methods
 
 ### Install script (command line, ESP32 radios only)
 
@@ -157,23 +155,23 @@ Things to know:
 
 nRF52-based radios (T-Echo, RAK WisBlock, Nano G2 Ultra) need no flashing tool. Double-press the reset button and the radio shows up on your computer like a USB drive. Drag the firmware file, which ends in `.uf2`, onto that drive. The web flasher gives you the right file for your model.
 
-## After Flashing
+## After flashing
 
-Your device is now running Meshtastic, but it needs configuration:
+Your radio now runs Meshtastic, but it still needs setting up:
 
 1. **Connect the app** - Download the Meshtastic app (iOS/Android)
-2. **Pair via Bluetooth** - Your device will broadcast as "Meshtastic_XXXX"
+2. **Pair via Bluetooth** - Your radio shows up as "Meshtastic_XXXX"
 3. **Initial setup** - Set your region (US), name, etc.
 
 Continue to [Join the Charleston Mesh](/guides/join-the-charleston-mesh/), the ten-minute version with the settings the local mesh uses. [Settings Explained](/guides/initial-setup/) explains each setting in more detail.
 
-## Keeping Updated
+## Keeping updated
 
 Meshtastic releases updates regularly. To update:
 
 1. Check [meshtastic.org](https://meshtastic.org) for new versions
 2. Follow the same flashing process
-3. Your settings are usually preserved (but backup first!)
+3. Your settings are usually kept, but keep a copy of your private channel QR codes in case they are not
 
 We recommend updating when:
 - Security fixes are released

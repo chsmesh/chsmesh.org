@@ -36,4 +36,4 @@ Buy the one sold as **T1000-E for Meshtastic**. Seeed makes look-alike cards for
 
 ## Updating the firmware
 
-Use the [Meshtastic Web Flasher](https://flasher.meshtastic.org) and pick the T1000-E. Seeed warns against flashing any other device's firmware and against updating over Bluetooth, either of which can leave the card unusable.
+Use the [Meshtastic Web Flasher](https://flasher.meshtastic.org) and pick the T1000-E. Seeed warns against flashing any other model's firmware and against updating over Bluetooth, either of which can leave the card unusable.

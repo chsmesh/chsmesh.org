@@ -12,8 +12,6 @@ prerequisites:
 lastUpdated: 2026-11-29
 ---
 
-## Overview
-
 Handheld radios become a network when there are relays above the trees to carry their messages. Most good relay sites have no outlet nearby, so most relays run on a small solar panel and a battery. This guide builds one that can sit on a roof or a pole for years without a visit.
 
 Before you build, read [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/). Where the node goes matters more than anything in this guide, and a relay in a poor spot makes the mesh worse. Talk to the group in the [Discord](https://discord.gg/8Btn3fck2U) about the site first.
