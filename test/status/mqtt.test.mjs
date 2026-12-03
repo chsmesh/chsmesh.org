@@ -79,7 +79,32 @@ test('subscriber connects, subscribes and delivers messages from a broker', asyn
   assert.equal(sub.messages, 1);
 });
 
-test('a malformed PUBLISH is reported and the connection retried rather than thrown', async () => {
+// Start `sub` (built with minBackoffMs: 20) against a broker that drops every
+// connection, and follow it through the first drop and one retry. The retry
+// timer is under the test's control, so nothing here waits on the clock or
+// depends on how busy the machine is. `connects()` is the broker's count.
+async function dropAndRetry(t, sub, connects) {
+  t.after(() => sub.stop());
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const once = (emitter, name) => new Promise((resolve) => emitter.once(name, resolve));
+  const firstDrop = once(sub, 'close');
+  sub.start();
+  await firstDrop;
+  assert.equal(connects(), 1);
+  t.mock.timers.tick(19);
+  assert.equal(sub.socket, null, 'it waits out the backoff before trying again');
+  const secondDrop = once(sub, 'close');
+  t.mock.timers.tick(1);
+  await secondDrop;
+  assert.equal(connects(), 2, 'it reconnects after the backoff');
+  sub.stop();
+  // Stopped: no further attempt however long it is left.
+  t.mock.timers.tick(60_000);
+  assert.equal(sub.socket, null);
+  assert.equal(connects(), 2);
+}
+
+test('a malformed PUBLISH is reported and the connection retried rather than thrown', async (t) => {
   let connects = 0;
   const server = net.createServer((sock) => {
     sock.on('error', () => {});
@@ -101,16 +126,13 @@ test('a malformed PUBLISH is reported and the connection retried rather than thr
   let messages = 0;
   sub.on('error', (e) => errors.push(e.message));
   sub.on('message', () => messages++);
-  sub.start();
-  await new Promise((r) => setTimeout(r, 300));
-  sub.stop();
+  await dropAndRetry(t, sub, () => connects);
   server.close();
-  assert.ok(errors.some((m) => /malformed PUBLISH/.test(m)));
+  assert.equal(errors.filter((m) => /malformed PUBLISH/.test(m)).length, 2, 'once per connection');
   assert.equal(messages, 0);
-  assert.ok(connects >= 2, 'it reconnects after dropping the connection');
 });
 
-test('a refused login is reported and retried rather than thrown', async () => {
+test('a refused login is reported and retried rather than thrown', async (t) => {
   let attempts = 0;
   const server = net.createServer((sock) => {
     sock.on('data', () => {
@@ -123,12 +145,9 @@ test('a refused login is reported and retried rather than thrown', async () => {
   const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
-  sub.start();
-  await new Promise((r) => setTimeout(r, 300));
-  sub.stop();
+  await dropAndRetry(t, sub, () => attempts);
   server.close();
-  assert.ok(errors.some((m) => /not authorized/.test(m)));
-  assert.ok(attempts >= 2, 'it reconnects after a refusal');
+  assert.equal(errors.filter((m) => /not authorized/.test(m)).length, 2, 'once per attempt');
   assert.equal(sub.connected, false);
 });
 
@@ -280,18 +299,15 @@ test('an oversized packet followed by a partial normal packet waits for the rest
   assert.equal(broker.connects(), 1);
 });
 
-test('a malformed length encoding still drops the connection, which is then retried', async () => {
+test('a malformed length encoding still drops the connection, which is then retried', async (t) => {
   const broker = await fakeBroker((sock) => sock.write(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01, 0x00])));
   const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
-  sub.start();
-  await new Promise((r) => setTimeout(r, 300));
-  sub.stop();
+  await dropAndRetry(t, sub, broker.connects);
   broker.server.close();
-  assert.ok(errors.some((m) => /malformed remaining length/.test(m)), errors.join('; '));
+  assert.equal(errors.filter((m) => /malformed remaining length/.test(m)).length, 2, errors.join('; '));
   assert.equal(sub.oversized, 0);
-  assert.ok(broker.connects() >= 2, 'it reconnects after dropping the connection');
 });
 
 test('a feeder report listing 1000 nodes fits the default limit', () => {
