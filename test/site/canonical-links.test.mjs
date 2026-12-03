@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeHref } from '../../src/utils/href.mjs';
 import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,7 +78,11 @@ test('should register the canonical-link plugin and the trailing-slash rule', ()
 
   assert.match(
     config,
-    /rehypePlugins:\s*\[(?:\s*\[[^\]]*\],)*\s*rehypeCanonicalLinks,?\s*\]/,
+    /rehypePlugins:\s*siteRehypePlugins\(/,
+    'the site plugin list must be registered'
+  );
+  assert.ok(
+    siteRehypePlugins().includes(rehypeCanonicalLinks),
     'markdown prose links must be canonicalized at build time'
   );
   assert.match(

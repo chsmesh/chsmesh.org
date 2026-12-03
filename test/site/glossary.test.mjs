@@ -7,7 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { glossaryLetter, loadGlossaryTerms } from '../../src/utils/glossary.mjs';
+import rehypeRaw from 'rehype-raw';
+import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
 import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.mjs';
+import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.mjs';
+import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.mjs';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const glossaryDir = path.join(repoRoot, 'src/content/glossary');
@@ -205,9 +210,19 @@ test('should register the glossary plugin ahead of the canonical-link plugin', (
 
   assert.match(
     config,
-    /rehypePlugins:\s*\[\s*\[rehypeGlossaryLinks,\s*\{\s*terms:\s*glossaryTerms\s*\}\],\s*rehypeCanonicalLinks,?\s*\]/,
-    'guides must be auto-linked, and the generated links canonicalized afterwards'
+    /rehypePlugins:\s*siteRehypePlugins\(\{\s*glossaryTerms\s*\}\)/,
+    'the site plugin list must be registered, with the glossary terms'
   );
+
+  // Raw HTML is parsed first so the plugins see elements; guides are then
+  // auto-linked, and the generated links canonicalized afterwards.
+  assert.deepEqual(siteRehypePlugins({ glossaryTerms: TERMS }), [
+    rehypeRaw,
+    [rehypeGlossaryLinks, { terms: TERMS }],
+    rehypeCanonicalLinks,
+    rehypeResourceBody,
+    rehypeTableScroll,
+  ]);
 });
 
 test('should ship a seed glossary whose entries are consistent', () => {

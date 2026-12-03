@@ -5,7 +5,7 @@ difficulty: beginner
 category: getting-started
 order: 1
 readingTime: 5
-lastUpdated: 2026-04-21
+lastUpdated: 2026-11-29
 handbook: true
 ---
 
@@ -20,7 +20,7 @@ Meshtastic is an open-source project that turns affordable LoRa (Long Range) rad
 1. **LoRa Radio**: Each Meshtastic device contains a LoRa radio that can transmit and receive on the 915 MHz ISM band (in the US)
 2. **Mesh Networking**: Messages automatically hop between nodes to extend range
 3. **Smartphone App**: You interact with your node via Bluetooth using the Meshtastic app
-4. **Encryption**: All messages are encrypted by default
+4. **Encryption**: Direct messages and private channels are encrypted. The public channel uses a key everyone has, so treat it as public.
 
 ### Message Flow
 
@@ -34,10 +34,13 @@ When you send a message:
 
 ### Emergency Preparedness
 
-Charleston faces hurricanes regularly. When cell towers fail, Meshtastic keeps working. It's:
-- Completely independent of infrastructure
-- Low power (runs for days on a battery)
+Charleston faces hurricanes regularly. Meshtastic does not depend on cell towers or the internet, so it can still pass messages when both are down. It does depend on relays and other people's radios staying up, delivery is not guaranteed, and it is not a substitute for 911.
+
+- Needs no cell towers and no internet
+- Low power: runs a day to a week on a phone power bank, depending on the radio
 - Simple to use once set up
+
+[Hurricane Season Preparedness](/guides/hurricane-preparedness/) covers what the mesh can and cannot do after a storm.
 
 ### Outdoor Activities
 
@@ -49,10 +52,10 @@ Perfect for:
 
 ### Privacy
 
-- No central server
-- No data collection
-- No corporate surveillance
-- You control your encryption keys
+- No account, no carrier, no central server.
+- The public channel is readable by anyone with a radio.
+- Your node name, and your position if you share it, appear on public maps, including our [Network Status](/status/) page.
+- Private channels use a key only you hand out.
 
 ### Community Building
 
@@ -69,7 +72,7 @@ Meshtastic creates a shared resource. Every node you add improves coverage for e
 
 Be realistic about what Meshtastic can and can't do:
 
-- ✅ Short text messages (up to 233 bytes per packet)
+- ✅ Short text messages (a couple hundred characters at most)
 - ✅ GPS locations
 - ✅ Basic sensor data
 - ❌ Voice calls

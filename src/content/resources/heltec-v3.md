@@ -18,16 +18,18 @@ links:
 pros:
   - Lowest cost entry point
   - Built-in OLED screen
-  - USB-C charging
+  - USB-C
   - Compact form factor
   - Excellent community support
 cons:
   - No built-in GPS
-  - Small battery capacity
+  - No battery or battery holder included, only a small battery connector
+  - Power-hungry ESP32 chip, so about a day on a small battery
+  - May not charge a battery through a USB-C to USB-C cable; use USB-A to USB-C
   - Stock antenna is mediocre
 ---
 
-The Heltec V3 remains our top recommendation for first-time Meshtastic users in Charleston as of April 2026. It's inexpensive enough to experiment with and capable enough for daily use, and it's well supported by the current stable Meshtastic release.
+The Heltec V3 is the cheapest way to try Meshtastic. It's inexpensive enough to experiment with and capable enough for daily use. It is built on an ESP32 chip, which uses a lot of power, so it is not the best choice for a radio that has to run for days in a power outage.
 
 ## What's Included
 
@@ -39,8 +41,12 @@ The Heltec V3 remains our top recommendation for first-time Meshtastic users in 
 
 - Better antenna (see our antenna guide)
 - Case or enclosure
-- External battery pack for extended use
+- A lithium battery with a matching plug, or a USB power bank
+
+The board has a small two-pin battery connector (Heltec calls it SH1.25-2) and no holder. Check the polarity before plugging a battery in: compare the red and black wires with the `+` and `-` markings on the board. Battery plugs are not standardized, and a reversed battery can destroy the board.
+
+Meshtastic's documentation warns that this board may not charge a connected battery through a USB-C to USB-C cable. Use a USB-A to USB-C cable.
 
 ## Charleston Performance
 
-Works great for urban use in Charleston. With the stock antenna, expect 1-2 mile range in downtown. With an upgraded antenna, 3-5+ miles is achievable.
+Range here depends far more on where the radio sits than on which board you bought. Near a window or upstairs it will hear much more than on a ground-floor desk. [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) explains why, and what to expect.

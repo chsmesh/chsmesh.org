@@ -61,7 +61,7 @@ readingTime: 5
 
 1. **Respect schemas** - Match `src/content.config.ts` to avoid build-time errors.
 2. **Sort by `order`** - Guides rely on `order` for consistent list ordering.
-3. **Classify meetups with the shared helpers** - `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetups.ts`, not a hand-rolled `date >= now`. They compare against `endDate ?? date`, so an event in progress stays upcoming.
+3. **Classify meetups with the shared helpers** - `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetups.ts`, not a hand-rolled `date >= now`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event in progress stays upcoming. `date` and `endDate` without a UTC offset are Charleston time.
 4. **Prefer `getCollection`** - Keep data access centralized in page frontmatter.
 5. **Keep categories enum-safe** - Use only allowed `category` values.
 

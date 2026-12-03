@@ -1,6 +1,9 @@
 import { defineCollection, reference } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
+import { readFileSync } from 'node:fs';
+import type { Loader } from 'astro/loaders';
+import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.mjs';
 import { validateFlow } from './utils/troubleshooting.mjs';
 
 // Every collection is a folder under src/content/. A markdown entry's id is its
@@ -25,13 +28,56 @@ const webUrl = z.url({ protocol: /^https?$/ });
 const SITE_HREF = /^(\/(?!\/)|#|@links\.|https?:\/\/|mailto:)/;
 const siteHref = z.string().regex(SITE_HREF, 'must be a site path, an anchor, an @links. token, or an http(s) or mailto: address');
 
+// A meetup's `date` and `endDate`. A value with no UTC offset (`2026-05-15`,
+// `2026-05-15T18:00`) is Charleston time; `z.coerce.date()` would read it as
+// UTC, the evening before. See parseMeetupDate.
+const MEETUP_DATE_KEYS = ['date', 'endDate'];
+const meetupDate = z.string().transform((value, ctx) => {
+  const parsed = parseMeetupDate(value);
+  if (parsed) return parsed;
+  ctx.addIssue({
+    code: 'custom',
+    message: `"${value}" is not a date. Use "2026-05-15T18:00" (Charleston time), "2026-05-15" (all day), or a time with its UTC offset ("2026-05-15T18:00:00-04:00")`,
+  });
+  return z.NEVER;
+});
+
+// The YAML parser turns an unquoted date into a Date read as UTC before the
+// schema runs, which loses whether the author wrote an offset. This puts the
+// text from the file back, so quoted and unquoted dates mean the same thing.
+const meetupsLoader = (): Loader => {
+  const loader = markdown('meetups');
+  return {
+    ...loader,
+    load: (context) =>
+      loader.load({
+        ...context,
+        parseData: (props) => {
+          const data: Record<string, unknown> = { ...props.data };
+          let source: string | undefined;
+          for (const key of MEETUP_DATE_KEYS) {
+            if (!(data[key] instanceof Date)) continue;
+            source ??= props.filePath ? readFileSync(props.filePath, 'utf8') : '';
+            const text = frontmatterScalar(source, key);
+            if (text === null) {
+              throw new Error(`${props.filePath ?? props.id}: could not read \`${key}\` as written. Put the value in quotes, on the same line as \`${key}:\`.`);
+            }
+            data[key] = text;
+          }
+          return context.parseData({ ...props, data: data as typeof props.data });
+        },
+      }),
+  };
+};
+
 // Meetups collection - community events and gatherings
 const meetups = defineCollection({
-  loader: markdown('meetups'),
+  loader: meetupsLoader(),
   schema: z.object({
     title: z.string(),
-    date: z.coerce.date(),
-    endDate: z.coerce.date().optional(),
+    date: meetupDate,
+    // The CMS saves a cleared field as an empty string.
+    endDate: z.preprocess((value) => (value === '' || value === null ? undefined : value), meetupDate.optional()),
     location: z.string(),
     address: z.string().optional(),
     description: z.string(),

@@ -16,6 +16,7 @@ pros:
   - No Wi-Fi to configure or leave switched on by accident
   - Modular, so you can add GPS or sensors later
 cons:
+  - Sold in regional versions, so order the US915 one
   - No screen, case or battery in the basic kit
   - Battery and solar plugs are small JST connectors with a polarity you must check
   - No Wi-Fi, so it cannot be an MQTT gateway by itself
@@ -34,3 +35,5 @@ A battery, a panel, an antenna and a box. [Building a Solar Relay Node](/guides/
 ## Check before you plug in
 
 The battery and solar connectors look alike and are not interchangeable. Lithium cells sold with a pre-fitted plug are often wired the opposite way round to what the board expects. Compare the red and black wires with the markings on the board before connecting anything.
+
+Use a 5 V solar panel. RAK's datasheet for the base board says the panel's output must not exceed 5.5 V, or the board can be permanently damaged.

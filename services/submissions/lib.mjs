@@ -168,6 +168,20 @@ export const SPECS = {
 // Kinds that become a content file and a pull request.
 export const KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].collection);
 // Kinds that are only forwarded to the moderators; nothing is published.
+/**
+ * Name of the form's trap field (SubmissionForm.astro renders it off-screen).
+ * People never see it; a bot that fills every input does. Deliberately not a
+ * word a browser or password manager would autofill: the field used to be
+ * called `website`, which they can, and a filled trap is dropped unseen.
+ */
+export const HONEYPOT_FIELD = 'extra_details';
+
+/** True when the payload filled the trap field. */
+export function trippedHoneypot(payload) {
+  const value = isPlainObject(payload) ? payload[HONEYPOT_FIELD] : undefined;
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 export const CONTACT_KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].contactOnly);
 
 // Sveltia CMS lists a pull request in its Workflow view only when the head

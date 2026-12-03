@@ -59,7 +59,7 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
           <span class={difficultyColors[difficulty]}>{difficultyLabel}</span>
           <span class="badge bg-white/20 text-white">{categoryLabel}</span>
           {readingTime && (
-            <span class="text-sm text-primary-200 flex items-center gap-1">
+            <span class="text-sm text-primary-100 flex items-center gap-1">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
@@ -72,7 +72,7 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
         <p class="text-xl text-primary-100">{description}</p>
 
         {(author || lastUpdated) && (
-          <div class="mt-6 text-sm text-primary-200 flex flex-wrap gap-4">
+          <div class="mt-6 text-sm text-primary-100 flex flex-wrap gap-4">
             {author && <span>By {author}</span>}
             {lastUpdated && (
               <span>
@@ -106,7 +106,7 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <div>
-              <h4 class="font-medium text-accent-800 mb-1">{guidesDetail.prerequisitesHeading}</h4>
+              <h2 class="heading-sm text-base font-medium text-accent-800 mb-1">{guidesDetail.prerequisitesHeading}</h2>
               <ul class="text-sm text-accent-700">
                 {prerequisites.map((prereq) => (
                   <li class="flex items-center gap-2">
@@ -135,12 +135,12 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
     {relatedGuides.length > 0 && (
       <section class="section-sm bg-neutral-50 border-t border-neutral-200 no-print">
         <div class="container-narrow">
-          <h3 class="text-xl font-semibold mb-6">{guidesDetail.relatedHeading}</h3>
+          <h2 class="heading-md text-xl font-semibold mb-6">{guidesDetail.relatedHeading}</h2>
           <div class="grid gap-4">
             {relatedGuides.map((related) => (
               <a href={`/guides/${related.id}/`} class="card card-body flex items-center gap-4 hover:border-primary-300 transition-colors">
                 <div class="flex-grow">
-                  <h4 class="font-medium text-neutral-900">{related.data.title}</h4>
+                  <h3 class="heading-sm text-lg font-medium text-neutral-900">{related.data.title}</h3>
                   <p class="text-sm text-neutral-500 line-clamp-1">{related.data.description}</p>
                 </div>
                 <svg class="w-5 h-5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
