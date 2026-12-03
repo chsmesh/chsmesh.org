@@ -6,11 +6,8 @@ order: 1
 featured: true
 priceRange: "$18-25"
 links:
-  - label: "Amazon"
-    url: "https://www.amazon.com/dp/B0BK7XQCPL"
-    type: purchase
-  - label: "AliExpress"
-    url: "https://www.aliexpress.com/item/1005005967763162.html"
+  - label: "Heltec"
+    url: "https://heltec.org/project/wifi-lora-32-v3/"
     type: purchase
   - label: "Documentation"
     url: "https://meshtastic.org/docs/hardware/devices/heltec-automation/lora32/"

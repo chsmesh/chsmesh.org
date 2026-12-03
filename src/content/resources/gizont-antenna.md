@@ -4,20 +4,20 @@ description: "Inexpensive replacement for the antenna that came with your radio,
 category: accessories
 order: 1
 featured: true
-priceRange: "$8-12"
+priceRange: "$12-16"
 links:
   - label: "Amazon"
-    url: "https://www.amazon.com/dp/B09X7PP94P"
+    url: "https://www.amazon.com/dp/B0D3KPFVH3"
     type: purchase
 pros:
   - Often better than the antenna in the box
   - Very affordable
   - SMA connector (common)
-  - Advertised gain of 5 dBi
 cons:
   - Fits SMA only. A radio with just a U.FL socket, such as a bare Heltec V3, also needs an adapter cable
   - Larger than the antenna in the box
   - Not weatherproof
+  - The listing claims 10 dBi. Treat that as marketing; a whip this size is nearer 2 to 3 dBi
 ---
 
 A cheap and easy upgrade. Do not expect miracles from it: a somewhat better antenna adds some range, it does not double it. If the antenna that came with your radio is badly made or tuned for the wrong frequency, the improvement can be bigger. Getting the radio near a window or up high does more than any antenna swap.

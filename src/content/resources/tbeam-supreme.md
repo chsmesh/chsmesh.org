@@ -6,11 +6,8 @@ order: 2
 featured: true
 priceRange: "$45-55"
 links:
-  - label: "Amazon"
-    url: "https://www.amazon.com/dp/B0D3MKVMFQ"
-    type: purchase
-  - label: "AliExpress"
-    url: "https://www.aliexpress.com/item/1005006435808726.html"
+  - label: "LILYGO"
+    url: "https://lilygo.cc/products/t-beam-supreme"
     type: purchase
   - label: "Documentation"
     url: "https://meshtastic.org/docs/hardware/devices/lilygo/tbeam/"

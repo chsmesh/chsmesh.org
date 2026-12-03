@@ -529,8 +529,9 @@ jobs:
 
       - name: Smoke test - image also starts with no mounts at all
         run: |
-          # Production (Komodo) runs the image with a plain `docker run`: no
-          # --read-only and no tmpfs over /tmp. That exposes anything the
+          # Production now runs read-only with tmpfs mounts, from
+          # docker-compose.komodo.yml, but it once ran as a plain `docker run`
+          # and anyone trying the image by hand still does. That exposes anything the
           # build stage left in the image that the unprivileged runtime user
           # cannot use (a root-owned /tmp/nginx.pid once crash-looped
           # production while the tmpfs runs above passed), so exercise it.
