@@ -1,30 +1,51 @@
 # Multi-stage build for chsmesh.org
 #
 # Both base images are pinned by multi-arch manifest digest so a rebuild can
-# never silently pick up a different base image from a mutable tag. Refresh the
-# digests deliberately (docker buildx imagetools inspect node:22-slim) as part
-# of a reviewed dependency bump.
+# never silently pick up a different base image from a mutable tag. Dependabot
+# proposes new digests in a pull request (.github/dependabot.yml); to refresh
+# one by hand, use `docker buildx imagetools inspect node:22-slim`.
 #
 # Stage 1: Build the Astro site
 FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS builder
 
 WORKDIR /app
 
-# Copy package files
+# Copy package files, and the script that checks the install below
 COPY package*.json ./
+COPY scripts/check-lockfile.mjs scripts/
 
 # `npm install --prefer-offline`, not `npm ci`, is deliberate: see commit
 # ea43a3d - `npm ci` reliably OOMs in the constrained build environment, while
-# `npm install` under the 512 MB heap cap below completes. package-lock.json is
-# still committed, so revisit this if the builder ever gets more memory.
-RUN NODE_OPTIONS="--max-old-space-size=512" npm install --prefer-offline && \
-    test -f node_modules/.bin/astro || (echo "ERROR: astro not installed" && exit 1)
+# `npm install` under the 512 MB heap cap below completes. Revisit this if the
+# builder ever gets more memory.
+#
+# Unlike `npm ci`, `npm install` quietly resolves new versions when
+# package.json and package-lock.json disagree. The image has no git, so keep a
+# copy of the lockfile and fail the build if the install changed which
+# packages it names (scripts/check-lockfile.mjs).
+RUN cp package-lock.json /tmp/package-lock.json && \
+    NODE_OPTIONS="--max-old-space-size=512" npm install --prefer-offline && \
+    node scripts/check-lockfile.mjs /tmp/package-lock.json package-lock.json && \
+    rm /tmp/package-lock.json && \
+    (test -f node_modules/.bin/astro || (echo "ERROR: astro not installed" >&2 && exit 1))
 
 # Headless Chromium for the offline PDFs (scripts/build-pdfs.mjs), plus the
 # system libraries and fonts it needs. The version is whatever the pinned
 # playwright-core in package.json asks for. It stays in this stage: the runtime
 # image only receives dist/.
-RUN npx playwright-core install --with-deps chromium-headless-shell
+#
+# `--with-deps` installs those libraries with apt. The base image lists, as a
+# comment in its apt sources, the snapshot.debian.org archive it was built
+# from; switch apt to that snapshot first, so the packages are fixed by the
+# base image digest above and move only when the digest does. The build stops
+# if the base image no longer names its snapshot. A snapshot's signatures
+# expire, hence Check-Valid-Until.
+RUN grep -q '^# http://snapshot\.debian\.org/' /etc/apt/sources.list.d/debian.sources && \
+    sed -i -e '/^URIs: /d' -e 's|^# \(http://snapshot\.debian\.org/\)|URIs: \1|' \
+      /etc/apt/sources.list.d/debian.sources && \
+    printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' \
+      > /etc/apt/apt.conf.d/99snapshot && \
+    npx playwright-core install --with-deps chromium-headless-shell
 
 # Ensure installed binaries are in PATH
 ENV PATH="/app/node_modules/.bin:$PATH"
@@ -75,6 +96,11 @@ RUN nginx -t && rm -rf /tmp/nginx.pid /tmp/nginx-*
 
 # Expose unprivileged HTTP port
 EXPOSE 8080
+
+# The same check the compose files run. 127.0.0.1, not localhost: nginx
+# listens on IPv4 only and busybox wget does not fall back from ::1.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1
 
 # Run runtime container as non-root
 USER nginx
