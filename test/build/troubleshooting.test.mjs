@@ -28,9 +28,11 @@ test('should list every step in the HTML, visible without JavaScript', { skip },
   const html = page();
   assert.ok([...html.matchAll(/data-ts-step=/g)].length >= 40);
   // The script hides steps at run time; nothing may ship already hidden
-  // except the list of answers, which only the script can fill.
+  // except the list of answers and the Back link, which only the script can
+  // fill in.
   const hidden = [...html.matchAll(/<[^>]*\shidden[\s>][^>]*>/g)].map((match) => match[0]);
-  for (const tag of hidden.filter((tag) => tag.includes('ts-') && !tag.includes('data-ts-trail'))) {
+  assert.equal(hidden.filter((tag) => tag.includes('data-ts-back')).length, [...html.matchAll(/data-ts-flow/g)].length, 'one Back link per problem');
+  for (const tag of hidden.filter((tag) => tag.includes('ts-') && !/data-ts-(trail|back)/.test(tag))) {
     assert.fail(`shipped hidden: ${tag}`);
   }
 });

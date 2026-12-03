@@ -22,6 +22,7 @@ export const OFFLINE_PATH = '/offline/';
 const NOT_PRECACHED = ['/admin/', '/status/'];
 
 const TEMPLATE = fileURLToPath(new URL('../sw/service-worker.js', import.meta.url));
+const RETIRED_TEMPLATE = fileURLToPath(new URL('../sw/retired-service-worker.js', import.meta.url));
 
 /** Every file under `dir`, as paths relative to it with forward slashes. */
 function walk(dir, prefix = '') {
@@ -46,6 +47,11 @@ export function precachePages(files) {
     .filter((url) => !NOT_PRECACHED.some((prefix) => url.startsWith(prefix)))
     .sort();
 }
+
+// Hex digits of a file's SHA-256 kept as its revision. The worker hashes the
+// copy it holds and compares the start, so this only has to tell two versions
+// of one page apart.
+const REVISION_LENGTH = 16;
 
 /** dist-relative path of a URL: "%20" in a link is a space in the file name. */
 const toDistPath = (url) => {
@@ -73,7 +79,11 @@ const CONTENT_PHOTO = /^\/_astro\/.*\.(?:png|jpe?g|gif|webp|avif)$/i;
  */
 export function referencedFiles(html) {
   const found = new Set();
-  for (const [, url] of html.matchAll(/(?:src|href)="(\/[^"/][^"?#]*)[^"]*"/g)) {
+  // Astro writes attributes in double quotes today; single quotes and no
+  // quotes are read too, so a change there cannot empty the list unnoticed.
+  for (const [, double, single, bare] of html.matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+    const [, url] = /^(\/[^/?#][^?#]*)/.exec(double ?? single ?? bare) ?? [];
+    if (!url) continue;
     if (CONTENT_PHOTO.test(url)) continue;
     if (url.startsWith('/_astro/') || /\.(?:png|jpe?g|gif|svg|webp|avif|ico|webmanifest)$/i.test(url)) {
       // As the browser will request it: HTML escapes "&" in attributes.
@@ -84,10 +94,13 @@ export function referencedFiles(html) {
 }
 
 /**
- * Everything the worker saves at install, and the fingerprint of it all.
+ * Everything the worker saves at install, the fingerprint of it all, and a
+ * revision for each file whose name does not already say what is in it. The
+ * version is what tells a browser there is something new; the revisions are
+ * what let the worker download only the files that changed.
  *
  * @param {string} distDir
- * @returns {{ urls: string[], version: string, bytes: number }}
+ * @returns {{ urls: string[], revisions: Record<string, string>, version: string, bytes: number }}
  */
 export function precacheList(distDir) {
   const files = walk(distDir);
@@ -133,39 +146,62 @@ export function precacheList(distDir) {
   }
 
   const urls = [...pages, ...[...assets].sort()];
-  const hash = createHash('sha256');
+  // The worker's own code is part of the version: a changed worker then
+  // builds a cache of its own instead of writing into the one the worker it
+  // replaces is still serving from.
+  const hash = createHash('sha256').update(fs.readFileSync(TEMPLATE)).update('\0');
+  /** @type {Record<string, string>} */
+  const revisions = {};
   let bytes = 0;
   for (const url of urls) {
     const body = read(url);
     bytes += body.length;
     hash.update(url).update('\0').update(body).update('\0');
+    if (!url.startsWith('/_astro/')) revisions[url] = createHash('sha256').update(body).digest('hex').slice(0, REVISION_LENGTH);
   }
-  return { urls, version: hash.digest('hex').slice(0, 12), bytes };
+  return { urls, revisions, version: hash.digest('hex').slice(0, 12), bytes };
 }
 
 /**
  * The text of sw.js: the injected constants, then the worker.
  *
- * @param {{ urls: string[], version: string }} precache
+ * @param {{ urls: string[], version: string, revisions?: Record<string, string> }} precache
  * @param {string} [template]
  */
-export function serviceWorkerSource({ urls, version }, template = fs.readFileSync(TEMPLATE, 'utf8')) {
+export function serviceWorkerSource({ urls, version, revisions = {} }, template = fs.readFileSync(TEMPLATE, 'utf8')) {
   return [
     `const VERSION = ${JSON.stringify(version)};`,
     `const PRECACHE = ${JSON.stringify(urls)};`,
     `const OFFLINE_URL = ${JSON.stringify(OFFLINE_PATH)};`,
+    `const REVISIONS = ${JSON.stringify(revisions)};`,
     '',
     template,
   ].join('\n');
 }
 
-/** @returns {import('astro').AstroIntegration} */
-export default function offline() {
+/** The text of the sw.js that removes the worker from visitors' devices. */
+export const retiredServiceWorkerSource = () => fs.readFileSync(RETIRED_TEMPLATE, 'utf8');
+
+/**
+ * @param {{ retired?: boolean }} [options] `retired: true` is how offline
+ *   reading is switched off. Removing this integration is not enough: the
+ *   worker already on a visitor's device would go on serving its saved pages
+ *   whenever they are offline, with nothing left to update it. With `retired`
+ *   the build writes a sw.js that deletes the saved files and unregisters the
+ *   worker (src/sw/retired-service-worker.js). Leave it in place from then on.
+ * @returns {import('astro').AstroIntegration}
+ */
+export default function offline({ retired = false } = {}) {
   return {
     name: 'chsmesh-offline',
     hooks: {
       'astro:build:done': ({ dir, logger }) => {
         const distDir = fileURLToPath(dir);
+        if (retired) {
+          fs.writeFileSync(path.join(distDir, SERVICE_WORKER_PATH), retiredServiceWorkerSource());
+          logger.info('sw.js removes the offline copy from visitors\' devices (retired)');
+          return;
+        }
         const precache = precacheList(distDir);
         fs.writeFileSync(path.join(distDir, SERVICE_WORKER_PATH), serviceWorkerSource(precache));
         logger.info(

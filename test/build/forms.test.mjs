@@ -3,7 +3,7 @@
 // `npm run build` (`npm run test:build`, as CI does).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { HONEYPOT_FIELD } from '../../services/submissions/lib.mjs';
@@ -23,9 +23,17 @@ const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
 /** Opening tags of the named controls, in document order. */
 const controls = (html) => [...html.matchAll(/<(?:input|textarea|select)\b[^>]*>/g)].map((match) => match[0]);
 
-// Every page carries the guide, meetup and resource forms; these two add the
-// build form and the relay host form.
-const PAGES = { 'builds/index.html': ['guide-form', 'meetup-form', 'resource-form', 'build-form'], 'relay-sites/index.html': ['host-form'] };
+// Each form is rendered only on the page that opens it.
+const PAGES = {
+  'guides/index.html': ['guide-form'],
+  'meetups/index.html': ['meetup-form'],
+  'resources/index.html': ['resource-form'],
+  'builds/index.html': ['build-form'],
+  'relay-sites/index.html': ['host-form'],
+};
+/** Every built page, as a path under dist/. */
+const allPages = () => readdirSync(dist, { recursive: true }).filter((path) => path.endsWith('.html'));
+const formIds = (html) => [...html.matchAll(/<form id="([^"]+)"/g)].map((match) => match[1]);
 
 test('should name the trap field what the service looks for, and nothing autofill knows', { skip }, () => {
   for (const [path, ids] of Object.entries(PAGES)) {
@@ -43,14 +51,14 @@ test('should name the trap field what the service looks for, and nothing autofil
 });
 
 test('should render the meetup fields in the order the config lists them', { skip }, () => {
-  const names = controls(form(read('builds/index.html'), 'meetup-form'))
+  const names = controls(form(read('meetups/index.html'), 'meetup-form'))
     .map((tag) => attr(tag, 'name'))
     .filter((name) => name && name !== HONEYPOT_FIELD);
   assert.deepEqual(names, ['title', 'description', 'content', 'date', 'endDate', 'location', 'address', 'lat', 'lng', 'rsvpLink', 'maxAttendees', 'submitterEmail']);
 });
 
 test('should stack paired fields on a phone', { skip }, () => {
-  const html = form(read('builds/index.html'), 'meetup-form');
+  const html = form(read('meetups/index.html'), 'meetup-form');
   const grids = [...html.matchAll(/class="([^"]*\bgrid\b[^"]*)"/g)].map((match) => match[1].split(/\s+/));
   assert.equal(grids.length, 2, 'the dates and the coordinates');
   for (const classes of grids) {
@@ -78,7 +86,7 @@ test('should tie help text, length limits and autofill hints to their fields', {
   const builds = read('builds/index.html');
   const byName = (html) => Object.fromEntries(controls(html).map((tag) => [attr(tag, 'name') ?? attr(tag, 'id'), tag]));
 
-  const meetup = byName(form(builds, 'meetup-form'));
+  const meetup = byName(form(read('meetups/index.html'), 'meetup-form'));
   assert.equal(attr(meetup.date, 'aria-describedby'), 'meetup-form-date-help');
   assert.equal(attr(meetup.submitterEmail, 'autocomplete'), 'email');
 
@@ -100,10 +108,37 @@ test('should tie help text, length limits and autofill hints to their fields', {
 });
 
 test('should give each form a heading the dialog can be named after', { skip }, () => {
-  const builds = read('builds/index.html');
-  for (const id of PAGES['builds/index.html']) {
-    assert.match(builds, new RegExp(`<h2[^>]*\\sid="${id}-heading"[^>]*data-modal-title|<h2[^>]*data-modal-title[^>]*\\sid="${id}-heading"`), id);
+  for (const [path, ids] of Object.entries(PAGES)) {
+    if (path === 'relay-sites/index.html') continue;
+    for (const id of ids) {
+      assert.match(read(path), new RegExp(`<h2[^>]*\\sid="${id}-heading"[^>]*data-modal-title|<h2[^>]*data-modal-title[^>]*\\sid="${id}-heading"`), id);
+    }
   }
   // On its own page the host form sits under an h2 section heading.
   assert.match(read('relay-sites/index.html'), /<h3[^>]*\sid="host-form-heading"/);
+});
+
+test('should render each form only on the page that opens it', { skip }, () => {
+  for (const path of allPages()) {
+    const html = read(path);
+    assert.deepEqual(formIds(html), PAGES[path] ?? [], path);
+    // A page without a form loads neither the form script nor the dialog script.
+    if (!PAGES[path]) assert.doesNotMatch(html, /(SubmissionForm|Modal)\.astro[^"]*\.js/, path);
+    // Every button that opens a dialog has that dialog on its page.
+    for (const match of html.matchAll(/\sdata-modal-open="([^"]+)"/g)) {
+      assert.match(html, new RegExp(`<div id="${match[1]}"[^>]*role="dialog"`), `${path}: ${match[1]}`);
+    }
+  }
+});
+
+test('should not ask Cloudflare for Turnstile until a form is used', { skip }, () => {
+  for (const path of allPages()) {
+    assert.doesNotMatch(read(path), /<script[^>]+challenges\.cloudflare\.com/, `${path} loads Turnstile with the page`);
+  }
+});
+
+test('should load one layout script on a page with nothing else on it', { skip }, () => {
+  const scripts = [...read('404.html').matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(scripts.length, 1, scripts.join(', '));
+  assert.match(scripts[0], /^\/_astro\/Layout\./);
 });

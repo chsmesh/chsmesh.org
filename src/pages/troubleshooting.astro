@@ -46,6 +46,8 @@ for (const flow of flows) {
 }
 
 const isExternal = (href: string) => /^https?:/.test(href);
+// Shown by the script only, once there is a step to go back to.
+const BACK_LABEL = 'Back one step';
 ---
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
@@ -184,6 +186,7 @@ const isExternal = (href: string) => /^https?:/.test(href);
                 </div>
 
                 <p class="ts-controls no-print">
+                  <a href={`#${flow.id}`} data-ts-back hidden>{BACK_LABEL}</a>
                   <a href={`#${flow.id}`}>{page.startOverLabel}</a>
                   <a href="#ts_problems">{page.otherProblemLabel}</a>
                 </p>

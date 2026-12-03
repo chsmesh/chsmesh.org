@@ -12,8 +12,6 @@ lastUpdated: 2026-12-02
 handbook: true
 ---
 
-## Overview
-
 LongFast, the public channel, uses a key that ships with every Meshtastic radio. Anyone can read it. A private channel is a second channel on the same radio with a key that only the people you choose have. Your family's messages still hop across the same Charleston mesh, but the relays carrying them cannot read them.
 
 This takes about ten minutes per group, and it is best done in person, before you need it.

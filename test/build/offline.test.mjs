@@ -4,6 +4,7 @@
 // `npm run build` (`npm run test:build`, as CI does).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -17,8 +18,8 @@ const skip = process.env.REQUIRE_DIST ? false : 'checks dist/ - run `npm run bui
 /** The constants the build injected at the top of dist/sw.js. */
 function workerConfig() {
   const source = readFileSync(join(dist, 'sw.js'), 'utf8');
-  const header = source.split('\n').slice(0, 3).join('\n');
-  return vm.runInNewContext(`${header}\n({ VERSION, PRECACHE, OFFLINE_URL })`);
+  const header = source.split('\n').slice(0, 4).join('\n');
+  return vm.runInNewContext(`${header}\n({ VERSION, PRECACHE, OFFLINE_URL, REVISIONS })`);
 }
 
 const distFile = (url) => {
@@ -44,6 +45,35 @@ test('should save every guide and the core pages for offline use', { skip }, () 
   }
   for (const url of PRECACHE) {
     assert.equal(url.startsWith('/admin/') || url.startsWith('/status/'), false, `${url} should not be saved at install`);
+  }
+});
+
+test('should save the stylesheets and scripts the saved pages load', { skip }, () => {
+  const { PRECACHE } = workerConfig();
+  const saved = new Set(PRECACHE);
+  assert.ok(PRECACHE.some((url) => /^\/_astro\/.+\.css$/.test(url)), 'no stylesheet is saved: offline pages would be unstyled');
+  assert.ok(PRECACHE.some((url) => /^\/_astro\/.+\.js$/.test(url)), 'no script is saved');
+
+  // Found by file name anywhere in the page, not by how the build reads
+  // attributes, so a change in how Astro writes them shows up here.
+  let found = 0;
+  for (const page of PRECACHE.filter((url) => url.endsWith('/'))) {
+    const html = readFileSync(distFile(page), 'utf8');
+    for (const [url] of html.matchAll(/\/_astro\/[\w.@~-]+\.(?:css|js)\b/g)) {
+      found += 1;
+      assert.ok(saved.has(url), `${page} loads ${url}, which is not saved for offline use`);
+    }
+  }
+  assert.ok(found > 0);
+});
+
+test('should give every saved file that is not content-hashed the revision of its bytes', { skip }, () => {
+  const { PRECACHE, REVISIONS } = workerConfig();
+  const unhashed = PRECACHE.filter((url) => !url.startsWith('/_astro/'));
+  assert.deepEqual(Object.keys(REVISIONS).sort(), [...unhashed].sort());
+  for (const url of unhashed) {
+    const digest = createHash('sha256').update(readFileSync(distFile(url))).digest('hex');
+    assert.ok(REVISIONS[url].length >= 16 && digest.startsWith(REVISIONS[url]), `${url} has the wrong revision`);
   }
 });
 

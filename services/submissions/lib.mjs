@@ -596,7 +596,7 @@ function codeSpan(value) {
   return `${fence}${pad}${text.replace(/\|/g, '\\|')}${pad}${fence}`;
 }
 
-export function summarise(kind, data) {
+export function summarise(_kind, data) {
   const rows = [];
   for (const [key, value] of Object.entries(data)) {
     if (key === 'submitterEmail' || key === 'content') continue;

@@ -4,20 +4,32 @@
 
 CHS Mesh is an Astro-based static website for Charleston's Meshtastic community. It showcases live network status, community meetups, educational guides, and hardware resources. The site emphasizes off-grid communication and community-driven content.
 
-**Tech Stack**: Astro 7, Tailwind CSS 4, TypeScript, Markdown (content)
+**Tech Stack**: Astro 7, Tailwind CSS 4, TypeScript, Markdown (content). `package.json` is the source for exact versions.
+
+Besides the static site there are two small Node services with no dependencies, each with its own Dockerfile, which nginx proxies under `/api/`:
+- `services/submissions/`: the public submission forms and CMS sign-in (`docs/cms-and-submissions.md`).
+- `services/status/`: the MQTT collector behind `/status` (`docs/status.md`).
+
+### Astro 7 specifics (`astro.config.mjs`)
+- **Node floor**: `engines.node` is `>=22.23.4`. CI and the Docker images run Node 22.
+- **Markdown processor**: `markdown.processor` is `unified({ rehypePlugins })` from `@astrojs/markdown-remark`, because the site's rehype plugins (`src/utils/rehypePlugins.mjs`) need the remark/rehype pipeline and not Astro's default processor. Add a rehype plugin to that list, not to a top-level `markdown.rehypePlugins`.
+- **`compressHTML: true`** is set on purpose: Astro 7's default (`'jsx'`) strips the whitespace between inline elements, and the templates rely on it being kept.
+- **`trailingSlash: 'always'`**: internal links end in `/`.
+- **No inline scripts**: `vite.build.assetsInlineLimit: 0` keeps scripts external because the CSP is `script-src 'self'`. Never add an inline `<script>` body or an inline event handler; CI fails the build if `dist/` contains one.
+- **Images**: `passthroughImageService()`, so there is no `sharp` and no build-time resizing.
 
 ## Architecture & Data Flow
 
 ### Content Collections (Astro Content API)
 Content is organized in `src/content/` with schema validation in `src/content.config.ts`:
 - **meetups**: Community events with dates, locations, optional coordinates for map display. `src/content/meetups/` exists (kept in git by a `.gitkeep`) but holds no entries yet — add the first `.md` file there.
-- **guides**: Tutorials with difficulty levels (beginner/intermediate/advanced) and categories (getting-started, hardware, software, network, troubleshooting). 4 entries in `src/content/guides/`.
-- **resources**: Hardware device specifications and community links. 7 entries in `src/content/resources/`.
+- **guides**: Tutorials with difficulty levels (beginner/intermediate/advanced) and categories (getting-started, preparedness, hardware, software, network, troubleshooting). Optional `readingTime`, `prerequisites`, `lastUpdated`, `meshSettings` (shows the local mesh settings card from `global/mesh.md`) and `handbook` (includes the guide in `/handbook/`). There is no `featured` field on guides.
+- **resources**: Hardware specifications and community links, in `src/content/resources/`.
 - **glossary**: JSON files, one per term (`term`, `definition` ≤ 200 chars, optional `explanation`, `aliases`, `related`). Rendered at `/glossary/`; the file name is the entry's anchor. `astro.config.mjs` reads them with `loadGlossaryTerms()` (`src/utils/glossary.mjs`) and passes them to `rehypeGlossaryLinks`, which links the first mention of each term or alias in guide markdown (never in headings, code or existing links).
 - **troubleshooting**: JSON files, one per starting problem, rendered at `/troubleshooting/`; the file name is the problem's anchor. Each holds `steps` (`question` with `yes`/`no`, `fix` with an optional `next`, `ask`) that point at each other by `id`. The schema runs `validateFlow()` (`src/utils/troubleshooting.mjs`), which rejects a dangling id, a loop, or an unreachable step. Every step is in the HTML with the answers as anchor links, so the page works without JavaScript; `src/utils/troubleshooterClient.mjs` only narrows it to one step at a time. Change the tree in the JSON, never in the page.
 - **taxonomies**: Display labels, descriptions, and icons for guide categories/difficulties, resource categories, and meetup statuses/badges. A single entry, `src/content/taxonomies/default.md`, read through `src/utils/taxonomy.ts`.
-- **builds**: Member build gallery (`/builds/`). Entries in `src/content/builds/`, photos in `src/assets/builds/` referenced relative to the entry and validated with the `image()` schema helper. No entries yet.
-- **global**: Site metadata and per-page copy — 17 Markdown files in `src/content/global/`: `site.md`, `navigation.md`, `footer.md`, `home.md`, `about.md`, `relay-sites.md`, `status.md`, `builds.md`, `guides.md`, `guides-detail.md`, `handbook.md`, `offline.md`, `glossary.md`, `troubleshooting.md`, `meetups.md`, `meetups-detail.md`, `resources.md`. The schema is a discriminated union on the `type` frontmatter field, so each file must declare its `type`.
+- **builds**: Member build gallery (`/builds/`). Entries in `src/content/builds/`, photos in `src/assets/builds/` referenced relative to the entry and validated with the `image()` schema helper. No entries yet, and `src/assets/builds/` does not exist until the first build adds it.
+- **global**: Site metadata and per-page copy, as Markdown files in `src/content/global/`: site settings (`site.md`, `navigation.md`, `footer.md`), the local mesh settings (`mesh.md`), and one file per page. The schema is a discriminated union on the `type` frontmatter field, so each file must declare its `type`.
 
 ### Page Generation
 - Static routes: `src/pages/` → predictable URLs (index.astro → /, about.astro → /about)
@@ -35,10 +47,11 @@ Content is organized in `src/content/` with schema validation in `src/content.co
 
 ### Adding Content
 1. Create markdown file in `src/content/{collection}/` with YAML frontmatter matching schema
-2. For guides: Must include `title`, `description`, `difficulty`, `category`, `order` (determines page sort)
-3. For meetups: Must include `title`, `date`, `endDate` (optional), `location`, `coordinates` (optional, for map)
+2. For guides: Must include `title`, `description`, `difficulty`, `category`; `order` determines page sort (default 0)
+3. For meetups: Must include `title`, `date`, `location`, `description`; `endDate` and `coordinates` (for the map) are optional
 4. Markdown content uses standard GFM syntax; rendered via Astro's render() function
 5. Build automatically generates pages; no manual registration needed
+6. A new field needs three edits that stay in step: the zod schema in `src/content.config.ts`, the CMS field in `public/admin/config.yml`, and the content files
 
 ### Adding Components
 - All components in `src/components/` use .astro format (not JSX/React)
@@ -50,9 +63,15 @@ Content is organized in `src/content/` with schema validation in `src/content.co
 ### Development Commands
 ```bash
 npm run dev        # Start localhost:4321 with hot reload
-npm test           # node --test — security/config suites under test/
+npm test           # node --test — every suite under test/ (the test/build/ ones skip themselves)
+npm run test:site  # the site and security suites only (what the CI `site` job runs)
+npm run test:build # checks dist/ itself; run after `npm run build`
+npm run test:submissions   # services/submissions
+npm run test:status        # services/status
 npm run check      # astro check — types plus content-collection schemas
 npm run build      # Generate dist/ for production (also emits sitemap-index.xml)
+npm run build:pdf  # print the guide and handbook PDFs into dist/downloads/
+npm run check:links        # internal link check of dist/ (needs lychee installed)
 npm run preview    # Test built site locally
 npm run astro ...  # Pass through Astro CLI commands
 ```
@@ -68,9 +87,9 @@ npm run astro ...  # Pass through Astro CLI commands
 ## Project-Specific Conventions
 
 ### Content Frontmatter Patterns
-- Dates use ISO format (e.g., `2026-02-15`) and are coerced to JS Date objects via schema
+- Dates use ISO format. A meetup's `date` and `endDate` without a UTC offset are Charleston time (`"2026-02-15T18:00"`); a date on its own is an all-day meetup. See `parseMeetupDate` in `src/utils/meetupDates.mjs`
 - Difficulty badges: `badge-beginner` (green), `badge-intermediate` (yellow), `badge-advanced` (red)
-- Featured items: Use `featured: true` in frontmatter to highlight on index/listing pages
+- Featured items: `featured: true` sorts a resource first and highlights it, and puts a build on the home page. Guides have no such field, and no page reads a meetup's `featured`
 - Ordering: `order` field controls sort precedence in collections (lower = earlier in list)
 
 ### Layout Structure
@@ -83,7 +102,7 @@ npm run astro ...  # Pass through Astro CLI commands
 - Category/difficulty/status labels: resolve them through `getTaxonomyLabels()` in `src/utils/taxonomy.ts`, which reads `src/content/taxonomies/default.md`. Never hand-write a local lookup object — component-private maps drifted from the authored taxonomy (a card said "Device" where the taxonomy says "Devices"). Cards resolve their own labels, so pages do not drill taxonomy props through them
 - Upcoming vs. past meetups: use `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetups.ts`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event that has started but not ended still counts as upcoming; a bare `data.date >= now` test would drop it from the listing mid-event. The pages are static, so also emit `data-ends-at` and the `data-meetup-*` attributes described in `src/utils/meetupStatusClient.mjs`, which re-decides past/upcoming in the browser
 - Page copy: load it with `getGlobal(id, type)` from `src/utils/global.ts` rather than `getEntry('global', id)` plus `?? ''` fallbacks. It throws on a missing entry or a `type` mismatch, so an authoring mistake fails the build instead of rendering a blank heading
-- CTA buttons: build the class with `getCtaClass(variant, size?)` from `src/utils/cta.ts` rather than hand-writing `btn-*` classes. The about, guides, home, meetups, and resources pages do this
+- CTA buttons: build the class with `getCtaClass(variant, size?)` from `src/utils/cta.ts` rather than hand-writing `btn-*` classes
 - Relay host offers: the form on `/relay-sites/` uses the contact-only `host` kind, which the submissions service forwards to the moderators' Discord and never writes to the repository. Never add a street address field to it, and keep `areas.items` in `relay-sites.md` at neighborhood level
 
 ## Common Patterns & Examples
@@ -161,4 +180,4 @@ Badge *color* classes (`badge-beginner` / `badge-intermediate` /
 - Collection queries return empty? Confirm markdown files are in `src/content/{collection}/` directory with correct schema
 
 ---
-**Last Updated**: September 2026 | **Astro Version**: 5.16.11 (from `package.json`)
+Version numbers are deliberately not repeated here: read them from `package.json`.

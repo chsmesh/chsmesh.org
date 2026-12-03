@@ -63,7 +63,7 @@
         "Hold the phone within a few feet of the radio.",
         "Close anything else that might be connected to it: the app on another phone or tablet, or a browser tab with the web client. A radio accepts one Bluetooth connection at a time.",
         "Restart the radio.",
-        "If you turned on WiFi on the radio, that turned Bluetooth off on most boards. Connect over USB and turn WiFi off again."
+        "If you turned on Wi-Fi on the radio, that turned Bluetooth off on most boards. Connect over USB and turn Wi-Fi off again."
       ],
       "next": "pairing"
     },
@@ -119,7 +119,7 @@
         "Your phone model and its Android or iOS version",
         "The Meshtastic app version",
         "Your radio model and firmware version",
-        "How you are connecting: Bluetooth, USB or WiFi",
+        "How you are connecting: Bluetooth, USB or Wi-Fi",
         "Where exactly it stops, and any error text the app shows"
       ]
     }

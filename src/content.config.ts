@@ -9,7 +9,14 @@ import { validateFlow } from './utils/troubleshooting.mjs';
 // Every collection is a folder under src/content/. A markdown entry's id is its
 // file name without the extension, slugified (lower-cased, punctuation
 // dropped); it is the entry's URL slug.
-const markdown = (folder: string) => glob({ pattern: '**/[^_]*.md', base: `./src/content/${folder}` });
+const markdown = (folder: string, base = './src/content') => glob({ pattern: '**/[^_]*.md', base: `${base}/${folder}` });
+// The meetups and builds collections can be empty, and then nothing renders
+// their detail pages, cards or share images. `npm run test:fixtures` sets
+// CONTENT_FIXTURES=1 and builds into dist-fixtures/ with the entries in
+// test/fixtures/content/ in place of those two folders, so they are rendered
+// and checked. Nothing else sets the flag, so fixtures never reach dist/.
+const FIXTURES_BASE = './test/fixtures/content';
+const withFixtures = (folder: string) => markdown(folder, process.env.CONTENT_FIXTURES === '1' ? FIXTURES_BASE : undefined);
 // A JSON entry's id is its file name exactly, minus the extension: it is the
 // entry's anchor on its page, and src/utils/glossary.mjs builds links from the
 // file name without slugifying it.
@@ -46,7 +53,7 @@ const meetupDate = z.string().transform((value, ctx) => {
 // schema runs, which loses whether the author wrote an offset. This puts the
 // text from the file back, so quoted and unquoted dates mean the same thing.
 const meetupsLoader = (): Loader => {
-  const loader = markdown('meetups');
+  const loader = withFixtures('meetups');
   return {
     ...loader,
     load: (context) =>
@@ -165,7 +172,7 @@ const resources = defineCollection({
 // width and height on every <img>). Entries arrive through the public form
 // (services/submissions, which strips photo metadata) or the CMS.
 const builds = defineCollection({
-  loader: markdown('builds'),
+  loader: withFixtures('builds'),
   schema: ({ image }) =>
     z.object({
       title: z.string(),
@@ -306,9 +313,9 @@ const troubleshooting = defineCollection({
         )
         .min(1),
     })
-    .superRefine((flow, ctx) => {
-      for (const message of validateFlow(flow)) {
-        ctx.addIssue({ code: 'custom', message, path: ['steps'] });
+    .check((ctx) => {
+      for (const message of validateFlow(ctx.value)) {
+        ctx.issues.push({ code: 'custom', message, path: ['steps'], input: ctx.value });
       }
     }),
 });
@@ -563,7 +570,12 @@ const global = defineCollection({
         heading: z.string(),
         links: z.array(linkSchema).default([]),
       }),
+      // Shown in place of the numbers when the service does not answer.
       unavailable: z.object({ heading: z.string(), body: z.string() }),
+      // Button in that notice (and the offline one) that asks again.
+      retryLabel: z.string(),
+      // Shown instead when the visitor's device has no connection.
+      offline: z.object({ heading: z.string(), body: z.string() }),
       // Shown when the service answers but is not receiving uploads.
       paused: z.object({ heading: z.string(), body: z.string() }),
     }),
@@ -681,6 +693,19 @@ const global = defineCollection({
       }),
       alsoKnownAsLabel: z.string(),
       relatedLabel: z.string(),
+      // Accessible name of the A-Z bar.
+      indexLabel: z.string(),
+      // The link at the end of the A-Z bar.
+      backToTopLabel: z.string(),
+      // The search box above the list (src/utils/glossaryClient.mjs).
+      search: z.object({
+        label: z.string(),
+        placeholder: z.string(),
+        // `{count}` and `{total}` are replaced with numbers.
+        count: z.string(),
+        // Shown when nothing matches.
+        empty: z.string(),
+      }),
       empty: z.object({
         heading: z.string(),
         body: z.string(),
@@ -725,6 +750,8 @@ const global = defineCollection({
     z.object({
       type: z.literal('guides-detail'),
       backLabel: z.string(),
+      // First link of the breadcrumb, to the guides index.
+      breadcrumbLabel: z.string(),
       prerequisitesHeading: z.string(),
       relatedHeading: z.string(),
       // The "Download PDF" button in the guide header.
@@ -786,6 +813,11 @@ const global = defineCollection({
       indicatorLabel: z.string(),
       // Strip under the header while the browser has no connection.
       bannerText: z.string(),
+      // Strip under the header when the device is online but the site was
+      // slow or failing, so the visitor got a saved copy or the offline page.
+      slowSavedText: z.string(),
+      slowUnsavedText: z.string(),
+      retryLabel: z.string(),
     }),
     z.object({
       type: z.literal('meetups'),

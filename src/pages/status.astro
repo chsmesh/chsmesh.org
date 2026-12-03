@@ -22,13 +22,17 @@ const mapCta = page.map.cta && {
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
   <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size ?? 'small'}>
-    <p class="mt-4 text-sm text-white/90" data-status="updated" aria-live="polite">Loading live status…</p>
+    <p class="mt-4 text-sm text-white/90" data-status="updated" aria-live="polite" tabindex="-1">Loading live status…</p>
   </Hero>
 
-  <!-- Stats Bar -->
-  <section class="bg-white border-b border-neutral-200">
+  <!--
+    Stats Bar. When the service cannot be reached before anything was shown,
+    the script swaps the tiles for the notice below and keeps the bar's height,
+    so nothing under it moves.
+  -->
+  <section class="bg-white border-b border-neutral-200 flex flex-col justify-center" data-status="band">
     <div class="container-wide" style="padding-top: 1rem; padding-bottom: 1rem;">
-      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center" data-status="stats">
         {stats.map((stat) => (
           <div>
             <div class="text-2xl font-bold text-primary-600" data-stat={stat.key}>–</div>
@@ -36,16 +40,28 @@ const mapCta = page.map.cta && {
           </div>
         ))}
       </div>
+      <div data-status="notice" hidden>
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-6">
+          <div data-status="unavailable">
+            <h2 class="heading-md text-lg font-semibold mb-1">{page.unavailable.heading}</h2>
+            <p class="text-sm text-neutral-600">{page.unavailable.body}</p>
+          </div>
+          <div data-status="offline" hidden>
+            <h2 class="heading-md text-lg font-semibold mb-1">{page.offline.heading}</h2>
+            <p class="text-sm text-neutral-600">{page.offline.body}</p>
+          </div>
+          <!-- Never `disabled`, which would drop keyboard focus; the script
+               sets aria-disabled while a try is under way. -->
+          <button type="button" class="btn-primary btn-sm shrink-0 self-start md:self-center aria-disabled:opacity-60" data-status="retry">
+            {page.retryLabel}
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" data-status="main">
     <div class="container-wide space-y-8">
-      <div class="card card-body bg-primary-50 border-primary-200 hidden" data-status="unavailable" role="status">
-        <h2 class="heading-md text-lg font-semibold mb-2">{page.unavailable.heading}</h2>
-        <p class="text-sm text-neutral-600">{page.unavailable.body}</p>
-      </div>
-
       <div class="card card-body bg-primary-50 border-primary-200 hidden" data-status="paused" role="status">
         <h2 class="heading-md text-lg font-semibold mb-2">{page.paused.heading}</h2>
         <p class="text-sm text-neutral-600">{page.paused.body}</p>
@@ -53,8 +69,38 @@ const mapCta = page.map.cta && {
 
       <p class="text-sm text-neutral-500">{page.scope}</p>
 
+      <!--
+        Shown only with the notice above, when the blocks below (the usual
+        list of other maps among them) are hidden. A block of its own, so the
+        usual one is not seen jumping up the page.
+      -->
+      {externalMaps.length > 0 && (
+        <div class="card card-body" data-status="elsewhere" hidden>
+          <h2 class="text-xl font-semibold mb-3">{page.externalMaps.heading}</h2>
+          <ul class="space-y-2 text-sm">
+            {externalMaps.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  target={link.external ? '_blank' : undefined}
+                  rel={link.external ? 'noopener noreferrer' : undefined}
+                  class="hover:text-primary-700 transition-colors"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <!--
+        Each block marked data-live is filled by the renderer of that name. The
+        script hides one whose renderer failed, and all of them when there is
+        no data to show.
+      -->
       <!-- Infrastructure -->
-      <div class="card overflow-hidden">
+      <div class="card overflow-hidden" data-live="infrastructure">
         <div class="card-body border-b border-neutral-200">
           <h2 class="text-xl font-semibold">{page.infrastructure.heading}</h2>
           <p class="text-sm text-neutral-500">{page.infrastructure.body}</p>
@@ -76,9 +122,9 @@ const mapCta = page.map.cta && {
         </div>
       </div>
 
-      <div class="grid lg:grid-cols-3 gap-8">
+      <div class="grid lg:grid-cols-3 gap-8" data-live-group>
         <!-- Activity -->
-        <div class="card card-body lg:col-span-2">
+        <div class="card card-body lg:col-span-2" data-live="hourly">
           <h2 class="text-xl font-semibold">{page.activity.heading}</h2>
           <p class="text-sm text-neutral-500 mb-4">{page.activity.body}</p>
           <div class="flex items-end gap-1 h-40" data-status="hourly" role="img" aria-label="Packets per hour, last 24 hours"></div>
@@ -86,16 +132,16 @@ const mapCta = page.map.cta && {
         </div>
 
         <!-- Hops -->
-        <div class="card card-body">
+        <div class="card card-body" data-live="hops">
           <h2 class="text-xl font-semibold">{page.hops.heading}</h2>
           <p class="text-sm text-neutral-500 mb-4">{page.hops.body}</p>
           <ul class="space-y-2 text-sm" data-status="hops"></ul>
         </div>
       </div>
 
-      <div class="grid lg:grid-cols-3 gap-8">
+      <div class="grid lg:grid-cols-3 gap-8" data-live-group>
         <!-- Map -->
-        <div class="card overflow-hidden lg:col-span-2">
+        <div class="card overflow-hidden lg:col-span-2" data-live="map">
           <div
             id="status-map"
             class="map-container bg-neutral-100 isolate"
@@ -116,7 +162,7 @@ const mapCta = page.map.cta && {
 
         <div class="space-y-8">
           <!-- Gateways -->
-          <div class="card card-body">
+          <div class="card card-body" data-live="gateways">
             <h2 class="text-xl font-semibold">{page.gateways.heading}</h2>
             <p class="text-sm text-neutral-500 mb-4">{page.gateways.body}</p>
             <ul class="space-y-2 text-sm" data-status="gateways"></ul>
@@ -149,7 +195,7 @@ const mapCta = page.map.cta && {
       </div>
 
       <!-- Nodes -->
-      <div>
+      <div data-live="nodes">
         <h2 class="text-xl font-semibold mb-4">{page.nodes.heading}</h2>
         <div class="card overflow-hidden">
           <div class="overflow-x-auto">
@@ -176,6 +222,7 @@ const mapCta = page.map.cta && {
 <script>
   import L from 'leaflet';
   import 'leaflet/dist/leaflet.css';
+  import { fetchSummary, renderEach, startPolling } from '../utils/statusClient.mjs';
 
   type Infra = {
     id: string; name: string; area: string | null; role: string | null; status: 'up' | 'stale' | 'down' | 'unseen';
@@ -356,9 +403,9 @@ const mapCta = page.map.cta && {
         popup.append(el('strong', '', n.name ?? n.id), el('div', '', `${n.role ?? 'unknown role'} · ${ago(n.lastHeard)}`));
         return L.circleMarker([n.pos!.lat, n.pos!.lon], {
           radius: n.infrastructure ? 8 : 6,
-          color: '#ffffff',
+          // Colours come from the stylesheet (.map-marker), so they follow the theme.
+          className: n.infrastructure ? 'map-marker map-marker-infra' : 'map-marker',
           weight: 2,
-          fillColor: n.infrastructure ? '#3b82f6' : '#9ca3af',
           fillOpacity: 0.9,
         })
           .bindPopup(popup)
@@ -379,35 +426,105 @@ const mapCta = page.map.cta && {
     s.collector?.mqtt !== 'connected' ||
     (s.lastMessageAt !== null && Date.parse(s.generatedAt) - Date.parse(s.lastMessageAt) > PAUSED_AFTER_MS);
 
-  async function refresh() {
-    const updated = $('updated');
-    const unavailable = $('unavailable');
-    const paused = $('paused');
-    try {
-      const res = await fetch('/api/status/summary', { headers: { accept: 'application/json' } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const s: Summary = await res.json();
-      unavailable?.classList.add('hidden');
-      paused?.classList.toggle('hidden', !isPaused(s));
-      renderStats(s);
-      renderInfrastructure(s);
-      renderHourly(s);
-      renderHops(s);
-      renderGateways(s);
-      renderNodes(s);
-      renderMap(s);
-      if (updated) {
-        updated.textContent = s.lastMessageAt
-          ? `Updated ${new Date(s.generatedAt).toLocaleTimeString()} · last upload ${ago(s.lastMessageAt)}`
-          : `Updated ${new Date(s.generatedAt).toLocaleTimeString()} · waiting for the first upload`;
-      }
-    } catch {
-      unavailable?.classList.remove('hidden');
-      paused?.classList.add('hidden');
-      if (updated) updated.textContent = 'Live status unavailable';
+  const updated = $('updated');
+  const band = $('band');
+  const main = $('main');
+  const statsGrid = $('stats');
+  const notice = $('notice');
+  const retry = $('retry');
+  const paused = $('paused');
+  const elsewhere = $('elsewhere');
+  const liveBlocks = () => document.querySelectorAll<HTMLElement>('[data-live], [data-live-group]');
+  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  // One renderer per block; `stats` fills the tiles in the bar.
+  const renderers: Record<string, (s: Summary) => void> = {
+    stats: renderStats,
+    infrastructure: renderInfrastructure,
+    hourly: renderHourly,
+    hops: renderHops,
+    gateways: renderGateways,
+    nodes: renderNodes,
+    map: renderMap,
+  };
+
+  // When the page last showed an answer from the service, as the visitor's
+  // clock time. Empty until the first one.
+  let shownAt = '';
+
+  function showData(s: Summary) {
+    if (notice) notice.hidden = true;
+    if (statsGrid) statsGrid.hidden = false;
+    band?.classList.replace('bg-primary-50', 'bg-white');
+    if (band) band.style.minHeight = '';
+    if (main) main.style.minHeight = '';
+    // Shown before rendering: the map cannot size itself while it is hidden.
+    liveBlocks().forEach((block) => (block.hidden = false));
+    if (elsewhere) elsewhere.hidden = true;
+    map?.invalidateSize();
+
+    const failed = renderEach(renderers, s, (name, error) => console.error(`Status: could not show "${name}"`, error));
+    if (failed.includes('stats')) document.querySelectorAll('[data-stat]').forEach((node) => (node.textContent = '–'));
+    document.querySelectorAll<HTMLElement>('[data-live]').forEach((block) => {
+      block.hidden = failed.includes(block.dataset.live ?? '');
+    });
+    paused?.classList.toggle('hidden', !isPaused(s));
+
+    shownAt = time(s.generatedAt);
+    if (updated) {
+      updated.textContent =
+        `Updated ${new Date(s.generatedAt).toLocaleTimeString()} · ` +
+        (s.lastMessageAt ? `last upload ${ago(s.lastMessageAt)}` : 'waiting for the first upload') +
+        (failed.length ? ' · some sections could not be shown' : '');
     }
   }
 
-  refresh();
-  setInterval(refresh, 60_000);
+  function showFailure() {
+    const offline = navigator.onLine === false;
+    // A refresh that fails leaves the last answer up, with its time.
+    if (shownAt) {
+      if (updated) updated.textContent = `${offline ? 'You are offline' : 'Could not refresh'} · showing the picture from ${shownAt}`;
+      return;
+    }
+    if (updated) updated.textContent = offline ? 'You are offline' : 'Live status unavailable';
+    const unavailable = $('unavailable');
+    const offlineNote = $('offline');
+    if (unavailable) unavailable.hidden = offline;
+    if (offlineNote) offlineNote.hidden = !offline;
+    if (!notice || !notice.hidden) return;
+
+    // Nothing to show: put the notice where the tiles were and take the empty
+    // tables, charts and map away. The bar keeps its height and the section
+    // still reaches the bottom of the screen, so what stays does not jump.
+    if (band) band.style.minHeight = `${band.offsetHeight}px`;
+    if (main) main.style.minHeight = `${Math.max(0, window.innerHeight - (main.getBoundingClientRect().top + window.scrollY))}px`;
+    band?.classList.replace('bg-white', 'bg-primary-50');
+    if (statsGrid) statsGrid.hidden = true;
+    notice.hidden = false;
+    liveBlocks().forEach((block) => (block.hidden = true));
+    if (elsewhere) elsewhere.hidden = false;
+    paused?.classList.add('hidden');
+  }
+
+  async function refresh() {
+    try {
+      showData((await fetchSummary('/api/status/summary')) as Summary);
+    } catch {
+      showFailure();
+    }
+  }
+
+  const poller = startPolling({ refresh });
+
+  const retryLabel = retry?.textContent ?? '';
+  retry?.addEventListener('click', async () => {
+    if (retry.getAttribute('aria-disabled') === 'true') return;
+    retry.setAttribute('aria-disabled', 'true');
+    retry.textContent = 'Checking…';
+    await poller.refreshNow();
+    retry.removeAttribute('aria-disabled');
+    retry.textContent = retryLabel;
+    // The button goes away with the notice; keep focus on the page.
+    if (notice?.hidden && document.activeElement === retry) updated?.focus();
+  });
 </script>

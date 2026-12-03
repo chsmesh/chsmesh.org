@@ -2,6 +2,9 @@
 import Layout from '../../layouts/Layout.astro';
 import Hero from '../../components/Hero.astro';
 import GuideCard from '../../components/GuideCard.astro';
+import Modal from '../../components/Modal.astro';
+import SubmissionForm from '../../components/SubmissionForm.astro';
+import { guideFormConfig } from '../../components/formConfigs';
 import { getCollection } from 'astro:content';
 import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
@@ -185,4 +188,8 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
       </a>
     </div>
   </section>
+
+  <Modal id="guide-modal" size="xl">
+    <SubmissionForm config={guideFormConfig} />
+  </Modal>
 </Layout>

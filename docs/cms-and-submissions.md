@@ -41,13 +41,14 @@ exactly `https://chsmesh.org/admin/` and not another hostname.
 | Guides | `src/content/guides/*.md` | Markdown body, category, difficulty, prerequisites |
 | Glossary | `src/content/glossary/*.json` | Term, short definition (also the tooltip in guides), aliases, related terms. Terms and aliases are linked automatically at their first mention in each guide |
 | Troubleshooting | `src/content/troubleshooting/*.json` | The decision trees at `/troubleshooting/`, one entry per problem. Steps are questions, fixes, or "ask in Discord", and point at each other by ID. The pull request's checks fail if a step leads nowhere, loops, or cannot be reached |
-| Resources | `src/content/resources/*.md` | Links to devices, software, firmware, communities |
+| Resources | `src/content/resources/*.md` | Links to radios, accessories, software, firmware, communities |
 | Builds | `src/content/builds/*.md`, photos in `src/assets/builds/` | The member build gallery at `/builds/`. One to six photos; the first is the cover. Tick **Featured** to show a build on the home page |
 | Taxonomies | `src/content/taxonomies/*` | The allowed categories and difficulties |
-| Site settings | `src/content/global/*` | Site links, navigation, footer, and each page's copy, including the areas that need coverage on the relay sites page |
+| Site settings | `src/content/global/*` | Site links, navigation, footer, the local mesh settings shown in guides, and each page's copy, including the areas that need coverage on the relay sites page |
 
 Images uploaded through the CMS go to `public/images/` and are referenced as
-`/images/<file>`. Build photos are the exception: they go to
+`/images/<file>`. Neither that folder nor `src/assets/builds/` exists until
+the first upload creates it. Build photos are the exception: they go to
 `src/assets/builds/` and the entry refers to them by a path relative to
 itself (`../../assets/builds/<file>`).
 
@@ -92,8 +93,8 @@ show the same branch.
 
 ## Reviewing public submissions
 
-The submission forms on the site (submit a guide, suggest a meetup,
-share a resource, share a build) do not require an account. Each submission becomes
+The submission forms on the site (submit a guide, submit a meetup,
+submit a resource, share a build) do not require an account. Each submission becomes
 a pull request opened by the submissions service, in the same shape the CMS
 uses for its own drafts, so you can review it either in the CMS Workflow view
 or on GitHub.
@@ -136,8 +137,8 @@ cleaned twice before they reach this public repository:
 
 The pull request's table lists each photo's type, size and dimensions. None
 of this can see what is *in* a photo, which is what the extra items on the
-review checklist are for: look for house numbers, street signs, licence
-plates, a recognisable view of a home, and people. If a photo should not be
+review checklist are for: look for house numbers, street signs, license
+plates, a recognizable view of a home, and people. If a photo should not be
 published, delete it from the entry (and its file from the branch) before
 merging.
 
@@ -221,10 +222,12 @@ Three layers reduce spam before it reaches the queue:
 ## Setup and operations
 
 The site remains fully static. nginx serves the built HTML and proxies a
-single path prefix, `/api/`, to a small Node service on the same Docker
-network. That service handles form submissions and the GitHub sign-in for the
-CMS. It has no dependencies beyond Node 22 and lives in
-`services/submissions/`.
+single path prefix, `/api/`, to two small Node services on the same Docker
+network. The submissions service handles form submissions and the GitHub
+sign-in for the CMS. It has no dependencies beyond Node 22 and lives in
+`services/submissions/`. The status service (`services/status/`) answers
+`/api/status/` for the Network Status page and is covered in
+[status.md](status.md).
 
 ### Configuration reference
 
@@ -257,10 +260,10 @@ Runtime values are read by the submissions service when it starts.
 1. **Service token.** Create a fine-grained personal access token (or a
    GitHub App installation token) for `chsmesh/chsmesh.org` with **Contents:
    read and write** and **Pull requests: read and write**. Put it in
-   `GITHUB_TOKEN`. For an organisation repository, the organisation must
+   `GITHUB_TOKEN`. For an organization repository, the organization must
    allow fine-grained tokens and the token must be granted access to the
-   organisation. Fine-grained tokens expire within a year, so note the date.
-2. **OAuth App for the CMS.** In the organisation's developer settings,
+   organization. Fine-grained tokens expire within a year, so note the date.
+2. **OAuth App for the CMS.** In the organization's developer settings,
    create an OAuth App with homepage `https://chsmesh.org` and authorization
    callback URL `https://chsmesh.org/api/auth/callback`. Put the client id
    and secret in the two `GITHUB_OAUTH_*` variables. GitHub accepts one
@@ -268,7 +271,7 @@ Runtime values are read by the submissions service when it starts.
    [Local development](#local-development)).
 3. **Labels.** Create `submission`, `guide`, `meetup`, `resource` and `build`.
    GitHub creates any missing label the first time the service applies it, so
-   this is only for colours and descriptions. The service also applies
+   this is only for colors and descriptions. The service also applies
    `cms/pending_review`; the CMS manages the `cms/` labels from then on. If
    labelling fails twice the pull request is still opened and the Discord
    notice says so, but it will not appear in the CMS until someone adds
@@ -295,21 +298,23 @@ Cloudflare's public test key, which always passes.
 
 ### Deploying the service
 
-`docker-compose.yml` runs both containers for development and is the
-reference for the production configuration. The `submissions` container:
+`docker-compose.yml` runs the three containers (site, submissions and
+status) for development and is the reference for the production
+configuration. The `submissions` container:
 
 - is built from `services/submissions/Dockerfile` (Node 22 on Alpine, runs as
   the `node` user);
-- reads its variables from `.env`;
+- receives only its own variables, listed under `environment` in the compose
+  file and filled in from `.env`;
 - runs read-only with all capabilities dropped and a `/tmp` tmpfs;
 - exposes port 3000 only on the compose network. nginx reaches it as
   `http://submissions:3000`;
 - answers `GET /healthz` for the container health check.
 
-`docker-compose.server.yml` runs the same two containers for production
+`docker-compose.server.yml` runs the same three containers for production
 without Komodo, built from the checkout, and requires `.env` on the host (see
 "Self-hosting without Komodo" in the README). The nginx container works
-without the service present (`/api/` returns 502), so the two can be rolled
+without the services present (`/api/` returns 502), so they can be rolled
 out independently.
 
 nginx trusts `X-Forwarded-For` from private networks, which is where the
@@ -411,6 +416,18 @@ Submission responses:
 - **CMS bundled from npm.** `src/pages/admin/index.astro` imports
   `@sveltia/cms` so the bundle ships as a hashed file under `/_astro/` and the
   `script-src 'self'` policy holds on the CMS page too.
+- **The CMS version is pinned at 0.210.3.** Newer releases were tried in
+  December 2026 (5.2.0). The sign-in page loads with
+  `public/admin/config.yml` and the Content Security Policy as they are,
+  apart from `logo_url`, which becomes `logo.src`. But they bring far more
+  code for Vite to bundle: in a container limited to 896 MB, `astro build`
+  was stopped for lack of memory (it passed with 1024 MB), where the pinned
+  version builds in 512 MB, and `dist/_astro/` grows from 2 MB to 23 MB. The
+  production image is built on a small server, so the pin stays, and
+  Dependabot is told to leave it alone (`.github/dependabot.yml`). To move
+  on, make sure the build server has that memory to spare, or stop bundling
+  the CMS through Vite; then open `/admin/` from a built image and check that
+  the console shows no configuration or Content Security Policy message.
 - **Photos travel in the JSON body and are cleaned without an image
   library.** Keeping one request format means the same validation, honeypot
   and Turnstile path covers every form, and stripping metadata by rebuilding

@@ -14,15 +14,19 @@ import { glossaryHref } from './glossary.mjs';
  *   as "Router") unless its entry is already linked, in which case the shorter
  *   name still gets its turn ("LoRa" in "LoRa region").
  * - A name that is part of a hostname, file name, e-mail address or hyphenated
- *   compound ("client.meshtastic.org", "firmware.bin", "non-client") is left
- *   alone.
+ *   compound ("client.meshtastic.org", "firmware.bin", "non-client",
+ *   "node-to-node") is left alone, whichever end of the compound it is at.
  * - Text inside headings, table headers, code, existing links and a few
  *   non-prose elements is never touched.
  * - Only files under src/content/guides/ are processed; meetups and resources
  *   render through the same pipeline and are left alone.
  *
- * Each link carries the short definition in `data-definition`, which
- * global.css turns into a hover/focus tooltip with no script involved.
+ * Each link is followed by a `<span role="tooltip">` holding the short
+ * definition, and names it in `aria-describedby`, so a screen reader announces
+ * the definition with the link. global.css keeps the span hidden until the
+ * link is hovered or focused; src/utils/glossaryClient.mjs adds Escape to
+ * dismiss and a first-tap preview on touch screens. The span's id carries the
+ * guide's file name, because the handbook puts several guides on one page.
  *
  * Like rehypeCanonicalLinks, this walks the tree by hand rather than depend on
  * `unist-util-visit`, which is only a transitive dependency.
@@ -60,6 +64,7 @@ export function rehypeGlossaryLinks(options = {}) {
 
     /** Slugs already linked in this document. */
     const linked = new Set();
+    const tipPrefix = `glossary-tip-${idPart(guideName(String(filePath)))}-`;
 
     /** @param {any} node */
     const walk = (node) => {
@@ -68,7 +73,7 @@ export function rehypeGlossaryLinks(options = {}) {
       const next = [];
       for (const child of node.children) {
         if (child.type === 'text') {
-          next.push(...linkText(child, matcher, linked));
+          next.push(...linkText(child, matcher, linked, tipPrefix));
         } else {
           if (child.type === 'element' && !SKIPPED_TAGS.has(child.tagName)) walk(child);
           next.push(child);
@@ -108,6 +113,16 @@ function isGuideFile(filePath) {
   return filePath.replaceAll('\\', '/').includes('/src/content/guides/');
 }
 
+/** The guide's file name without its folder or extension. @param {string} filePath */
+function guideName(filePath) {
+  return (filePath.replaceAll('\\', '/').split('/').pop() ?? '').replace(/\.[^.]*$/, '');
+}
+
+/** Make a string safe to use inside an element id. @param {string} value */
+function idPart(value) {
+  return value.replace(/[^A-Za-z0-9_-]+/g, '-') || 'guide';
+}
+
 /** @param {string} name */
 function cleanName(name) {
   return String(name).trim().replace(/\s+/g, ' ');
@@ -116,9 +131,10 @@ function cleanName(name) {
 // A match must not be glued to a longer word or identifier. Letters, digits
 // and underscores on either side mean exactly that ("mesh" in "Meshtastic",
 // "client" in "CLIENT_MUTE"). A leading "word-" or "word." and a trailing
-// ".word" mean a compound, hostname or file name; "@" means an address.
+// "-word" or ".word" mean a compound, hostname or file name ("node" in
+// "node-to-node", at either end); "@" means an address.
 const BEFORE = '(?<![\\p{L}\\p{N}_@])(?<![\\p{L}\\p{N}_][.-])';
-const AFTER = '(?![\\p{L}\\p{N}_@])(?!\\.[\\p{L}\\p{N}_])';
+const AFTER = '(?![\\p{L}\\p{N}_@])(?![.-][\\p{L}\\p{N}_])';
 
 /**
  * @typedef {object} NameMatcher
@@ -166,9 +182,10 @@ function isAcronym(name) {
  * @param {{ type: 'text', value: string }} node
  * @param {{ candidates: RegExp, names: NameMatcher[] }} matcher
  * @param {Set<string>} linked
+ * @param {string} tipPrefix  Start of the tooltip ids in this document.
  * @returns {any[]}
  */
-function linkText(node, matcher, linked) {
+function linkText(node, matcher, linked, tipPrefix) {
   const text = node.value;
   const out = [];
   let cursor = 0;
@@ -196,16 +213,25 @@ function linkText(node, matcher, linked) {
 
     linked.add(matched.entry.slug);
     if (start > cursor) out.push({ type: 'text', value: text.slice(cursor, start) });
+    const tipId = matched.entry.definition ? tipPrefix + idPart(matched.entry.slug) : '';
     out.push({
       type: 'element',
       tagName: 'a',
       properties: {
         href: glossaryHref(matched.entry.slug),
         className: ['glossary-term'],
-        ...(matched.entry.definition ? { dataDefinition: matched.entry.definition } : {}),
+        ...(tipId ? { ariaDescribedBy: tipId } : {}),
       },
       children: [{ type: 'text', value: matched.value }],
     });
+    if (tipId) {
+      out.push({
+        type: 'element',
+        tagName: 'span',
+        properties: { id: tipId, className: ['glossary-tip'], role: 'tooltip' },
+        children: [{ type: 'text', value: matched.entry.definition }],
+      });
+    }
     cursor = start + matched.value.length;
     matcher.candidates.lastIndex = cursor;
   }

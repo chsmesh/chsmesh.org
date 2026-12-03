@@ -71,24 +71,12 @@ test('should leave a link-free markdown tree untouched', () => {
   assert.doesNotThrow(() => rehypeCanonicalLinks()(tree));
 });
 
-test('should register the canonical-link plugin and the trailing-slash rule', () => {
-  // Comments are stripped first: one of them names the plugin's file, and
-  // must not be able to stand in for the registration itself.
-  const config = readFile(path.join(repoRoot, 'astro.config.mjs')).replace(/^\s*\/\/.*$/gm, '');
-
-  assert.match(
-    config,
-    /rehypePlugins:\s*siteRehypePlugins\(/,
-    'the site plugin list must be registered'
-  );
+// test/site/astro-config.test.mjs checks that the build is given this list,
+// and the trailing-slash rule.
+test('should include the canonical-link plugin in the site plugin list', () => {
   assert.ok(
     siteRehypePlugins().includes(rehypeCanonicalLinks),
     'markdown prose links must be canonicalized at build time'
-  );
-  assert.match(
-    config,
-    /trailingSlash:\s*'always'/,
-    "dev and preview must enforce the same trailing-slash rule production does"
   );
 });
 

@@ -1,0 +1,234 @@
+// A very small stand-in for the browser DOM, for unit tests of the site's
+// client scripts. It has only what those scripts use: elements with
+// attributes, `dataset`, `hidden`, children and text, event listeners, and
+// querySelector(All) for simple selectors (tag, .class, #id, [attr],
+// [attr="v"], [attr^="v"], and descendant combinations of those).
+
+const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+function parseCompound(text) {
+  const parts = [...text.matchAll(/([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)(?:(\^?=)"([^"]*)")?\]/gi)];
+  if (parts.map((part) => part[0]).join('') !== text) throw new Error(`fake DOM: unsupported selector "${text}"`);
+  return (element) =>
+    parts.every(([, tag, className, id, attribute, operator, value]) => {
+      if (tag) return element.tagName === tag.toUpperCase();
+      if (className) return element.className.split(/\s+/).includes(className);
+      if (id) return element.id === id;
+      const actual = element.getAttribute(attribute);
+      if (actual === null) return false;
+      if (!operator) return true;
+      return operator === '=' ? actual === value : actual.startsWith(value);
+    });
+}
+
+function matcher(selector) {
+  const chain = selector.trim().split(/\s+/).map(parseCompound);
+  // As in a browser, an ancestor named in the selector may sit above the
+  // element the search started from.
+  return (element) => {
+    if (!chain.at(-1)(element)) return false;
+    let ancestor = element.parentElement;
+    for (let index = chain.length - 2; index >= 0; index--) {
+      while (ancestor && !chain[index](ancestor)) ancestor = ancestor.parentElement;
+      if (!ancestor) return false;
+      ancestor = ancestor.parentElement;
+    }
+    return true;
+  };
+}
+
+class FakeText {
+  constructor(text) {
+    this.textContent = String(text);
+    this.parentElement = null;
+  }
+}
+
+export class FakeElement {
+  constructor(tagName, ownerDocument) {
+    this.tagName = tagName.toUpperCase();
+    this.ownerDocument = ownerDocument;
+    this.parentElement = null;
+    this.childNodes = [];
+    this.attributes = new Map();
+    this.listeners = new Map();
+    /** How often scrollIntoView() was called. */
+    this.scrolledIntoView = 0;
+    this.dataset = new Proxy(
+      {},
+      {
+        get: (_, name) => this.attributes.get(`data-${kebab(name)}`),
+        set: (_, name, value) => this.attributes.set(`data-${kebab(name)}`, String(value)) && true,
+        has: (_, name) => this.attributes.has(`data-${kebab(name)}`),
+        deleteProperty: (_, name) => this.attributes.delete(`data-${kebab(name)}`) || true,
+        ownKeys: () => [...this.attributes.keys()].filter((name) => name.startsWith('data-')).map((name) => camel(name.slice(5))),
+        getOwnPropertyDescriptor: (_, name) => (this.attributes.has(`data-${kebab(name)}`) ? { value: this.attributes.get(`data-${kebab(name)}`), enumerable: true, configurable: true } : undefined),
+      }
+    );
+  }
+
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null;
+  }
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+  hasAttribute(name) {
+    return this.attributes.has(name);
+  }
+  removeAttribute(name) {
+    this.attributes.delete(name);
+  }
+
+  get id() {
+    return this.getAttribute('id') ?? '';
+  }
+  set id(value) {
+    this.setAttribute('id', value);
+  }
+  get className() {
+    return this.getAttribute('class') ?? '';
+  }
+  set className(value) {
+    this.setAttribute('class', value);
+  }
+  get href() {
+    return this.getAttribute('href') ?? '';
+  }
+  set href(value) {
+    this.setAttribute('href', value);
+  }
+  get type() {
+    return this.getAttribute('type') ?? '';
+  }
+  set type(value) {
+    this.setAttribute('type', value);
+  }
+  get hidden() {
+    return this.hasAttribute('hidden');
+  }
+  set hidden(value) {
+    if (value) this.setAttribute('hidden', '');
+    else this.removeAttribute('hidden');
+  }
+
+  get children() {
+    return this.childNodes.filter((node) => node instanceof FakeElement);
+  }
+  get textContent() {
+    return this.childNodes.map((node) => node.textContent).join('');
+  }
+  set textContent(value) {
+    this.replaceChildren(String(value));
+  }
+  append(...nodes) {
+    for (const node of nodes) {
+      const child = node instanceof FakeElement ? node : new FakeText(node);
+      if (child.parentElement) child.parentElement.childNodes = child.parentElement.childNodes.filter((other) => other !== child);
+      child.parentElement = this;
+      this.childNodes.push(child);
+    }
+  }
+  replaceChildren(...nodes) {
+    for (const child of this.childNodes) child.parentElement = null;
+    this.childNodes = [];
+    this.append(...nodes);
+  }
+
+  querySelectorAll(selector) {
+    const matches = matcher(selector);
+    const found = [];
+    const visit = (element) => {
+      for (const child of element.children) {
+        if (matches(child)) found.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return found;
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+
+  addEventListener(type, listener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+  removeEventListener(type, listener) {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((other) => other !== listener));
+  }
+  /** Call the listeners for `type`; resolves once any async ones have finished. */
+  dispatch(type, event = {}) {
+    return Promise.all((this.listeners.get(type) ?? []).map((listener) => listener({ type, target: this, ...event })));
+  }
+  click() {
+    return this.dispatch('click');
+  }
+
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
+  scrollIntoView() {
+    this.scrolledIntoView++;
+  }
+}
+
+export class FakeDocument {
+  constructor() {
+    this.activeElement = null;
+    this.body = this.createElement('body');
+    this.head = this.createElement('head');
+  }
+  createElement(tagName) {
+    return new FakeElement(tagName, this);
+  }
+  querySelectorAll(selector) {
+    return [...this.head.querySelectorAll(selector), ...this.body.querySelectorAll(selector)];
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+  getElementById(id) {
+    return this.querySelector(`#${id}`);
+  }
+}
+
+/**
+ * Build an element: h(document, 'a', { href: '#x', class: 'btn' }, 'Text', child).
+ * An attribute set to `true` is written empty, and one set to `false` left out.
+ */
+export function h(document, tagName, attributes = {}, ...children) {
+  const element = document.createElement(tagName);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === false || value === undefined) continue;
+    element.setAttribute(name, value === true ? '' : value);
+  }
+  element.append(...children);
+  return element;
+}
+
+/** An object that takes listeners like `window`, with dispatch() to fire them. */
+export class FakeEventTarget {
+  constructor() {
+    this.listeners = new Map();
+  }
+  addEventListener(type, listener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+  dispatch(type, event = {}) {
+    return Promise.all((this.listeners.get(type) ?? []).map((listener) => listener({ type, ...event })));
+  }
+}
+
+/**
+ * Put values on globalThis for one test and take them off again afterwards.
+ * (`navigator` is a getter on globalThis in Node, so plain assignment fails.)
+ */
+export function setGlobals(t, values) {
+  for (const [name, value] of Object.entries(values)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
+  }
+}

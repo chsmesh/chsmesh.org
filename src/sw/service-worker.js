@@ -1,5 +1,5 @@
 // Service worker for offline reading. This file is a template, not served as
-// is: the build (src/integrations/offline.mjs) writes dist/sw.js as three
+// is: the build (src/integrations/offline.mjs) writes dist/sw.js as four
 // injected constants followed by this text:
 //
 //   VERSION      fingerprint of everything in PRECACHE; a deploy that changes
@@ -8,6 +8,9 @@
 //   PRECACHE     URLs saved at install: the guides and core pages, plus the
 //                CSS, scripts and images they use
 //   OFFLINE_URL  the page shown for a page that was never saved
+//   REVISIONS    for each PRECACHE URL whose name is not a content hash, the
+//                start of the SHA-256 of its bytes. A new version downloads
+//                only the files it does not already hold (see install).
 //
 // Strategy:
 //   pages             network first, so an update shows as soon as it is
@@ -18,13 +21,16 @@
 //   /api/, /admin/    never touched: live data and the CMS
 //
 // Two caches:
-//   chsmesh-offline-<VERSION>  exactly PRECACHE, replaced as a whole by the
-//                              next version
+//   chsmesh-offline-<VERSION>  exactly PRECACHE. The next version builds its
+//                              own, copying what has not changed, and then
+//                              deletes this one.
 //   chsmesh-offline-runtime    everything else a visitor has opened: other
 //                              pages, downloaded PDFs. Kept across versions,
 //                              or every deploy would take them off the device.
 //                              Only its hashed files that no saved page uses
-//                              any more are dropped (pruneRuntime).
+//                              any more are dropped (pruneRuntime). The
+//                              previous version's hashed files spend one
+//                              version here (keepHashedFiles).
 //
 // Saving is always best effort. A full disk or blocked storage must never
 // turn an answer the network gave into an error.
@@ -44,6 +50,9 @@ const SAVED_TIMEOUT_MS = 3000;
 // With nothing saved the only alternative is the offline page, which is the
 // wrong answer on a connection that is merely slow. Wait much longer for it.
 const UNSAVED_TIMEOUT_MS = 10000;
+
+/** Client id -> 'saved' | 'offline-page', for navigations answered from the cache. */
+const servedFallback = new Map();
 
 /** Pages are directories ("/guides/x/"); anything with an extension is a file. */
 const looksLikeFile = (pathname) => /\.[a-z0-9]+$/i.test(pathname);
@@ -123,13 +132,70 @@ async function pruneRuntime() {
   }
 }
 
+const hex = (buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** Whether `response` holds exactly the bytes the build has for `url`. */
+async function unchanged(url, response) {
+  if (!response.ok) return false;
+  // The name of a hashed file says what is in it.
+  if (url.startsWith('/_astro/')) return true;
+  const revision = REVISIONS[url];
+  if (!revision) return false;
+  const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+  return hex(digest).startsWith(revision);
+}
+
+/**
+ * A copy of `url` that an earlier version (or a visit) already saved and that
+ * still matches this build, or undefined. Any failure means "download it".
+ */
+async function alreadySaved(url, cacheNames) {
+  for (const name of cacheNames) {
+    try {
+      const response = await caches.match(url, { cacheName: name });
+      if (response && (await unchanged(url, response))) return response;
+    } catch {
+      // Unreadable storage, or no crypto: fall through to the network.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Copy the hashed files of the caches about to be deleted into the runtime
+ * cache. A tab still showing a page from before the deploy may yet ask for
+ * them (a lazy image, a script chunk), and the server no longer has them.
+ * pruneRuntime drops them at the next version, unless a saved page uses them.
+ */
+async function keepHashedFiles(oldNames) {
+  try {
+    const runtime = await caches.open(RUNTIME_CACHE);
+    for (const name of oldNames) {
+      const old = await caches.open(name);
+      for (const request of await old.keys()) {
+        const key = fileKey(new URL(request.url));
+        if (!key.startsWith('/_astro/') || PRECACHED.has(key)) continue;
+        const response = await old.match(request);
+        if (response) await runtime.put(key, response);
+      }
+    }
+  } catch {
+    // Best effort: an old tab falls back to asking the server.
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       try {
         const cache = await caches.open(CACHE);
+        const others = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE);
         await Promise.all(
           PRECACHE.map(async (url) => {
+            // Most deploys change a page or two. Everything else is copied
+            // from what is already on the device instead of downloaded again.
+            const copy = await alreadySaved(url, others);
+            if (copy) return cache.put(url, copy);
             // Pages are served with a one-hour HTTP cache; skip it so the copy
             // saved here is the one this worker's VERSION describes.
             const request = new Request(url, { cache: url.startsWith('/_astro/') ? 'default' : 'reload' });
@@ -153,18 +219,16 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
-      await Promise.all(
-        names
-          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE && name !== RUNTIME_CACHE)
-          .map((name) => caches.delete(name))
-      );
+      const old = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE && name !== RUNTIME_CACHE);
+      // Before the old files move in, clear out the ones from a version ago.
+      await pruneRuntime();
+      await keepHashedFiles(old);
+      await Promise.all(old.map((name) => caches.delete(name)));
       await self.clients.claim();
       // Lets open pages show their "available offline" indicator
       // (src/utils/offlineClient.mjs) without a reload.
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clients) client.postMessage({ type: 'offline-ready' });
-      await pruneRuntime();
     })()
   );
 });
@@ -205,16 +269,39 @@ async function navigation(event, url) {
   // The request carries on after a timeout has answered, to refresh the copy.
   event.waitUntil(network.catch(() => {}));
 
-  const fallback = async () => cached || (await saved(OFFLINE_URL)) || Response.error();
+  // What the page is told it got, if it asks (see the message listener).
+  const note = (kind) => {
+    const id = event.resultingClientId;
+    if (!id) return;
+    servedFallback.set(id, kind);
+    // The page asks once, as it loads. Do not let unasked notes pile up.
+    if (servedFallback.size > 50) servedFallback.delete(servedFallback.keys().next().value);
+  };
+  const fallback = async () => {
+    note(cached ? 'saved' : 'offline-page');
+    return cached || (await saved(OFFLINE_URL)) || Response.error();
+  };
   try {
     const response = await Promise.race([network, after(cached ? SAVED_TIMEOUT_MS : UNSAVED_TIMEOUT_MS)]);
     if (!response) return await fallback();
     // A server error is no better than no answer when a good copy is saved.
-    return response.status >= 500 && cached ? cached : response;
+    if (response.status >= 500 && cached) return await fallback();
+    return response;
   } catch {
     return fallback();
   }
 }
+
+// A page asks how it was served, so it can say "this is a saved copy" when the
+// device is online but the site was slow or failing (src/utils/offlineClient.mjs).
+// Best effort: the browser may stop the worker between the two, and then the
+// page simply shows nothing.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'served-how' || !event.source) return;
+  const fallback = servedFallback.get(event.source.id) ?? null;
+  servedFallback.delete(event.source.id);
+  event.source.postMessage({ type: 'served', fallback });
+});
 
 async function cacheFirst(event, key) {
   const cached = await saved(key);

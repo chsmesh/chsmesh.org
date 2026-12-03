@@ -51,23 +51,292 @@
   --color-neutral-900: #1c1917;
 }
 
+/*
+ * Colour scheme
+ *
+ * The site follows the visitor's light or dark setting. Everything from here
+ * to "Base styles" is the whole of the dark theme: the rest of this sheet,
+ * the components and the Tailwind utilities in the markup only ever name a
+ * token, and the dark block gives the tokens other values.
+ *
+ * Tokens that are not part of a colour scale live here rather than in @theme.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Cards, the header, form panels: what sits on top of the page background. */
+  --color-surface: #ffffff;
+  --color-tooltip-bg: #292524;
+  --color-code-bg: #292524;
+  --color-code-text: #f5f5f4;
+
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-200: #bbf7d0;
+  --color-success-500: #22c55e;
+  --color-success-800: #166534;
+  --color-warning-50: #fefce8;
+  --color-warning-100: #fef9c3;
+  --color-warning-200: #fef08a;
+  --color-warning-800: #854d0e;
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-800: #991b1b;
+
+  /* Node markers on the status map. */
+  --color-map-marker: #9ca3af;
+  --color-map-marker-infra: #3b82f6;
+  --color-map-marker-ring: #ffffff;
+}
+
+/* `screen`: paper and the PDF build stay light whatever the device is set to. */
+@media screen and (prefers-color-scheme: dark) {
+  /*
+   * Each scale is turned over: 50 is the darkest step and 900 the lightest,
+   * so "neutral-50 background, neutral-800 text" still reads as a quiet
+   * background with strong text. The 500s stay put; they are used as fills
+   * (chart bars, dots, focus rings) that work on either background.
+   *
+   * Contrast on the page (neutral-50) and on a card (surface) is checked in
+   * test/site/color-scheme.test.mjs.
+   */
+  :root {
+    --color-surface: #1f1c1a;
+    --color-tooltip-bg: #3a3532;
+    --color-code-bg: #24211f;
+
+    --color-neutral-50: #151312;
+    --color-neutral-100: #2a2624;
+    --color-neutral-200: #3a3532;
+    --color-neutral-300: #736b65;
+    --color-neutral-400: #958d87;
+    --color-neutral-500: #a8a29e;
+    --color-neutral-600: #c4beb9;
+    --color-neutral-700: #d6d3d1;
+    --color-neutral-800: #e7e5e4;
+    --color-neutral-900: #fafaf9;
+
+    --color-primary-50: #0c2a28;
+    --color-primary-100: #103a37;
+    --color-primary-200: #155e58;
+    --color-primary-300: #0f766e;
+    --color-primary-400: #0d9488;
+    --color-primary-600: #2dd4bf;
+    --color-primary-700: #5eead4;
+    --color-primary-800: #99f6e4;
+    --color-primary-900: #ccfbf1;
+
+    --color-secondary-50: #0b2536;
+    --color-secondary-100: #0c3550;
+    --color-secondary-200: #0c4a6e;
+    --color-secondary-300: #075985;
+    --color-secondary-400: #0284c7;
+    --color-secondary-600: #38bdf8;
+    --color-secondary-700: #7dd3fc;
+    --color-secondary-800: #bae6fd;
+    --color-secondary-900: #e0f2fe;
+
+    --color-accent-50: #2a1f0a;
+    --color-accent-100: #3d2a0c;
+    --color-accent-200: #5c3d0e;
+    --color-accent-300: #92400e;
+    --color-accent-400: #d97706;
+    --color-accent-600: #fbbf24;
+    --color-accent-700: #fcd34d;
+    --color-accent-800: #fde68a;
+    --color-accent-900: #fef3c7;
+
+    --color-success-50: #0f2417;
+    --color-success-100: #14381f;
+    --color-success-200: #1c5a30;
+    --color-success-800: #bbf7d0;
+    --color-warning-50: #2a2308;
+    --color-warning-100: #3a300a;
+    --color-warning-200: #6b5a10;
+    --color-warning-800: #fef08a;
+    --color-danger-50: #2d1212;
+    --color-danger-100: #45191a;
+    --color-danger-200: #6b2222;
+    --color-danger-800: #fecaca;
+
+    /* The steps of Tailwind's own red, green and yellow that the markup uses
+       (form errors and confirmations, status badges). */
+    --color-red-50: var(--color-danger-50);
+    --color-red-100: var(--color-danger-100);
+    --color-red-200: var(--color-danger-200);
+    --color-red-500: #f87171;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-red-800: var(--color-danger-800);
+    --color-green-50: var(--color-success-50);
+    --color-green-100: var(--color-success-100);
+    --color-green-200: var(--color-success-200);
+    --color-green-700: #4ade80;
+    --color-green-800: var(--color-success-800);
+    --color-yellow-100: var(--color-warning-100);
+    --color-yellow-800: var(--color-warning-800);
+
+    --color-map-marker-ring: #151312;
+  }
+
+  /*
+   * Places that are a solid brand or dark fill with light text in both
+   * schemes: the hero, the footer, filled buttons and the ribbons on cards.
+   * Inside them the scales are the light ones again, so `text-primary-100`
+   * on a hero or `text-neutral-300` in the footer mean what they always did.
+   */
+  .hero,
+  body > footer,
+  .btn-primary,
+  .btn-secondary,
+  .btn-accent,
+  .bg-primary-700,
+  .bg-accent-500,
+  a.skip-link.skip-link {
+    --color-surface: #ffffff;
+
+    --color-neutral-50: #fafaf9;
+    --color-neutral-100: #f5f5f4;
+    --color-neutral-200: #e7e5e4;
+    --color-neutral-300: #d6d3d1;
+    --color-neutral-400: #a8a29e;
+    --color-neutral-500: #78716c;
+    --color-neutral-600: #57534e;
+    --color-neutral-700: #44403c;
+    --color-neutral-800: #292524;
+    --color-neutral-900: #1c1917;
+
+    --color-primary-50: #f0fdfa;
+    --color-primary-100: #ccfbf1;
+    --color-primary-200: #99f6e4;
+    --color-primary-300: #5eead4;
+    --color-primary-400: #2dd4bf;
+    --color-primary-600: #0d9488;
+    --color-primary-700: #0f766e;
+    --color-primary-800: #115e59;
+    --color-primary-900: #134e4a;
+
+    --color-secondary-50: #f0f9ff;
+    --color-secondary-100: #e0f2fe;
+    --color-secondary-200: #bae6fd;
+    --color-secondary-300: #7dd3fc;
+    --color-secondary-400: #38bdf8;
+    --color-secondary-600: #0284c7;
+    --color-secondary-700: #0369a1;
+    --color-secondary-800: #075985;
+    --color-secondary-900: #0c4a6e;
+
+    --color-accent-50: #fffbeb;
+    --color-accent-100: #fef3c7;
+    --color-accent-200: #fde68a;
+    --color-accent-300: #fcd34d;
+    --color-accent-400: #fbbf24;
+    --color-accent-600: #d97706;
+    --color-accent-700: #b45309;
+    --color-accent-800: #92400e;
+    --color-accent-900: #78350f;
+  }
+
+  /* One step deeper than in the light scheme, so a full-width hero is not the
+     brightest thing on a dark screen. White text on it is 7.6:1 or better.
+     `:root` only lifts this above the plain `.hero` rule further down. */
+  :root .hero {
+    --hero-gradient: linear-gradient(135deg, var(--color-primary-800), var(--color-primary-800), var(--color-secondary-800));
+  }
+
+  /* `bg-white` in the markup means "a surface", never literal white. */
+  .bg-white {
+    background-color: var(--color-surface);
+  }
+
+  .bg-white\/95 {
+    background-color: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  }
+
+  /* Status map. OpenStreetMap only serves light tiles, so they are inverted
+     and turned back round the colour wheel: dark land, water still blue. */
+  .map-container .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
+  }
+
+  .map-container.leaflet-container {
+    background-color: var(--color-neutral-100);
+  }
+
+  .map-container.leaflet-container .leaflet-bar a {
+    background-color: var(--color-surface);
+    border-bottom-color: var(--color-neutral-200);
+    color: var(--color-neutral-800);
+  }
+
+  .map-container.leaflet-container .leaflet-bar a:hover {
+    background-color: var(--color-neutral-100);
+  }
+
+  .map-container.leaflet-container .leaflet-bar a.leaflet-disabled {
+    background-color: var(--color-neutral-100);
+    color: var(--color-neutral-400);
+  }
+
+  .map-container .leaflet-popup-content-wrapper,
+  .map-container .leaflet-popup-tip {
+    background-color: var(--color-surface);
+    color: var(--color-neutral-800);
+  }
+
+  .map-container.leaflet-container a.leaflet-popup-close-button {
+    color: var(--color-neutral-500);
+  }
+
+  .map-container.leaflet-container .leaflet-control-attribution {
+    background-color: color-mix(in srgb, var(--color-surface) 85%, transparent);
+    color: var(--color-neutral-600);
+  }
+
+  .map-container.leaflet-container .leaflet-control-attribution a {
+    color: var(--color-primary-700);
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+}
+
 /* Base styles */
-html {
-  scroll-behavior: smooth;
+
+/*
+ * Smooth scrolling for links within a page, only for visitors who have not
+ * asked for less motion. Not on /glossary/: a link from a guide to a term
+ * near the end of the list would open the page and then scroll through
+ * thousands of pixels of it, about a second before the term is in view. Jumps
+ * there are long enough that landing at once is better for the A-Z bar too.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(:has(.glossary-index)) {
+    scroll-behavior: smooth;
+  }
 }
 
 /*
  * Respect the OS "reduce motion" setting.
- * Covers smooth scrolling, the FAQ chevron rotation (about.astro uses
- * `group-open:rotate-180 transition-transform`), the submission form submit
- * spinner (`animate-spin`) and the fade-in utility below.
+ * Covers smooth scrolling, every transition (buttons, cards and links fade
+ * between states; about.astro's FAQ chevron rotates), the submission form
+ * submit spinner (`animate-spin`) and the fade-in utility below.
  */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
-  .transition-transform {
+  /* Every element, so a transition added later is covered without a new line
+     here. !important because the rules that set them come later in this
+     sheet, in component styles and in Tailwind's utilities. */
+  *,
+  ::before,
+  ::after {
     transition: none !important;
   }
 
@@ -174,8 +443,8 @@ body {
 }
 
 .prose pre {
-  background-color: var(--color-neutral-800);
-  color: var(--color-neutral-100);
+  background-color: var(--color-code-bg);
+  color: var(--color-code-text);
   padding: 1rem;
   border-radius: 0.5rem;
   overflow-x: auto;
@@ -367,7 +636,7 @@ body {
 
 /* Cards */
 .card {
-  background-color: white;
+  background-color: var(--color-surface);
   border-radius: 0.75rem;
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
   border: 1px solid var(--color-neutral-200);
@@ -431,18 +700,18 @@ body {
 }
 
 .badge-success {
-  background-color: #dcfce7;
-  color: #166534;
+  background-color: var(--color-success-100);
+  color: var(--color-success-800);
 }
 
 .badge-warning {
-  background-color: #fef9c3;
-  color: #854d0e;
+  background-color: var(--color-warning-100);
+  color: var(--color-warning-800);
 }
 
 .badge-error {
-  background-color: #fee2e2;
-  color: #991b1b;
+  background-color: var(--color-danger-100);
+  color: var(--color-danger-800);
 }
 
 .badge-neutral {
@@ -452,18 +721,18 @@ body {
 
 /* Difficulty badges */
 .badge-beginner {
-  background-color: #dcfce7;
-  color: #166534;
+  background-color: var(--color-success-100);
+  color: var(--color-success-800);
 }
 
 .badge-intermediate {
-  background-color: #fef9c3;
-  color: #854d0e;
+  background-color: var(--color-warning-100);
+  color: var(--color-warning-800);
 }
 
 .badge-advanced {
-  background-color: #fee2e2;
-  color: #991b1b;
+  background-color: var(--color-danger-100);
+  color: var(--color-danger-800);
 }
 
 /* Section containers */
@@ -632,21 +901,21 @@ body {
 }
 
 .alert-success {
-  background-color: #f0fdf4;
-  border-color: #bbf7d0;
-  color: #166534;
+  background-color: var(--color-success-50);
+  border-color: var(--color-success-200);
+  color: var(--color-success-800);
 }
 
 .alert-warning {
-  background-color: #fefce8;
-  border-color: #fef08a;
-  color: #854d0e;
+  background-color: var(--color-warning-50);
+  border-color: var(--color-warning-200);
+  color: var(--color-warning-800);
 }
 
 .alert-error {
-  background-color: #fef2f2;
-  border-color: #fecaca;
-  color: #991b1b;
+  background-color: var(--color-danger-50);
+  border-color: var(--color-danger-200);
+  color: var(--color-danger-800);
 }
 
 /* Grid layouts */
@@ -700,6 +969,16 @@ body {
   font-size: 0.875rem;
   color: var(--color-neutral-500);
   margin-top: 0.25rem;
+}
+
+/* Node markers on the status map: Leaflet draws them as SVG paths. */
+.map-marker {
+  stroke: var(--color-map-marker-ring);
+  fill: var(--color-map-marker);
+}
+
+.map-marker-infra {
+  fill: var(--color-map-marker-infra);
 }
 
 /* Map container */
@@ -791,24 +1070,29 @@ body {
   color: var(--color-primary-700);
 }
 
-/* The definition tooltip is pure CSS - the site's CSP allows no inline script,
-   and none is needed. The link itself is not positioned, so the tooltip keeps
-   its natural vertical position (the term's own line, pushed below it by the
-   margin) while `left: 0` pins it to the left edge of its paragraph. That way
-   it can never hang off the side of a phone screen, wherever the term falls
-   in the line. Tapping a term simply follows the link to the full entry. */
-.prose a.glossary-term[data-definition]:hover::after,
-.prose a.glossary-term[data-definition]:focus-visible::after {
-  content: attr(data-definition);
+/* The definition tooltip: the `<span role="tooltip">` that follows the link.
+   It is hidden with `display: none`, which keeps it out of the page's reading
+   order while the link's aria-describedby still announces it. It shows while
+   the term is hovered or focused and stays while the pointer is on the tooltip
+   itself. src/utils/glossaryClient.mjs sets `data-tip` on the link: "closed"
+   after Escape, "open" after a first tap on a touch screen.
+
+   The tooltip has no `top`, so it keeps its natural vertical position: as a
+   block, that is just under the line its term ends on. `left: 0` pins it to the
+   left edge of its paragraph, so it can never hang off the side of a phone
+   screen; the script then slides it along to sit under the term, as far as
+   the paragraph's width allows, so the pointer can reach it straight down. */
+.prose .glossary-tip {
+  display: none;
   position: absolute;
   left: 0;
   z-index: 20;
   width: max-content;
   max-width: min(100%, 24rem);
-  margin-top: 1.9em;
+  margin-top: 0.125rem;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
-  background-color: var(--color-neutral-800);
+  background-color: var(--color-tooltip-bg);
   color: white;
   font-size: 0.875rem;
   font-style: normal;
@@ -817,39 +1101,167 @@ body {
   text-align: left;
   white-space: normal;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.15);
-  pointer-events: none;
+  cursor: auto;
 }
 
-/* A-Z bar on /glossary/ */
+.prose a.glossary-term:hover + .glossary-tip,
+.prose a.glossary-term:focus-visible + .glossary-tip,
+.prose a.glossary-term[data-tip='open'] + .glossary-tip,
+.prose .glossary-tip:hover {
+  display: block;
+}
+
+.prose a.glossary-term[data-tip='closed'] + .glossary-tip {
+  display: none;
+}
+
+/* Covers the gap between the term and its tooltip, so the pointer can move
+   from one onto the other without the tooltip closing on the way. */
+.prose .glossary-tip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 0.75rem;
+}
+
+/* After a first tap on a touch screen, say how to get to the full entry. */
+.prose a.glossary-term[data-tip='open'] + .glossary-tip::after {
+  content: 'Tap the word again to open the glossary.';
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-neutral-300);
+}
+
+/* Search box on /glossary/ */
+.glossary-search {
+  margin-bottom: 1rem;
+}
+
+.glossary-search label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
+  color: var(--color-neutral-900);
+}
+
+.glossary-search input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-neutral-400);
+  border-radius: 0.5rem;
+  background-color: var(--color-surface);
+  color: var(--color-neutral-900);
+  font-size: 1rem;
+}
+
+.glossary-search input::placeholder {
+  color: var(--color-neutral-500);
+}
+
+.glossary-search input:focus-visible {
+  outline: 2px solid var(--color-primary-600);
+  outline-offset: 2px;
+}
+
+.glossary-search-status {
+  min-height: 1.5rem;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--color-neutral-600);
+}
+
+/* A-Z bar on /glossary/. It sticks under the site header (4rem and its 1px
+   border), with the link back to the top at its end. */
 .glossary-index {
-  margin-bottom: 2rem;
-  padding-bottom: 1rem;
+  position: sticky;
+  top: calc(4rem + 1px);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 -0.75rem 1.5rem;
+  padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--color-neutral-200);
+  background-color: var(--color-neutral-50);
 }
 
+/* One row at every width. On a wide screen the letters share it out; on a
+   phone they keep a finger-sized width and the row scrolls sideways, because
+   three wrapped rows of them would cover a fifth of the screen. */
 .glossary-index ul {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  /* Room for the letters' focus rings, which the scrolling box would clip. */
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
-.glossary-index a,
-.glossary-index span {
-  display: inline-flex;
+.glossary-index li {
+  flex: 1 0 auto;
+}
+
+.glossary-index ul a,
+.glossary-index ul span {
+  display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  height: 2rem;
+  min-width: 2.25rem;
+  height: 2.25rem;
   border-radius: 0.375rem;
   font-weight: 600;
 }
 
-.glossary-index a:hover {
+@media (min-width: 768px) {
+  .glossary-index ul a,
+  .glossary-index ul span {
+    min-width: 1.25rem;
+    height: 2rem;
+  }
+}
+
+.glossary-index ul a:hover {
   background-color: var(--color-primary-50);
 }
 
-.glossary-index span {
+.glossary-index ul span,
+.glossary-index ul a[aria-disabled='true'] {
   color: var(--color-neutral-300);
+}
+
+/* A letter the search has left with no entries. */
+.glossary-index ul a[aria-disabled='true'] {
+  background-color: transparent;
+  cursor: default;
+}
+
+a.glossary-index-top:not(.btn) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-left: 1px solid var(--color-neutral-200);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Clear of the site header and the A-Z bar when jumped to. */
+.glossary-section .glossary-letter,
+.glossary-section .glossary-entry {
+  scroll-margin-top: 8rem;
+}
+
+.glossary-entry[hidden],
+.glossary-section[hidden] {
+  display: none;
 }
 
 .glossary-letter {
@@ -914,7 +1326,7 @@ a.ts-problem:not(.btn) {
   display: block;
   height: 100%;
   padding: 1rem 1.25rem;
-  background-color: white;
+  background-color: var(--color-surface);
   border: 1px solid var(--color-neutral-200);
   border-radius: 0.75rem;
   color: var(--color-neutral-600);
@@ -960,7 +1372,7 @@ a.ts-problem:not(.btn):focus-visible {
 
 .ts-step {
   padding: 1.25rem;
-  background-color: white;
+  background-color: var(--color-surface);
   border: 1px solid var(--color-neutral-200);
   border-left-width: 4px;
   border-radius: 0.75rem;
@@ -971,7 +1383,7 @@ a.ts-problem:not(.btn):focus-visible {
 }
 
 .ts-step-fix {
-  border-left-color: #22c55e;
+  border-left-color: var(--color-success-500);
 }
 
 .ts-step-ask {
@@ -984,7 +1396,7 @@ a.ts-problem:not(.btn):focus-visible {
 }
 
 .troubleshooter[data-enhanced] .ts-step:target {
-  background-color: white;
+  background-color: var(--color-surface);
 }
 
 .ts-step-label {
@@ -1535,14 +1947,21 @@ a.ts-problem:not(.btn):focus-visible {
     text-decoration: underline dotted var(--color-neutral-500);
   }
 
-  /* !important: must beat the :hover / :focus-visible tooltip rule above. */
-  .prose a.glossary-term::after {
-    content: none !important;
+  /* !important: must beat the :hover / :focus-visible rule above. */
+  .prose .glossary-tip {
+    display: none !important;
   }
 
-  /* /glossary/ on its own */
-  .glossary-index {
+  /* /glossary/ on its own. A search that was left filled in must not leave
+     entries out of the printout. */
+  .glossary-index,
+  .glossary-search {
     display: none;
+  }
+
+  .glossary-entry[hidden],
+  .glossary-section[hidden] {
+    display: block;
   }
 
   .glossary-entry {

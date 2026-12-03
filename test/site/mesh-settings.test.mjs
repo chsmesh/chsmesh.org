@@ -4,31 +4,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { qrPath } from '../../src/utils/qr.mjs';
 
-const source = readFileSync(new URL('../../src/content/global/mesh.md', import.meta.url), 'utf8');
-const frontmatter = source.split(/^---$/m)[1];
-
-/** Strip the quotes YAML allows around a scalar. */
-const scalar = (value) => value.trim().replace(/^(['"])(.*)\1$/, '$2');
-
-/** The items of a top-level YAML list, each as { key: value }, read without a YAML parser. */
-function list(name) {
-  const block = frontmatter.match(new RegExp(`^${name}:\\n((?: .*\\n)+)`, 'm'))?.[1] ?? '';
-  return block
-    .split(/^  - /m)
-    .slice(1)
-    .map((item) => Object.fromEntries([...item.matchAll(/^\s*(\w+):(.*)$/gm)].map(([, key, value]) => [key, scalar(value)])));
-}
+// The same YAML parser the site's build reads the file with.
+const { frontmatter } = parseFrontmatter(readFileSync(new URL('../../src/content/global/mesh.md', import.meta.url), 'utf8'));
 
 /** The value of one row of the card's settings table. */
-const setting = (label) => list('settings').find((row) => row.label === label)?.value;
+const setting = (label) => frontmatter.settings.find((row) => row.label === label)?.value;
 
 // What the card's words mean in the link's numbers.
 const REGIONS = { US: 1 };
 const PRESETS = { LongFast: 0 };
 
-const shareUrl = () => scalar(frontmatter.match(/^  url:(.*)$/m)[1]);
+const shareUrl = () => frontmatter.share.url;
 
 /** Fields of one protobuf message as [number, wireType, value]. */
 function fields(bytes) {
@@ -90,7 +79,7 @@ function decodeChannelUrl(url) {
 }
 
 test('the channel link carries the channels the card lists, in order', () => {
-  const listed = list('channels');
+  const listed = frontmatter.channels;
   assert.ok(listed.length > 0, 'expected at least one channel in mesh.md');
   const { channels } = decodeChannelUrl(shareUrl());
   // A channel with the default key and no name is shown as the preset's name.

@@ -1,0 +1,12 @@
+---
+// Loads the script behind the definition tooltips on glossary terms that
+// src/utils/rehypeGlossaryLinks.mjs links in guides. Put it on any page that
+// renders guide content. Without the script the tooltips still open on hover
+// and focus; it adds Escape to dismiss and a first-tap preview on touch.
+---
+
+<script>
+  import { enhanceGlossaryTooltips } from '../utils/glossaryClient.mjs';
+
+  enhanceGlossaryTooltips();
+</script>

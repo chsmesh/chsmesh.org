@@ -269,7 +269,7 @@ collections:
     editor: { preview: false }
     fields:
       - { name: title, label: Problem, widget: string, hint: "In the visitor's words, e.g. \"I can't see any other nodes\"" }
-      - { name: summary, label: Summary, widget: text, hint: "One sentence under the title that helps someone recognise their problem." }
+      - { name: summary, label: Summary, widget: text, hint: "One sentence under the title that helps someone recognize their problem." }
       - { name: order, label: Order, widget: number, value_type: int, default: 0, hint: "Lower numbers are listed first." }
       - { name: start, label: First step, widget: string, hint: "The ID of the question to begin with." }
       - name: steps
@@ -444,7 +444,7 @@ collections:
         file: src/content/global/home.md
         fields:
           - { name: type, widget: hidden, default: home }
-          - { name: pageTitle, label: Page title, widget: string }
+          - { name: pageTitle, label: Page title, widget: string, hint: 'Shown in the browser tab and in search results. Include the site name: other pages get it added, the home page is used as written.' }
           - { name: pageDescription, label: Page description, widget: text }
           - name: hero
             label: Hero
@@ -746,6 +746,16 @@ collections:
               - { name: size, label: Size, widget: select, required: false, options: [small, large] }
           - { name: alsoKnownAsLabel, label: Aliases label, widget: string, hint: "Shown before a term's other names" }
           - { name: relatedLabel, label: Related terms label, widget: string }
+          - { name: indexLabel, label: A-Z bar name, widget: string, hint: "Read out by screen readers; not shown on the page" }
+          - { name: backToTopLabel, label: Back to top link, widget: string, hint: "The link at the end of the A-Z bar" }
+          - name: search
+            label: Search box
+            widget: object
+            fields:
+              - { name: label, label: Label, widget: string }
+              - { name: placeholder, label: Placeholder, widget: string }
+              - { name: count, label: Result count, widget: string, hint: "{count} and {total} are replaced with numbers, e.g. 'Showing {count} of {total} terms'" }
+              - { name: empty, label: No results message, widget: string }
           - name: empty
             label: Empty state
             widget: object
@@ -799,6 +809,9 @@ collections:
           - { name: guidesLabel, label: All guides link label, widget: string }
           - { name: indicatorLabel, label: Saved badge, widget: string, hint: "Shown on a page once it is saved on the visitor's device" }
           - { name: bannerText, label: Offline banner, widget: string, hint: "Shown under the header while the visitor has no connection" }
+          - { name: slowSavedText, label: Slow site banner (saved copy), widget: string, hint: "Shown when the site was slow to answer and the visitor got the copy saved on their device" }
+          - { name: slowUnsavedText, label: Slow site banner (nothing saved), widget: string, hint: "Shown when the site did not answer and the page was not saved on the device" }
+          - { name: retryLabel, label: Try again button, widget: string }
       - name: troubleshooting
         label: Troubleshooting page
         file: src/content/global/troubleshooting.md
@@ -840,6 +853,7 @@ collections:
         fields:
           - { name: type, widget: hidden, default: guides-detail }
           - { name: backLabel, label: Back link label, widget: string }
+          - { name: breadcrumbLabel, label: Breadcrumb label for the guides list, widget: string }
           - { name: prerequisitesHeading, label: Prerequisites heading, widget: string }
           - { name: relatedHeading, label: Related guides heading, widget: string }
           - name: download
@@ -978,6 +992,13 @@ collections:
                   - { name: external, label: Opens in new tab, widget: boolean, required: false }
           - name: unavailable
             label: Unavailable state
+            widget: object
+            fields:
+              - { name: heading, label: Heading, widget: string }
+              - { name: body, label: Body, widget: text }
+          - { name: retryLabel, label: Try again button, widget: string, hint: "Shown in the unavailable and offline notices" }
+          - name: offline
+            label: Offline state (visitor has no connection)
             widget: object
             fields:
               - { name: heading, label: Heading, widget: string }

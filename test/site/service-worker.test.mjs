@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { serviceWorkerSource } from '../../src/integrations/offline.mjs';
+import { createHash, webcrypto } from 'node:crypto';
+import { retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.mjs';
 
 const ORIGIN = 'https://chsmesh.org';
 const PRECACHE = ['/', '/guides/', '/guides/initial-setup/', '/offline/', '/_astro/site.abc123.css'];
@@ -21,12 +22,13 @@ const response = (body, init = {}) => {
  * @param {(url: string, request: Request) => Response | Promise<Response>} network
  *   The fake server. Throw to fail the request as a dead connection does.
  */
-function startWorker(network, { version = 'v1', stores = new Map(), brokenStorage = false } = {}) {
+function startWorker(network, { version = 'v1', stores = new Map(), brokenStorage = false, precache = PRECACHE, revisions = {}, source } = {}) {
   const listeners = {};
   const fetched = [];
   const messages = [];
   let skippedWaiting = false;
   let claimed = false;
+  let unregistered = false;
 
   const key = (request) => {
     const url = new URL(typeof request === 'string' ? request : request.url, ORIGIN);
@@ -65,6 +67,7 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
     Response,
     Promise,
     setTimeout,
+    crypto: webcrypto,
     caches,
     fetch: async (request, init = {}) => {
       const req = typeof request === 'string' ? new Request(new URL(request, ORIGIN)) : request;
@@ -75,6 +78,7 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
       location: new URL(`${ORIGIN}/sw.js`),
       addEventListener: (type, listener) => void (listeners[type] = listener),
       skipWaiting: async () => void (skippedWaiting = true),
+      registration: { unregister: async () => (unregistered = true) },
       clients: {
         claim: async () => void (claimed = true),
         matchAll: async () => [{ postMessage: (message) => messages.push(message) }],
@@ -87,7 +91,7 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
       super(typeof input === 'string' ? new URL(input, ORIGIN) : input, init);
     }
   };
-  vm.runInContext(serviceWorkerSource({ urls: PRECACHE, version }), context);
+  vm.runInContext(source ?? serviceWorkerSource({ urls: precache, version, revisions }), context);
 
   /** Dispatch a lifecycle event and wait for everything it asked to wait for. */
   const lifecycle = async (type) => {
@@ -109,6 +113,7 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
     const pending = [];
     listeners.fetch({
       request: req,
+      resultingClientId: rest.clientId ?? '',
       respondWith: (promise) => void (answer = promise),
       waitUntil: (promise) => pending.push(promise),
     });
@@ -123,9 +128,17 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
     return res;
   };
 
+  /** Ask, as the page with this client id, how it was served. */
+  const servedHow = (id) => {
+    const replies = [];
+    listeners.message({ data: { type: 'served-how' }, source: { id, postMessage: (message) => replies.push(message) } });
+    return replies[0];
+  };
+
   return {
     lifecycle,
     dispatch,
+    servedHow,
     request,
     fetched,
     messages,
@@ -138,6 +151,13 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
     },
     get claimed() {
       return claimed;
+    },
+    get unregistered() {
+      return unregistered;
+    },
+    /** Whether the worker handles requests at all. */
+    get handlesFetch() {
+      return 'fetch' in listeners;
     },
   };
 }
@@ -189,6 +209,99 @@ test('should drop the caches of older versions on activate and tell open pages',
   assert.equal(worker.claimed, true);
   // Compared as JSON: the message object was made inside the worker's realm.
   assert.equal(JSON.stringify(worker.messages), '[{"type":"offline-ready"}]');
+});
+
+/** What the build would put in REVISIONS for a site where `body(url)` is each page's text. */
+const revisionsOf = (body, urls = PRECACHE) =>
+  Object.fromEntries(
+    urls.filter((url) => !url.startsWith('/_astro/')).map((url) => [url, createHash('sha256').update(body(url)).digest('hex').slice(0, 16)])
+  );
+
+test('should download only the files that changed when a new version installs', async () => {
+  const stores = new Map();
+  const v1 = (url) => `fresh ${url}`;
+  await installed(online, { stores, revisions: revisionsOf(v1) });
+
+  const v2 = (url) => (url === '/guides/initial-setup/' ? 'edited guide' : v1(url));
+  const second = startWorker((url) => response(v2(url)), { stores, version: 'v2', revisions: revisionsOf(v2) });
+  await second.lifecycle('install');
+
+  assert.deepEqual(second.fetched.map(({ path }) => path), ['/guides/initial-setup/']);
+  assert.deepEqual(second.saved('v2').sort(), [...PRECACHE].sort(), 'the new cache is still complete');
+  assert.equal(await second.text('/guides/initial-setup/', 'v2'), 'edited guide');
+  assert.equal(await second.text('/guides/', 'v2'), 'fresh /guides/');
+  assert.equal(await second.text('/_astro/site.abc123.css', 'v2'), 'fresh /_astro/site.abc123.css');
+  // The first worker is still the one answering until the second activates.
+  assert.equal(await stores.get('chsmesh-offline-v1').get('/guides/initial-setup/').clone().text(), 'fresh /guides/initial-setup/');
+});
+
+test('should not download again a page that a visit already refreshed', async () => {
+  const stores = new Map();
+  const v1 = (url) => `fresh ${url}`;
+  const v2 = (url) => (url === '/guides/' ? 'edited list' : v1(url));
+  // The deploy is live, but this browser still runs the first worker.
+  const first = await installed((url) => response(v2(url)), { stores, revisions: revisionsOf(v1) });
+  await first.request('/guides/');
+
+  const second = startWorker((url) => response(v2(url)), { stores, version: 'v2', revisions: revisionsOf(v2) });
+  await second.lifecycle('install');
+  assert.deepEqual(second.fetched, []);
+  assert.equal(await second.text('/guides/', 'v2'), 'edited list');
+});
+
+test('should download a saved copy again when it is not what the build has', async () => {
+  const stores = new Map();
+  // A worker from before revisions existed left these, and the site has
+  // changed since: the names match but none of the pages do.
+  await installed(online, { stores });
+  const second = startWorker(online, { stores, version: 'v2', revisions: revisionsOf((url) => `other ${url}`) });
+  await second.lifecycle('install');
+  assert.deepEqual(
+    second.fetched.map(({ path }) => path).sort(),
+    PRECACHE.filter((url) => !url.startsWith('/_astro/')).sort()
+  );
+});
+
+test('should download everything when the saved copies cannot be read', async () => {
+  const stores = new Map();
+  await installed(online, { stores, revisions: revisionsOf((url) => `fresh ${url}`) });
+  const second = startWorker(online, { stores, version: 'v2', revisions: revisionsOf((url) => `fresh ${url}`), brokenStorage: true });
+  // Saving fails too in this fake, which fails the install as it always did
+  // and leaves the first worker in place. The point is that reading the old
+  // copies failed quietly and the network was asked instead.
+  await assert.rejects(second.lifecycle('install'), /Quota exceeded/);
+  assert.equal(second.fetched.length, PRECACHE.length);
+});
+
+test("should keep the last version's hashed files for a tab that still shows an old page", async () => {
+  const stores = new Map();
+  const pages = PRECACHE.filter((url) => !url.startsWith('/_astro/'));
+  await installed(online, { stores });
+
+  const second = await installed(offline, { stores, version: 'v2', precache: [...pages, '/_astro/site.def456.css'] });
+  assert.equal(stores.has('chsmesh-offline-v1'), false);
+  // The old tab asks for its stylesheet after the server has stopped serving it.
+  const res = await second.request('/_astro/site.abc123.css', { mode: 'no-cors' });
+  assert.equal(await res.text(), 'fresh /_astro/site.abc123.css');
+
+  await installed(offline, { stores, version: 'v3', precache: [...pages, '/_astro/site.ghi789.css'] });
+  assert.deepEqual([...stores.get('chsmesh-offline-runtime').keys()], ['/_astro/site.def456.css'], 'only one version back is kept');
+});
+
+test('should delete what was saved and unregister when the retired worker takes over', async () => {
+  const stores = new Map([['someone-elses-cache', new Map()]]);
+  const first = await installed(online, { stores });
+  await first.request('/meetups/some-meetup/');
+  assert.equal(stores.size, 3);
+
+  const retired = startWorker(offline, { stores, source: retiredServiceWorkerSource() });
+  await retired.lifecycle('install');
+  await retired.lifecycle('activate');
+
+  assert.equal(retired.skippedWaiting, true);
+  assert.equal(retired.unregistered, true);
+  assert.deepEqual([...stores.keys()], ['someone-elses-cache']);
+  assert.equal(retired.handlesFetch, false, 'every request must go straight to the network');
 });
 
 test('should serve a page from the network when online and refresh the saved copy', async () => {
@@ -266,6 +379,26 @@ test('should show the offline page when the network hangs on a page that was nev
 
   t.mock.timers.tick(7000);
   assert.equal(await (await answer).text(), 'fresh /offline/');
+});
+
+test('should tell the page when it was given a saved copy or the offline page', async () => {
+  const down = await installed(offline);
+  await down.request('/guides/', { clientId: 'a' });
+  await down.request('/meetups/some-meetup/', { clientId: 'b' });
+  const first = down.servedHow('a');
+  assert.equal(first.type, 'served');
+  assert.equal(first.fallback, 'saved');
+  assert.equal(down.servedHow('b').fallback, 'offline-page');
+  // Told once: a later page in the same tab starts clean.
+  assert.equal(down.servedHow('a').fallback, null);
+
+  const failing = await installed(() => response('oops', { status: 503 }));
+  await failing.request('/guides/', { clientId: 'c' });
+  assert.equal(failing.servedHow('c').fallback, 'saved');
+
+  const up = await installed();
+  await up.request('/guides/', { clientId: 'd' });
+  assert.equal(up.servedHow('d').fallback, null);
 });
 
 test('should answer before the page has finished saving', async () => {

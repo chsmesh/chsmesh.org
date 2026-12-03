@@ -13,8 +13,6 @@ handbook: true
 meshSettings: true
 ---
 
-## Overview
-
 This is the short version. The settings card above has every setting the local mesh uses; the steps below put them on your radio and check that it worked. If your radio does not have Meshtastic on it yet, start with [Flashing Meshtastic Firmware](/guides/flashing-firmware/). For what each setting means, see [Settings Explained](/guides/initial-setup/).
 
 **Attach the antenna before you power the radio on.** Transmitting without one can damage the radio chip.
@@ -22,7 +20,7 @@ This is the short version. The settings card above has every setting the local m
 ## 1. Pair your phone
 
 1. Turn on Bluetooth and power on the radio.
-2. Open the Meshtastic app and connect to the device named `Meshtastic_XXXX`.
+2. Open the Meshtastic app and connect to the radio named `Meshtastic_XXXX`.
 3. Enter the PIN shown on the radio's screen. Radios without a screen use `123456`.
 
 ## 2. Load the settings

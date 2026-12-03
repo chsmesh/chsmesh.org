@@ -1,0 +1,12 @@
+{
+  "term": "Client Hidden",
+  "definition": "A device role that transmits only when it has to, for stealth or to save power. It does not show up in other people's node lists.",
+  "aliases": [
+    "CLIENT_HIDDEN"
+  ],
+  "related": [
+    "device-role",
+    "client",
+    "client-mute"
+  ]
+}

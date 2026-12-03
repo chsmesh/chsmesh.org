@@ -2,6 +2,9 @@
 import Layout from '../../layouts/Layout.astro';
 import Hero from '../../components/Hero.astro';
 import MeetupCard from '../../components/MeetupCard.astro';
+import Modal from '../../components/Modal.astro';
+import SubmissionForm from '../../components/SubmissionForm.astro';
+import { meetupFormConfig } from '../../components/formConfigs';
 import { getCollection } from 'astro:content';
 import { resolveLink } from '../../utils/siteLinks';
 import { getGlobal } from '../../utils/global';
@@ -48,10 +51,12 @@ const pastMeetups = allMeetups
   <!-- The lists are as of this build; src/utils/meetupStatusClient.mjs moves
        a meetup from upcoming to past in the browser once it has ended. -->
   <section class="section">
-    <div class="container-wide" data-meetup-scope>
+    {/* The gap, not a margin on each block: a block that is hidden, or the
+        last one, then leaves no empty space under it. */}
+    <div class="container-wide flex flex-col gap-16" data-meetup-scope>
       <!-- Upcoming Meetups -->
       {upcomingMeetups.length > 0 && (
-        <div class="mb-16" data-meetup-section="upcoming">
+        <div data-meetup-section="upcoming">
           <h2 class="mb-8">{meetupsPage.upcomingHeading}</h2>
           <div class="card-grid" data-meetup-list="upcoming" data-meetup-feature-first>
             {upcomingMeetups.map((meetup, index) => (
@@ -61,7 +66,7 @@ const pastMeetups = allMeetups
         </div>
       )}
       <!-- Shown when nothing is upcoming, at build or once the last one has ended. -->
-      <div class="mb-16" data-meetup-empty hidden={upcomingMeetups.length > 0}>
+      <div data-meetup-empty hidden={upcomingMeetups.length > 0}>
         <div class="card card-body text-center py-12">
           <svg class="w-16 h-16 text-neutral-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -106,4 +111,8 @@ const pastMeetups = allMeetups
       </a>
     </div>
   </section>
+
+  <Modal id="meetup-modal" size="xl">
+    <SubmissionForm config={meetupFormConfig} />
+  </Modal>
 </Layout>

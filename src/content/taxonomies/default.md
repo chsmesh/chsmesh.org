@@ -10,7 +10,7 @@ guideCategories:
     icon: shield
   - key: hardware
     label: Hardware
-    description: Device setup, antennas, and enclosures.
+    description: Radio setup, antennas, and enclosures.
     icon: chip
   - key: software
     label: Software
@@ -51,7 +51,7 @@ resourceCategories:
     icon: app
   - key: firmware
     label: Firmware
-    description: Device firmware and updates
+    description: Radio firmware and updates
     icon: chip
   - key: community
     label: Community

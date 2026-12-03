@@ -11,8 +11,6 @@ lastUpdated: 2026-12-02
 handbook: true
 ---
 
-## Overview
-
 Your radio is on the air and you can see other nodes. This guide covers what comes after: where to say what, how to tell whether a message got through, and the handful of habits that keep the mesh working for everyone.
 
 One fact explains most of it. The whole Charleston mesh shares a single slow radio channel. Every message, position report and repeat from every node takes a turn on it. Airtime is the thing we are all sharing.
@@ -42,7 +40,7 @@ The app shows a status under each message you send. The wording below is from th
 | **Failed to deliver to mesh** | Your radio tried several times and nothing repeated it. |
 | **Channel/key mismatch** | The channel name or key does not match at the other end. |
 
-The one to understand is **Delivered to mesh**. It means one nearby node repeated your message. It does not mean a person read it, or that it travelled any further than that one node. On a channel, nothing tells you who received a message. The only proof is a reply.
+The one to understand is **Delivered to mesh**. It means one nearby node repeated your message. It does not mean a person read it, or that it traveled any further than that one node. On a channel, nothing tells you who received a message. The only proof is a reply.
 
 A direct message is different: **Delivered to recipient** means their radio has it. Whether they have looked at their phone is another matter.
 

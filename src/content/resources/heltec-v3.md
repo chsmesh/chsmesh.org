@@ -1,16 +1,13 @@
 ---
 title: "Heltec LoRa 32 V3"
-description: "The most popular budget Meshtastic device. Compact, affordable, and well-supported by the community."
+description: "A popular low-cost Meshtastic radio. Compact, affordable and well supported by the community."
 category: devices
 order: 1
 featured: true
 priceRange: "$18-25"
 links:
-  - label: "Amazon"
-    url: "https://www.amazon.com/dp/B0BK7XQCPL"
-    type: purchase
-  - label: "AliExpress"
-    url: "https://www.aliexpress.com/item/1005005967763162.html"
+  - label: "Heltec"
+    url: "https://heltec.org/project/wifi-lora-32-v3/"
     type: purchase
   - label: "Documentation"
     url: "https://meshtastic.org/docs/hardware/devices/heltec-automation/lora32/"
@@ -31,13 +28,13 @@ cons:
 
 The Heltec V3 is the cheapest way to try Meshtastic. It's inexpensive enough to experiment with and capable enough for daily use. It is built on an ESP32 chip, which uses a lot of power, so it is not the best choice for a radio that has to run for days in a power outage.
 
-## What's Included
+## What's included
 
 - Heltec LoRa 32 V3 board
 - Basic 915 MHz antenna
 - (Sometimes) USB cable
 
-## What You'll Want to Add
+## What you'll want to add
 
 - Better antenna. The board has a small U.FL socket, so a screw-on antenna also needs a U.FL to SMA adapter cable. See [Choosing and Fitting an Antenna](/guides/antennas/)
 - Case or enclosure
@@ -47,6 +44,6 @@ The board has a small two-pin battery connector (Heltec calls it SH1.25-2) and n
 
 Meshtastic's documentation warns that this board may not charge a connected battery through a USB-C to USB-C cable. Use a USB-A to USB-C cable.
 
-## Charleston Performance
+## Charleston performance
 
 Range here depends far more on where the radio sits than on which board you bought. Near a window or upstairs it will hear much more than on a ground-floor desk. [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) explains why, and what to expect.

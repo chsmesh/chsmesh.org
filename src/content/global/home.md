@@ -1,10 +1,10 @@
 ---
 type: home
-pageTitle: Home
+pageTitle: CHS Mesh - Charleston Meshtastic Community
 pageDescription: Charleston's Meshtastic community - building an open, decentralized mesh network across the Lowcountry
 hero:
   title: Charleston Meshtastic Community
-  subtitle: Building an open, decentralized mesh network across the Lowcountry 
+  subtitle: Send text messages by radio, with no cell service or internet. We're building that network across the Lowcountry.
   size: large
   ctas:
     - label: New here? Start here

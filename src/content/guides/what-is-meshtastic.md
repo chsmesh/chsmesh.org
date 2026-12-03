@@ -9,20 +9,18 @@ lastUpdated: 2026-12-02
 handbook: true
 ---
 
-## Overview
+Meshtastic is an open-source project that turns affordable LoRa (Long Range) radio modules into a mesh network for text messaging, GPS location sharing, and sensor data, all without any internet or cellular connection.
 
-Meshtastic is an open-source project that turns affordable LoRa (Long Range) radio modules into a mesh network for text messaging, GPS location sharing, and sensor data transmission—all without any internet or cellular connection.
+## How it works
 
-## How It Works
+### The basics
 
-### The Basics
-
-1. **LoRa Radio**: Each Meshtastic device contains a LoRa radio that can transmit and receive on the 915 MHz ISM band (in the US)
-2. **Mesh Networking**: Messages automatically hop between nodes to extend range
-3. **Smartphone App**: You interact with your node via Bluetooth using the Meshtastic app
+1. **LoRa radio**: Each Meshtastic radio transmits and receives on the 915 MHz ISM band (in the US)
+2. **Mesh networking**: Messages automatically hop between nodes to extend range
+3. **Phone app**: You interact with your node via Bluetooth using the Meshtastic app
 4. **Encryption**: Direct messages and private channels are encrypted. The public channel uses a key everyone has, so treat it as public.
 
-### Message Flow
+### Message flow
 
 When you send a message:
 1. Your phone sends it via Bluetooth to your node
@@ -32,7 +30,7 @@ When you send a message:
 
 ## Why Meshtastic?
 
-### Emergency Preparedness
+### Emergency preparedness
 
 Charleston faces hurricanes regularly. Meshtastic does not depend on cell towers or the internet, so it can still pass messages when both are down. It does depend on relays and other people's radios staying up, delivery is not guaranteed, and it is not a substitute for 911.
 
@@ -42,9 +40,9 @@ Charleston faces hurricanes regularly. Meshtastic does not depend on cell towers
 
 [Hurricane Season Preparedness](/guides/hurricane-preparedness/) covers what the mesh can and cannot do after a storm.
 
-### Outdoor Activities
+### Outdoor activities
 
-Perfect for:
+Useful for:
 - Hiking and camping
 - Kayaking and boating
 - Group events and festivals
@@ -57,14 +55,14 @@ Perfect for:
 - Your node name, and your position if you share it, appear on public maps, including our [Network Status](/status/) page.
 - Private channels use a key only you hand out.
 
-### Community Building
+### Community building
 
 Meshtastic creates a shared resource. Every node you add improves coverage for everyone. It's infrastructure owned by the community, for the community.
 
-## What You Can Do
+## What you can do
 
-- **Text Messaging**: Send messages to individuals or groups
-- **Location Sharing**: Share GPS coordinates with your group
+- **Text messaging**: Send messages to individuals or groups
+- **Location sharing**: Share GPS coordinates with your group
 - **Telemetry**: Monitor battery levels, temperature, humidity
 - **Alerts**: Set up emergency alerts or waypoints
 
@@ -81,12 +79,12 @@ Be realistic about what Meshtastic can and can't do:
 
 Think of it as a resilient, long-range pager network.
 
-## Next Steps
+## Next steps
 
 Ready to get started? Here's your path:
 
-1. **[Choose Your First Device](/guides/choosing-first-device/)** - Pick a radio that fits your needs
-2. **[Flash the Firmware](/guides/flashing-firmware/)** - Put the latest Meshtastic software on it
+1. **[Choose Your First Radio](/guides/choosing-first-device/)** - Pick a radio that fits your needs
+2. **[Flash the Firmware](/guides/flashing-firmware/)** - Put the current stable Meshtastic firmware on it
 3. **[Join the Charleston Mesh](/guides/join-the-charleston-mesh/)** - Load the local settings and check that you are heard
 4. **[Settings Explained](/guides/initial-setup/)** - What each setting does, once you are on the air
 

@@ -1,6 +1,6 @@
 ---
 type: about
-pageTitle: About
+pageTitle: About the Charleston Mesh
 pageDescription: Learn about the Charleston Meshtastic community - our mission, how to get involved, and frequently asked questions
 hero:
   title: About CHS Mesh
@@ -32,7 +32,7 @@ getInvolved:
         href: '@links.discord'
         variant: primary
     - title: Run a Node
-      description: Expand network coverage by setting up your own node. Even a simple client helps the mesh!
+      description: Expand network coverage by setting up your own node. Even a simple client helps the mesh.
       icon: radio
       cta:
         label: Pick a Radio
@@ -78,24 +78,24 @@ community:
     - name: Content Creators
       description: Contributors who write guides and documentation
   ctaText: Interested in helping out?
-  ctaLabel: Join our Discord and introduce yourself!
+  ctaLabel: Join our Discord and introduce yourself.
   ctaHref: '@links.discord'
 faqs:
   - question: What is Meshtastic?
     answer: >-
-      Meshtastic is an open-source project that turns affordable LoRa radios into mesh-networked communication devices. It allows text messaging, GPS location sharing, and telemetry data exchange without any cell service or internet connection.
+      Meshtastic is an open-source project that turns affordable LoRa radios into a mesh network. It allows text messaging, GPS location sharing, and telemetry data exchange without any cell service or internet connection.
   - question: Do I need a ham radio license?
     answer: >-
-      No! Meshtastic operates on the 915 MHz ISM band in the US, which does not require a license. You must stay within the FCC Part 15 limits for the band. The 1 watt figure often quoted applies to wide (500 kHz) modes, and the LongFast preset is narrower than that, so keep transmit power modest and do not add amplifiers.
+      No. Meshtastic operates on the 915 MHz ISM band in the US, which does not require a license. You must stay within the FCC Part 15 limits for the band. The 1 watt figure often quoted applies to wide (500 kHz) modes, and the LongFast preset is narrower than that, so keep transmit power modest and do not add amplifiers.
   - question: How far can Meshtastic communicate?
     answer: >-
       Range depends heavily on terrain, antenna quality, and node placement. Typical urban range is 1-3 miles, but with elevated nodes and good line-of-sight, ranges of 10+ miles are common. The mesh network extends range by hopping messages through intermediate nodes.
-  - question: What devices work with Meshtastic?
+  - question: What radios work with Meshtastic?
     answer: >-
-      Popular devices include the Heltec V3, LilyGo T-Beam Supreme, LilyGo T-Echo and RAK WisBlock. Boards built on the nRF52 chip, such as the T-Echo and RAK WisBlock, run much longer on a battery than ESP32 boards like the Heltec and T-Beam. See our Resources page for specific recommendations.
+      Popular radios include the Heltec V3, LilyGo T-Beam Supreme, LilyGo T-Echo and RAK WisBlock. Boards built on the nRF52 chip, such as the T-Echo and RAK WisBlock, run much longer on a battery than ESP32 boards like the Heltec and T-Beam. See our Resources page for specific recommendations.
   - question: How do I connect to the Charleston mesh?
     answer: >-
-      Get a Meshtastic device, flash the latest firmware, then set the region to US and the modem preset to LongFast. Check the preset: newer firmware starts US radios on a different one, and radios on different presets cannot hear each other. If you're in range of our network, you'll then see local nodes. The Join the Charleston Mesh guide has the settings, and our Discord can help.
+      Set the region to US and the modem preset to LongFast, and leave everything else on its defaults. Check the preset: newer firmware starts US radios on a different one, and radios on different presets cannot hear each other. Our Join the Charleston Mesh guide, on the Guides page, has a QR code that sets both in one tap. If you are in range of the network, local nodes then appear in the app, usually within the hour.
   - question: Is the network private?
     answer: >-
       Not by default. The public channel uses a key that every Meshtastic radio has, so anyone with a radio can read it. Treat it as public. Direct messages are encrypted for the person you send them to, and you can add a private channel with its own key for family or friends. Your node name, and your position if you share it, appear on public maps, including our Network Status page. Sharing your position is optional.
@@ -104,7 +104,7 @@ faqs:
       We count visits with Umami, an open-source analytics tool we host ourselves. It sets no cookies, does not store IP addresses, and does not follow you to other sites. It records page views and a few actions: opening a submission form, submitting one, and clicking a link on the Resources page. If your browser sends Do Not Track or Global Privacy Control, the analytics script is not loaded at all. Our submission forms use Cloudflare Turnstile to block spam, which loads a script from Cloudflare on each page. Separately, the Network Status page shows nodes heard on the public LongFast channel; message text is never stored.
 contactCta:
   heading: Have Questions?
-  body: We're happy to help! Reach out on Discord.
+  body: We're happy to help. Reach out on Discord.
   ctas:
     - label: Join Discord
       href: '@links.discord'

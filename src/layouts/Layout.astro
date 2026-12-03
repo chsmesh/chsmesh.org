@@ -1,13 +1,10 @@
 ---
-import { getEntry } from 'astro:content';
-import Modal from '../components/Modal.astro';
 import OfflineIndicator from '../components/OfflineIndicator.astro';
-import SubmissionForm from '../components/SubmissionForm.astro';
-import { guideFormConfig, meetupFormConfig, resourceFormConfig } from '../components/formConfigs';
 import '../styles/global.css';
 import { appIconHref } from '../utils/appIconPaths.mjs';
 import { getGlobal } from '../utils/global';
-import { resolveLink } from '../utils/siteLinks';
+import { resolveSiteLink } from '../utils/siteLinks';
+import { jsonLdText } from '../utils/structuredData.mjs';
 
 // The default public/og-image.png and the per-page cards from
 // src/utils/ogImage.mjs are this size. A page that shares something else (a
@@ -27,42 +24,24 @@ interface Props {
   ogImageHeight?: number;
   ogType?: 'website' | 'article';
   noIndex?: boolean;
+  /** schema.org data for search engines; see src/utils/structuredData.mjs. */
+  structuredData?: Record<string, unknown> | Record<string, unknown>[];
 }
 
-const { title, description = 'Charleston Meshtastic Community - Connect with local mesh network enthusiasts', ogImage = '/og-image.png', ogImageAlt = 'CHS Mesh - Charleston Meshtastic Community', ogImageType = 'image/png', ogImageWidth = OG_IMAGE_WIDTH, ogImageHeight = OG_IMAGE_HEIGHT, ogType = 'website', noIndex = false } = Astro.props;
+// A missing or mistyped entry fails the build here, not as an empty header or footer.
+const navigation = await getGlobal('navigation', 'navigation');
+const site = await getGlobal('site', 'site');
+const footer = await getGlobal('footer', 'footer');
 
-const navigationEntry = await getEntry('global', 'navigation');
-const navigation = navigationEntry?.data?.type === 'navigation' ? navigationEntry.data : undefined;
-const siteEntry = await getEntry('global', 'site');
-const site = siteEntry?.data?.type === 'site' ? siteEntry.data : undefined;
-const footerEntry = await getEntry('global', 'footer');
-const footer = footerEntry?.data?.type === 'footer' ? footerEntry.data : undefined;
+const { title, description = site.description, ogImage = '/og-image.png', ogImageAlt = 'CHS Mesh - Charleston Meshtastic Community', ogImageType = 'image/png', ogImageWidth = OG_IMAGE_WIDTH, ogImageHeight = OG_IMAGE_HEIGHT, ogType = 'website', noIndex = false, structuredData } = Astro.props;
+
 const offline = await getGlobal('offline', 'offline');
-const resolveHref = (href: string) => resolveLink(href, site?.links);
-// The nav previously rendered `link.href` raw, so it was the one link list on
-// the site that could neither resolve an `@links.*` token nor pick up the
-// canonical trailing slash. It goes through the same resolver as the footer now.
-const navigationLinks = (navigation?.links ?? []).map((link) => ({
-  ...link,
-  href: resolveHref(link.href),
-})) as { label: string; href: string; external?: boolean }[];
-const footerQuickLinks = (footer?.quickLinks.links ?? []).map((link) => {
-  const href = resolveHref(link.href);
-  return {
-    ...link,
-    href,
-    external: link.external ?? href.startsWith('http'),
-  };
-}) as { label: string; href: string; external?: boolean }[];
-const footerCommunityLinks = (footer?.community.links ?? []).map((link) => {
-  const href = resolveHref(link.href);
-  return {
-    ...link,
-    href,
-    external: link.external ?? href.startsWith('http'),
-  };
-}) as { label: string; href: string; external?: boolean }[];
-const footerCopyright = footer?.legal.copyright.replace('{year}', String(new Date().getFullYear()));
+// Header and footer links go through one resolver: `@links.*` tokens, the
+// canonical trailing slash, and the same rule for what opens in a new tab.
+const navigationLinks = navigation.links.map((link) => resolveSiteLink(link, site.links));
+const footerQuickLinks = footer.quickLinks.links.map((link) => resolveSiteLink(link, site.links));
+const footerCommunityLinks = footer.community.links.map((link) => resolveSiteLink(link, site.links));
+const footerCopyright = footer.legal.copyright.replace('{year}', String(new Date().getFullYear()));
 
 const currentPath = Astro.url.pathname;
 
@@ -87,11 +66,10 @@ const ariaCurrentFor = (href: string, { sections = false } = {}): 'page' | 'true
 };
 const NEW_TAB_TEXT = '(opens in a new tab)';
 const EXTERNAL_ICON_PATH = 'M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14';
-// Turnstile protects the submission modals below. Only load Cloudflare's
-// script when a site key is configured; SubmissionForm.astro renders the
-// widget explicitly on first interaction.
-const turnstileEnabled = Boolean((import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '').trim());
-const fullTitle = currentPath === '/' ? 'CHS Mesh - Charleston Meshtastic Community' : `${title} | CHS Mesh`;
+// A title that already names the site stands as written: the home page's
+// (`pageTitle` in src/content/global/home.md) is one. Any other gets the site
+// name after it.
+const fullTitle = title.includes(site.title) ? title : `${title} | ${site.title}`;
 const canonicalUrl = new URL(currentPath, Astro.site);
 ---
 
@@ -114,7 +92,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <meta property="og:image:height" content={String(ogImageHeight)} />
     <meta property="og:image:alt" content={ogImageAlt} />
     <meta property="og:url" content={Astro.url} />
-    <meta property="og:site_name" content="CHS Mesh" />
+    <meta property="og:site_name" content={site.title} />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -129,30 +107,16 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <!-- Installable app and offline reading: see "Offline mode" in the README. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href={appIconHref('apple-touch-icon')} />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1f1c1a" media="(prefers-color-scheme: dark)" />
 
     <!-- Canonical URL -->
     {!noIndex && <link rel="canonical" href={canonicalUrl} />}
 
     <title>{fullTitle}</title>
 
-    {turnstileEnabled && (
-      <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
-    )}
-
-    <!-- Umami analytics (self-hosted, cookieless). Loaded from a script so
-         visitors who send Do Not Track or Global Privacy Control are skipped. -->
-    <script>
-      import { loadAnalytics } from '../utils/analytics.mjs';
-      loadAnalytics();
-    </script>
-
-    <!-- Offline reading: registers the service worker and shows the offline
-         banner and the "available offline" badges. `astro dev` has no sw.js. -->
-    <script>
-      import { setUpOffline } from '../utils/offlineClient.mjs';
-      setUpOffline({ enabled: import.meta.env.PROD });
-    </script>
+    {structuredData && <script type="application/ld+json" set:html={jsonLdText(structuredData)} />}
   </head>
   <body class="min-h-screen flex flex-col">
     <a href="#main" class="skip-link">Skip to main content</a>
@@ -243,6 +207,12 @@ const canonicalUrl = new URL(currentPath, Astro.site);
       {offline.bannerText}
     </div>
 
+    <div data-fallback-banner hidden role="status" class="bg-accent-50 border-b border-accent-200 text-neutral-800 text-sm text-center py-2 px-4 no-print">
+      <span data-fallback="saved" hidden>{offline.slowSavedText}</span>
+      <span data-fallback="offline-page" hidden>{offline.slowUnsavedText}</span>
+      <button type="button" class="ml-2 underline font-medium text-primary-700 hover:text-primary-800">{offline.retryLabel}</button>
+    </div>
+
     <!-- Main Content -->
     <main id="main" tabindex="-1" class="flex-grow">
       <slot />
@@ -319,26 +289,28 @@ const canonicalUrl = new URL(currentPath, Astro.site);
       </div>
     </footer>
 
-    <!-- Submission Modals -->
-    <Modal id="guide-modal" size="xl">
-      <SubmissionForm config={guideFormConfig} />
-    </Modal>
+    <!-- One module for everything the layout runs on every page. The CSP
+         allows no inline scripts, so each script element is a request of its
+         own; analytics, offline reading and the menu share this one.
 
-    <Modal id="meetup-modal" size="xl">
-      <SubmissionForm config={meetupFormConfig} />
-    </Modal>
-
-    <Modal id="resource-modal" size="xl">
-      <SubmissionForm config={resourceFormConfig} />
-    </Modal>
-
-    <!-- Mobile menu: a disclosure. Focus stays on the button when it opens
+         Mobile menu: a disclosure. Focus stays on the button when it opens
          (the links are next in the tab order); Escape, a click outside the
          header, or focus leaving the header closes it. Everything is delegated
          from `document` and the elements are looked up when the event fires,
          so nothing here depends on the header surviving from one page to the
          next (as it would not under Astro's ClientRouter). -->
     <script>
+      import { loadAnalytics } from '../utils/analytics.mjs';
+      import { setUpOffline } from '../utils/offlineClient.mjs';
+
+      // Umami analytics (self-hosted, cookieless). Loaded from a script so
+      // visitors who send Do Not Track or Global Privacy Control are skipped.
+      loadAnalytics();
+
+      // Offline reading: registers the service worker and shows the offline
+      // banner and the "available offline" badges. `astro dev` has no sw.js.
+      setUpOffline({ enabled: import.meta.env.PROD });
+
       const DESKTOP_QUERY = '(min-width: 1024px)'; // Tailwind `lg`, where the menu button disappears
 
       const getMenu = () => {

@@ -1,6 +1,6 @@
 ---
-title: "Choosing Your First Device"
-description: "Step 2 of 5. A guide to selecting the right Meshtastic hardware for beginners - comparing popular options and what to look for."
+title: "Choosing Your First Radio"
+description: "Step 2 of 5. How to pick your first Meshtastic radio: the popular options compared, and what to look for."
 difficulty: beginner
 category: getting-started
 order: 2
@@ -8,11 +8,9 @@ readingTime: 8
 lastUpdated: 2026-12-02
 ---
 
-## Overview
+There are a lot of Meshtastic radios to choose from. This guide compares the common ones and helps you pick one for what you want to do.
 
-Choosing your first Meshtastic device can be overwhelming. This guide breaks down the options and helps you pick the right one for your needs.
-
-## Quick Recommendations
+## Quick recommendations
 
 **Just want an answer?** It depends on what the radio is for.
 
@@ -23,9 +21,9 @@ Choosing your first Meshtastic device can be overwhelming. This guide breaks dow
 | GPS tracking with swappable batteries | LilyGo T-Beam Supreme | Built-in GPS and a holder for an 18650 cell you can swap for a charged spare. |
 | A solar or permanent relay | RAK WisBlock | Low-power chip and a solar charging input on the board. |
 
-We do not list prices here because they change often. Price ranges and links for the devices we list are on the [Resources](/resources/) page.
+We do not list prices here because they change often. Price ranges and links for the radios we list are on the [Resources](/resources/) page.
 
-## Key Considerations
+## Key considerations
 
 ### 1. Battery life and the chip inside
 
@@ -38,13 +36,13 @@ If the radio is for power outages, or will run on solar, choose an nRF52 board. 
 
 ### 2. Built-in GPS
 
-Some devices have GPS built in, others don't:
+Some radios have GPS built in, others don't:
 
 - **With GPS**: LilyGo T-Beam Supreme, LilyGo T-Echo
 - **GPS as an add-on**: RAK WisBlock (with a GPS module)
 - **Without GPS**: Heltec V3
 
-If you want the radio to share its own location, get a device with GPS. Without one, the app can share your phone's location while it is connected. If you just want messaging from a fixed location, you can skip GPS.
+If you want the radio to share its own location, get one with GPS. Without one, the app can share your phone's location while it is connected. If you just want messaging from a fixed location, you can skip GPS.
 
 ### 3. Screen
 
@@ -64,14 +62,14 @@ The Heltec V3 and T-Beam Supreme have small OLED screens. The T-Echo has an e-pa
 
 **Check the polarity before you plug in any battery.** Battery plugs are not standardized, and many batteries are wired the opposite way round to what the board expects. Compare the red and black wires with the `+` and `-` markings on the board. A reversed battery can destroy the board at once.
 
-### 5. Case/Enclosure
+### 5. Case or enclosure
 
 Consider whether you want:
 - A bare board (cheapest, most hackable)
-- A basic case (protects the device)
+- A basic case (protects the radio)
 - A weatherproof enclosure (for outdoor installation)
 
-## Popular Devices Compared
+## Popular radios compared
 
 ### Heltec LoRa 32 V3
 
@@ -141,43 +139,43 @@ Consider whether you want:
 
 Older posts and videos recommend the Station G2 for rooftop relays. It has been discontinued. Meshtastic still supports it, but it is no longer sold new. If you are offered a used one, know what it is: a high-power radio with no battery, which needs a USB-C Power Delivery charger or an external 9 to 19 V supply. GPS is an optional add-on. Ask in the [Discord](https://discord.gg/8Btn3fck2U) before buying one for a relay.
 
-## Where to Buy
+## Where to buy
 
-### Amazon (Fast Shipping)
+### Amazon (fast shipping)
 - Heltec V3
 - LilyGo T-Beam
 - Various accessories
 
-### AliExpress (Budget Option)
+### AliExpress (budget option)
 - Often cheaper
 - 2-4 week shipping
 
-### Specialty Retailers
+### Specialty retailers
 - Rokland (US-based, antenna specialists)
 - RAK Store (WisBlock ecosystem)
 
-## Our Charleston Recommendation
+## Our Charleston recommendation
 
 Two things about Charleston shape our advice:
 
 1. **Flat, wooded ground** - No radio you can buy fixes a bad spot. Buy something modest and spend the effort on getting it near a window or up high. [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) explains why.
-2. **Hurricanes** - A radio for the storm kit has to run for days without wall power. That favors an nRF52 device such as the **T-Echo**, or any radio with a large USB power bank.
+2. **Hurricanes** - A radio for the storm kit has to run for days without wall power. That favors an nRF52 radio such as the **T-Echo**, or any radio with a large USB power bank.
 
-If you mostly want to try the mesh and learn, the **Heltec V3** is the cheapest way in. If the radio is for storm season, choose the **T-Echo** or another nRF52 device. Either way, people in the group use these devices, so help is available.
+If you mostly want to try the mesh and learn, the **Heltec V3** is the cheapest way in. If the radio is for storm season, choose the **T-Echo** or another nRF52 radio. Either way, people in the group use these radios, so help is available.
 
 If you are thinking about a rooftop or other fixed relay, talk to the group first and read [Building a Solar Relay Node](/guides/solar-relay-build/).
 
-## What Else You'll Need
+## What else you'll need
 
-Regardless of device, plan to get:
+Whichever radio you choose, plan to get:
 
 1. **Better antenna** - The included antennas are often mediocre. An inexpensive replacement helps a little, but where the radio sits matters far more.
 2. **Case** (if not included) - 3D printed or purchased
 3. **Power solution** - USB power bank, battery, or wall adapter
 
-## Next Steps
+## Next steps
 
-Once you've chosen your device:
+Once you've chosen your radio:
 
 1. Order it (Amazon for speed, AliExpress for savings)
 2. While waiting, join our [Discord](https://discord.gg/8Btn3fck2U) and introduce yourself

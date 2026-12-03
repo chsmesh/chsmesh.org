@@ -10,6 +10,8 @@ import { resolveLink } from '../utils/siteLinks';
 import { getCtaClass } from '../utils/cta';
 import { isUpcomingMeetup } from '../utils/meetups';
 import { getBuilds } from '../utils/builds';
+import { appIconHref } from '../utils/appIconPaths.mjs';
+import { organizationData } from '../utils/structuredData.mjs';
 
 // Get content collections
 const allMeetups = await getCollection('meetups');
@@ -17,6 +19,7 @@ const allGuides = await getCollection('guides');
 const home = await getGlobal('home', 'home');
 const site = await getGlobal('site', 'site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
+const siteUrl = Astro.site ?? Astro.url.origin;
 
 // Sort and filter. The next three upcoming meetups are shown. Three more are
 // rendered hidden as spares: the page is only rebuilt on a merge, so
@@ -48,10 +51,12 @@ const guidesSectionCta = { ...home.guidesSection.cta, href: resolveHref(home.gui
 const buildsSectionCta = { ...home.buildsSection.cta, href: resolveHref(home.buildsSection.cta.href) };
 ---
 
-<Layout title={home.pageTitle} description={home.pageDescription}>
+<Layout title={home.pageTitle} description={home.pageDescription} structuredData={organizationData(site, { siteUrl, logo: appIconHref('icon-512') })}>
   <!-- Hero Section -->
   <Hero title={home.hero.title} subtitle={home.hero.subtitle} size={home.hero.size ?? 'large'}>
-    <div class="flex flex-wrap gap-4 mt-8">
+    {/* On a phone the first button takes a row and the rest share the next,
+        so the explanation under the hero starts on the first screen. */}
+    <div class="home-hero-ctas">
       {heroCtas.map((cta: (typeof heroCtas)[number]) => (
         <a href={cta.href} class={getCtaClass(cta.variant, 'lg')}>
           {cta.label}
@@ -208,3 +213,33 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolveHref(home.bui
     </div>
   </section>
 </Layout>
+
+<style>
+  .home-hero-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+
+  @media (max-width: 639px) {
+    .home-hero-ctas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+    }
+
+    /* 44px tall: still an easy target for a thumb. */
+    .home-hero-ctas a {
+      padding: 0.625rem 0.5rem;
+      font-size: 1rem;
+      text-align: center;
+    }
+
+    .home-hero-ctas a:first-child,
+    .home-hero-ctas a:last-child:nth-child(even) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

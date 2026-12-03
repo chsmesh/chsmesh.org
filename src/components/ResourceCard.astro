@@ -42,8 +42,11 @@ const { Content } = hasBody ? await render(resource) : { Content: null };
     <p class="text-neutral-600 mb-4">{description}</p>
 
     {priceRange && (
-      <div class="text-sm font-medium text-primary-700 mb-3">
-        💰 {priceRange}
+      <div class="text-sm font-medium text-primary-700 mb-3 flex items-center gap-1.5">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5a2 2 0 011.41.59l7 7a2 2 0 010 2.82l-7 7a2 2 0 01-2.82 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" />
+        </svg>
+        <span><span class="sr-only">Price: </span>{priceRange}</span>
       </div>
     )}
 

@@ -5,7 +5,7 @@
 // The address stays in charge. An answer is still a plain link, so this only
 // reacts to the fragment changing, which keeps the back button, reload and a
 // copied link all working.
-import { nextTrail, parseAnchor, rememberPath, stepAnchor } from './troubleshooting.mjs';
+import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle } from './troubleshooting.mjs';
 
 /**
  * @param {HTMLElement} root The element holding the problem list and the flows.
@@ -27,6 +27,9 @@ export function enhanceTroubleshooter(root, win = window) {
   const onwardLinks = (step) => [...step.querySelectorAll('.ts-answers a[href^="#"]')];
   /** @param {HTMLAnchorElement} link */
   const linkedStep = (link) => parseAnchor(link.getAttribute('href') ?? '')?.stepId ?? null;
+
+  // The title the page was built with; a step puts its own in front of it.
+  const pageTitle = doc.title;
 
   /** The flow on screen and the steps taken in it, oldest first. */
   let current = { flowId: '', trail: /** @type {string[]} */ ([]) };
@@ -105,6 +108,7 @@ export function enhanceTroubleshooter(root, win = window) {
 
     if (!flow) {
       current = { flowId: '', trail: [] };
+      doc.title = pageTitle;
       problems.hidden = false;
       for (const other of flows) other.hidden = true;
       // Only take the focus when the visitor asked to come back here.
@@ -130,6 +134,17 @@ export function enhanceTroubleshooter(root, win = window) {
     for (const other of flows) other.hidden = other !== flow;
     for (const other of stepsOf(flow)) other.hidden = other !== step;
     renderTrail(flow, current.trail);
+    doc.title = stepPageTitle(pageTitle, step.querySelector('[data-ts-title]')?.textContent);
+
+    // "Back" is a link to the step before this one, so it works the same way
+    // as an answer does. It is hidden on the first step of a trail.
+    /** @type {HTMLAnchorElement | null} */
+    const back = flow.querySelector('[data-ts-back]');
+    if (back) {
+      const previous = previousStep(current.trail);
+      back.hidden = previous === null;
+      if (previous !== null) back.href = `#${stepAnchor(flow.id, previous)}`;
+    }
 
     // The flow's heading, the step and its answers fit a phone screen from
     // here; the answers so far sit below them.
