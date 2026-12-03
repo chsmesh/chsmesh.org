@@ -3,7 +3,14 @@ name: Deploy
 # Releases chsmesh.org after CI passes on a push to main (including commits
 # the CMS makes). Komodo is only reachable on the private network, so this
 # calls an n8n webhook that runs the Komodo `chsmesh-release` Procedure and
-# waits for it; the job passes or fails with the release itself.
+# waits for it; the job passes or fails with the release itself, and then
+# with a check of the live site.
+#
+# Komodo builds the tip of main, whatever commit this run is for. So the job
+# releases only while the commit CI passed is still that tip, tells the
+# webhook which commit it means, and afterwards checks which commit the site
+# reports. See "Release and deploy (Komodo)" in README.md for what that does
+# and does not guarantee.
 on:
   workflow_run:
     workflows: [CI]
@@ -15,7 +22,8 @@ permissions: {}
 
 # One release at a time, and never cancelled midway: cancelling would only
 # stop this job waiting while Komodo carried on. GitHub keeps just the newest
-# pending run, which is fine because Komodo always builds the tip of main.
+# pending run. An older run that does get its turn after main has moved on
+# skips itself (first step below).
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -34,12 +42,64 @@ jobs:
     # can be stored as a secret of that environment, where no other workflow
     # or job can read it.
     environment: production
-    timeout-minutes: 15
+    # Up to 12 minutes waiting for the webhook, then up to 8 for a release
+    # that outlived it to show up, then the checks of the live site.
+    timeout-minutes: 25
+    env:
+      SITE_URL: https://chsmesh.org
 
     steps:
+      - name: Check the commit is still the tip of main
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          # The commit CI passed. Empty for a manual run.
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          # Runs after any wait for the environment's reviewers or for an
+          # earlier release, which is when main is most likely to have moved.
+          # The repository is public, so this needs no token.
+          tip=''
+          for attempt in 1 2 3; do
+            tip=$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1) || tip=''
+            [ -n "$tip" ] && break
+            sleep $((attempt * 5))
+          done
+          if ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{40}'; then
+            echo '::error::Could not read the tip of main, so nothing was released. Re-run this job.'
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            # A release by hand means "whatever main is now".
+            echo "::notice::Manual release of main at $tip."
+            sha=$tip
+          elif ! printf '%s' "$TESTED_SHA" | grep -Eqx '[0-9a-f]{40}'; then
+            echo '::error::The CI run that started this job names no commit.'
+            exit 1
+          elif [ "$TESTED_SHA" != "$tip" ]; then
+            echo "::notice::Not released: CI passed on $TESTED_SHA, but main is now at $tip. Komodo builds the tip of main, so releasing here would ship a commit CI has not passed. The CI run for $tip releases it when it passes."
+            {
+              echo '### Release skipped'
+              echo
+              echo "CI passed on \`$TESTED_SHA\`, but \`main\` has moved on to \`$tip\`."
+              echo 'That commit is released by its own CI run. To release now regardless, run this workflow by hand.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo 'release=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            sha=$TESTED_SHA
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo 'release=true' >> "$GITHUB_OUTPUT"
+
       - name: Run the Komodo release through n8n
+        id: release
+        if: steps.target.outputs.release == 'true'
         env:
           DEPLOY_HOOK_TOKEN: ${{ secrets.N8N_DEPLOY_TOKEN }}
+          RELEASE_SHA: ${{ steps.target.outputs.sha }}
         run: |
           if [ -z "$DEPLOY_HOOK_TOKEN" ]; then
             echo '::error::The N8N_DEPLOY_TOKEN secret is not set.'
@@ -48,11 +108,18 @@ jobs:
           # n8n stores request headers with each execution, so send a JWT
           # (HS256, signed with the shared secret) that expires in two
           # minutes rather than the secret itself.
+          #
+          # `sha` is the commit this release is for. It is a claim inside the
+          # token, so it is covered by the signature and cannot be altered by
+          # someone who only sees the request. A receiver that does not know
+          # the claim ignores it (RFC 7519, section 4); one that does can
+          # build exactly that commit. The step above made sure it is 40 hex
+          # digits, so it is safe to place in the JSON as it is.
           b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
           now=$(date +%s)
           header=$(printf '{"alg":"HS256","typ":"JWT"}' | b64url)
-          payload=$(printf '{"iss":"github-actions","sub":"%s","iat":%d,"exp":%d}' \
-            "$GITHUB_REPOSITORY" "$now" "$((now + 120))" | b64url)
+          payload=$(printf '{"iss":"github-actions","sub":"%s","iat":%d,"exp":%d,"sha":"%s"}' \
+            "$GITHUB_REPOSITORY" "$now" "$((now + 120))" "$RELEASE_SHA" | b64url)
           signature=$(printf '%s.%s' "$header" "$payload" \
             | openssl dgst -sha256 -hmac "$DEPLOY_HOOK_TOKEN" -binary | b64url)
           # n8n answers when the release finishes: 200 released, 500 failed,
@@ -61,7 +128,132 @@ jobs:
             -X POST -H "Authorization: Bearer $header.$payload.$signature" \
             https://n8n.sendtrl.com/webhook/deploy/chsmesh) || status=000
           cat response.json 2>/dev/null; echo
-          if [ "$status" != 200 ]; then
-            echo "::error::Release did not succeed (HTTP $status). Check the chsmesh-release Procedure in Komodo."
+          case "$status" in
+            200)
+              echo 'state=released' >> "$GITHUB_OUTPUT"
+              ;;
+            504)
+              # The release may still finish. The next step waits for the
+              # site to report this commit before calling it a failure.
+              echo '::warning::n8n stopped waiting after 10 minutes (HTTP 504); the release may still be running. Checking the live site for it.'
+              echo 'state=pending' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Release did not succeed (HTTP $status). Check the chsmesh-release Procedure in Komodo."
+              exit 1
+              ;;
+          esac
+
+      - name: Check the live site
+        if: steps.target.outputs.release == 'true'
+        env:
+          RELEASE_SHA: ${{ steps.target.outputs.sha }}
+          # `released` (the webhook answered 200) or `pending` (504).
+          RELEASE_STATE: ${{ steps.release.outputs.state }}
+          # Seconds to wait for the site to report RELEASE_SHA.
+          WAIT_RELEASED: 120
+          WAIT_PENDING: 480
+        run: |
+          # GET <path> into body.tmp; prints the HTTP status, 000 if the
+          # request itself failed.
+          get() {
+            local status
+            status=$(curl -sS -o body.tmp -w '%{http_code}' --max-time 15 \
+              -H 'Cache-Control: no-cache' "$SITE_URL$1" 2>/dev/null) || status=000
+            printf '%s' "$status"
+          }
+
+          # The commit the site image was built from, from /version.json
+          # (scripts/write-version.mjs, run by the Dockerfile):
+          #   a full SHA  the build was stamped
+          #   none        no stamp: an image built before version.json
+          #               existed, or a build that could not tell its commit
+          #   (empty)     no answer yet, e.g. the container is restarting
+          live_commit() {
+            local status commit
+            status=$(get /version.json)
+            case "$status" in
+              200)
+                commit=$(jq -r '.commit // empty' body.tmp 2>/dev/null) || commit=''
+                if printf '%s' "$commit" | grep -Eqx '[0-9a-f]{40}'; then
+                  printf '%s' "$commit"
+                else
+                  printf none
+                fi
+                ;;
+              404) printf none ;;
+              *) printf '' ;;
+            esac
+          }
+
+          # 1. Which commit is live? After a 200 the new containers are
+          # already up, so this normally settles on the first request. After
+          # a 504, keep asking until the release lands or time runs out.
+          if [ "$RELEASE_STATE" = pending ]; then wait=$WAIT_PENDING; else wait=$WAIT_RELEASED; fi
+          deadline=$(( $(date +%s) + wait ))
+          while :; do
+            live=$(live_commit)
+            [ "$live" = "$RELEASE_SHA" ] && break
+            # Nothing to wait for: the release is done and has no stamp.
+            [ "$RELEASE_STATE" = released ] && [ "$live" = none ] && break
+            [ "$(date +%s)" -ge "$deadline" ] && break
+            sleep 10
+          done
+          echo "Commit reported by $SITE_URL/version.json: ${live:-no answer}"
+
+          # 2. Is the site answering? The home page and the service worker
+          # come from the site image; the summary comes through nginx from the
+          # status service, so it also shows the stack's private network is up.
+          failed=''
+          check() { # <path> <text the body must contain>
+            local status=000 attempt
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              status=$(get "$1")
+              if [ "$status" = 200 ] && grep -qF -- "$2" body.tmp; then
+                echo "ok    $1"
+                return 0
+              fi
+              sleep 6
+            done
+            if [ "$status" = 200 ]; then
+              echo "::error::$SITE_URL$1 answered 200, but without the expected text ($2)."
+            else
+              echo "::error::$SITE_URL$1 did not answer 200 within a minute (last status $status)."
+            fi
+            failed=yes
+          }
+          check / '</html>'
+          check /sw.js 'const VERSION'
+          check /api/status/summary '"infrastructure"'
+
+          # 3. The verdict.
+          summary() { printf '%s\n' "$@" >> "$GITHUB_STEP_SUMMARY"; }
+          if [ -n "$failed" ]; then
+            summary '### Release failed its live check' '' "\`$SITE_URL\` is not answering as it should after the release of \`$RELEASE_SHA\`. See the job log."
             exit 1
           fi
+          if [ "$live" = "$RELEASE_SHA" ]; then
+            if [ "$RELEASE_STATE" = pending ]; then
+              echo "::warning::n8n timed out, but the site now serves $RELEASE_SHA, so the release landed. Only the site image reports its commit: check in Komodo that the Procedure finished for the other two services."
+            fi
+            summary '### Released' '' "\`$SITE_URL\` serves commit \`$RELEASE_SHA\` and passed its live check."
+            exit 0
+          fi
+          if [ "$RELEASE_STATE" = pending ]; then
+            echo "::error::n8n stopped waiting for the release (HTTP 504) and the site has not started serving $RELEASE_SHA since (it reports: ${live:-no answer}). Check the chsmesh-release Procedure in Komodo."
+            summary '### Release not confirmed' '' "The webhook timed out and \`$SITE_URL\` does not report \`$RELEASE_SHA\` (it reports: ${live:-no answer})."
+            exit 1
+          fi
+          if [ "$live" = none ]; then
+            echo "::notice::Released, and the site passed its live check, but it does not say which commit it was built from, so that could not be checked against $RELEASE_SHA."
+            summary '### Released' '' "\`$SITE_URL\` passed its live check. It does not report its commit, so \`$RELEASE_SHA\` could not be confirmed."
+            exit 0
+          fi
+          if [ -z "$live" ]; then
+            echo "::error::Released, and the pages answer, but $SITE_URL/version.json did not, so the commit could not be checked against $RELEASE_SHA."
+            summary '### Release not confirmed' '' "\`$SITE_URL/version.json\` did not answer, so \`$RELEASE_SHA\` could not be confirmed."
+            exit 1
+          fi
+          echo "::error::The release succeeded, but the site serves $live, not $RELEASE_SHA, the commit this run is for. A newer commit probably reached main while Komodo was starting. If its own CI run passes it is released properly; if that run fails, production is on a commit CI rejected."
+          summary '### Released a different commit' '' "This run was for \`$RELEASE_SHA\`, but \`$SITE_URL\` serves \`$live\`."
+          exit 1
