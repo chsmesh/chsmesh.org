@@ -1,5 +1,5 @@
 // Service worker for offline reading. This file is a template, not served as
-// is: the build (src/integrations/offline.mjs) writes dist/sw.js as three
+// is: the build (src/integrations/offline.mjs) writes dist/sw.js as four
 // injected constants followed by this text:
 //
 //   VERSION      fingerprint of everything in PRECACHE; a deploy that changes
@@ -8,6 +8,9 @@
 //   PRECACHE     URLs saved at install: the guides and core pages, plus the
 //                CSS, scripts and images they use
 //   OFFLINE_URL  the page shown for a page that was never saved
+//   REVISIONS    for each PRECACHE URL whose name is not a content hash, the
+//                start of the SHA-256 of its bytes. A new version downloads
+//                only the files it does not already hold (see install).
 //
 // Strategy:
 //   pages             network first, so an update shows as soon as it is
@@ -18,13 +21,16 @@
 //   /api/, /admin/    never touched: live data and the CMS
 //
 // Two caches:
-//   chsmesh-offline-<VERSION>  exactly PRECACHE, replaced as a whole by the
-//                              next version
+//   chsmesh-offline-<VERSION>  exactly PRECACHE. The next version builds its
+//                              own, copying what has not changed, and then
+//                              deletes this one.
 //   chsmesh-offline-runtime    everything else a visitor has opened: other
 //                              pages, downloaded PDFs. Kept across versions,
 //                              or every deploy would take them off the device.
 //                              Only its hashed files that no saved page uses
-//                              any more are dropped (pruneRuntime).
+//                              any more are dropped (pruneRuntime). The
+//                              previous version's hashed files spend one
+//                              version here (keepHashedFiles).
 //
 // Saving is always best effort. A full disk or blocked storage must never
 // turn an answer the network gave into an error.
@@ -123,13 +129,70 @@ async function pruneRuntime() {
   }
 }
 
+const hex = (buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** Whether `response` holds exactly the bytes the build has for `url`. */
+async function unchanged(url, response) {
+  if (!response.ok) return false;
+  // The name of a hashed file says what is in it.
+  if (url.startsWith('/_astro/')) return true;
+  const revision = REVISIONS[url];
+  if (!revision) return false;
+  const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+  return hex(digest).startsWith(revision);
+}
+
+/**
+ * A copy of `url` that an earlier version (or a visit) already saved and that
+ * still matches this build, or undefined. Any failure means "download it".
+ */
+async function alreadySaved(url, cacheNames) {
+  for (const name of cacheNames) {
+    try {
+      const response = await caches.match(url, { cacheName: name });
+      if (response && (await unchanged(url, response))) return response;
+    } catch {
+      // Unreadable storage, or no crypto: fall through to the network.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Copy the hashed files of the caches about to be deleted into the runtime
+ * cache. A tab still showing a page from before the deploy may yet ask for
+ * them (a lazy image, a script chunk), and the server no longer has them.
+ * pruneRuntime drops them at the next version, unless a saved page uses them.
+ */
+async function keepHashedFiles(oldNames) {
+  try {
+    const runtime = await caches.open(RUNTIME_CACHE);
+    for (const name of oldNames) {
+      const old = await caches.open(name);
+      for (const request of await old.keys()) {
+        const key = fileKey(new URL(request.url));
+        if (!key.startsWith('/_astro/') || PRECACHED.has(key)) continue;
+        const response = await old.match(request);
+        if (response) await runtime.put(key, response);
+      }
+    }
+  } catch {
+    // Best effort: an old tab falls back to asking the server.
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       try {
         const cache = await caches.open(CACHE);
+        const others = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE);
         await Promise.all(
           PRECACHE.map(async (url) => {
+            // Most deploys change a page or two. Everything else is copied
+            // from what is already on the device instead of downloaded again.
+            const copy = await alreadySaved(url, others);
+            if (copy) return cache.put(url, copy);
             // Pages are served with a one-hour HTTP cache; skip it so the copy
             // saved here is the one this worker's VERSION describes.
             const request = new Request(url, { cache: url.startsWith('/_astro/') ? 'default' : 'reload' });
@@ -153,18 +216,16 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
-      await Promise.all(
-        names
-          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE && name !== RUNTIME_CACHE)
-          .map((name) => caches.delete(name))
-      );
+      const old = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE && name !== RUNTIME_CACHE);
+      // Before the old files move in, clear out the ones from a version ago.
+      await pruneRuntime();
+      await keepHashedFiles(old);
+      await Promise.all(old.map((name) => caches.delete(name)));
       await self.clients.claim();
       // Lets open pages show their "available offline" indicator
       // (src/utils/offlineClient.mjs) without a reload.
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clients) client.postMessage({ type: 'offline-ready' });
-      await pruneRuntime();
     })()
   );
 });
