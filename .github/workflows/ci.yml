@@ -2,10 +2,12 @@ name: CI
 
 on:
   pull_request:
+  # A release/** branch is checked through its pull request. Running on its
+  # pushes as well ran everything twice.
   push:
     branches:
       - main
-      - 'release/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,10 +35,10 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      # Pushes to main and release/** always run every job; pull requests run
-      # the image build and container jobs only when something outside the
-      # content paths changed.
-      container: ${{ github.event_name != 'pull_request' || steps.filter.outputs.container == 'true' }}
+      # Pushes to main, manual runs and pull requests from a release/** branch
+      # always run every job; other pull requests run the image build and
+      # container jobs only when something outside the content paths changed.
+      container: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || steps.filter.outputs.container == 'true' }}
 
     steps:
       - name: Filter changed paths
@@ -167,6 +169,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+          check-latest: true
 
       - name: Run submissions service tests
         run: npm run test:submissions
@@ -186,9 +189,35 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+          check-latest: true
 
       - name: Run status service tests
         run: npm run test:status
+
+  node-next:
+    # CI and the images run Node 22. Contributors are often on the next LTS,
+    # so run every test suite there too. Tests only: the build, PDFs and link
+    # check stay on the Node the site ships with.
+    name: All tests on Node 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run every test suite
+        run: npm test
 
   status-image:
     name: Status service - image build
@@ -565,7 +594,7 @@ jobs:
     # needs failed or was cancelled, and passes when the image build and
     # container jobs were skipped for a content-only pull request.
     name: ci-ok
-    needs: [changes, site, submissions, submissions-image, status, status-image, container]
+    needs: [changes, site, submissions, submissions-image, status, status-image, container, node-next]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

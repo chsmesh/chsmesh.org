@@ -41,7 +41,10 @@ const offline = await getGlobal('offline', 'offline');
 const navigationLinks = navigation.links.map((link) => resolveSiteLink(link, site.links));
 const footerQuickLinks = footer.quickLinks.links.map((link) => resolveSiteLink(link, site.links));
 const footerCommunityLinks = footer.community.links.map((link) => resolveSiteLink(link, site.links));
-const footerCopyright = footer.legal.copyright.replace('{year}', String(new Date().getFullYear()));
+// The year is written at build time and corrected in the browser (the script
+// at the end of the body), so a site nobody deploys in January is not a year behind.
+const [copyrightBefore, copyrightAfter] = footer.legal.copyright.split('{year}');
+const buildYear = new Date().getFullYear();
 
 const currentPath = Astro.url.pathname;
 
@@ -282,7 +285,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
         </div>
 
         <div class="border-t border-neutral-700 mt-8 pt-8 text-sm text-center">
-          <p>{footerCopyright}</p>
+          <p>{copyrightBefore}{copyrightAfter !== undefined && <Fragment><span data-current-year>{buildYear}</span>{copyrightAfter}</Fragment>}</p>
           <p class="mt-2 text-neutral-400">{footer?.legal.trademark}</p>
           <p class="mt-2"><OfflineIndicator class="text-neutral-400" /></p>
         </div>
@@ -310,6 +313,8 @@ const canonicalUrl = new URL(currentPath, Astro.site);
       // Offline reading: registers the service worker and shows the offline
       // banner and the "available offline" badges. `astro dev` has no sw.js.
       setUpOffline({ enabled: import.meta.env.PROD });
+
+      for (const year of document.querySelectorAll('[data-current-year]')) year.textContent = String(new Date().getFullYear());
 
       const DESKTOP_QUERY = '(min-width: 1024px)'; // Tailwind `lg`, where the menu button disappears
 
