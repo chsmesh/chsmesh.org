@@ -1,33 +1,21 @@
-import { getEntry } from 'astro:content';
+import { getEntry, type CollectionEntry } from 'astro:content';
 
-type TaxonomyItem = {
-  key: string;
-  label: string;
-  description?: string;
-  icon?: string;
-};
-
-type TaxonomyData = {
-  guideCategories?: TaxonomyItem[];
-  guideDifficulties?: TaxonomyItem[];
-  resourceCategories?: TaxonomyItem[];
-  meetupStatuses?: TaxonomyItem[];
-  meetupBadges?: TaxonomyItem[];
-};
+// The shapes come from the schema in src/content.config.ts, so a field added
+// there is known here without a second declaration to keep in step.
+export type TaxonomyData = CollectionEntry<'taxonomies'>['data'];
+export type TaxonomyItem = TaxonomyData[keyof TaxonomyData][number];
 
 export type LabelMap = Record<string, string>;
 
-export type TaxonomyLabels = {
-  guideCategories: LabelMap;
-  guideDifficulties: LabelMap;
-  resourceCategories: LabelMap;
-  meetupStatuses: LabelMap;
-  meetupBadges: LabelMap;
-};
+export type TaxonomyLabels = Record<keyof TaxonomyData, LabelMap>;
 
-export async function getTaxonomyData(): Promise<TaxonomyData | undefined> {
+/** src/content/taxonomies/default.md. A build without it fails here. */
+export async function getTaxonomyData(): Promise<TaxonomyData> {
   const entry = await getEntry('taxonomies', 'default');
-  return entry?.data;
+  if (!entry) {
+    throw new Error('Missing taxonomy entry "default". Expected src/content/taxonomies/default.md to exist.');
+  }
+  return entry.data;
 }
 
 export function createLabelMap(items?: TaxonomyItem[]): LabelMap {
@@ -47,10 +35,10 @@ export function createLabelMap(items?: TaxonomyItem[]): LabelMap {
 export async function getTaxonomyLabels(): Promise<TaxonomyLabels> {
   const taxonomy = await getTaxonomyData();
   return {
-    guideCategories: createLabelMap(taxonomy?.guideCategories),
-    guideDifficulties: createLabelMap(taxonomy?.guideDifficulties),
-    resourceCategories: createLabelMap(taxonomy?.resourceCategories),
-    meetupStatuses: createLabelMap(taxonomy?.meetupStatuses),
-    meetupBadges: createLabelMap(taxonomy?.meetupBadges),
+    guideCategories: createLabelMap(taxonomy.guideCategories),
+    guideDifficulties: createLabelMap(taxonomy.guideDifficulties),
+    resourceCategories: createLabelMap(taxonomy.resourceCategories),
+    meetupStatuses: createLabelMap(taxonomy.meetupStatuses),
+    meetupBadges: createLabelMap(taxonomy.meetupBadges),
   };
 }

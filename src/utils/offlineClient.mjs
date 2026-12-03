@@ -11,6 +11,9 @@ const show = (selector, visible) => {
   for (const element of document.querySelectorAll(selector)) element.hidden = !visible;
 };
 
+/** Every cache the worker makes starts with this (src/sw/service-worker.js). */
+const CACHE_PREFIX = 'chsmesh-offline-';
+
 /** Same key the worker saves a page under: no query string, trailing slash. */
 export const pageKey = (pathname) => (pathname.endsWith('/') ? pathname : `${pathname}/`);
 
@@ -38,7 +41,10 @@ async function updateIndicator() {
 /**
  * @param {{ enabled: boolean }} options `enabled` is false under `astro dev`,
  *   which has no sw.js. A worker left over from a production preview on the
- *   same localhost port is removed there, so it cannot serve stale files.
+ *   same localhost port is removed there, with what it saved, so it cannot
+ *   serve stale files. The same switch takes the worker off visitors' devices
+ *   if offline reading is ever removed; see `retired` in
+ *   src/integrations/offline.mjs for the other half.
  */
 export function setUpOffline({ enabled }) {
   const updateBanner = () => show('[data-offline-banner]', navigator.onLine === false);
@@ -50,7 +56,9 @@ export function setUpOffline({ enabled }) {
   if (!enabled) {
     navigator.serviceWorker
       .getRegistrations()
-      .then((registrations) => registrations.forEach((registration) => registration.unregister()))
+      .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+      .then(() => caches.keys())
+      .then((names) => Promise.all(names.filter((name) => name.startsWith(CACHE_PREFIX)).map((name) => caches.delete(name))))
       .catch(() => {});
     return;
   }

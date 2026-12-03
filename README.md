@@ -110,8 +110,13 @@ How it behaves:
   A page that was never saved gets ten seconds, then the offline page.
 - **Updates**: `sw.js` carries a fingerprint of everything it saves. A deploy
   that changes any of it changes `sw.js`, and each visitor's browser then
-  saves the new copies in the background on their next visit. nginx serves
-  `sw.js` with `Cache-Control: no-cache` for this reason.
+  updates its copy in the background on their next visit. nginx serves
+  `sw.js` with `Cache-Control: no-cache` for this reason. `sw.js` also lists a
+  hash for every page, so the browser downloads only the files that changed
+  and copies the rest from what it already holds.
+- **Open tabs** keep working through an update. The previous version's hashed
+  `/_astro/` files are kept for one more version, for a tab that still shows
+  a page from before the deploy.
 - **Never cached**: `/api/` (forms, live status data) and `/admin/`.
 - **Pages that need a connection**: forms mark their submit button as
   unavailable while the browser is offline. `/status/` shows an offline
@@ -122,6 +127,13 @@ How it behaves:
 A new page is saved automatically. To keep one out of the install download,
 add it to `NOT_PRECACHED` in `src/integrations/offline.mjs`.
 
+**Removing offline mode.** Deleting the integration is not enough: a worker
+already on a visitor's device keeps serving its saved pages whenever they are
+offline. Change `offline()` to `offline({ retired: true })` in
+`astro.config.mjs`, and `setUpOffline({ enabled: false })` in `Layout.astro`.
+The build then writes a `sw.js` that deletes the saved files and unregisters
+the worker (`src/sw/retired-service-worker.js`). Leave that file deployed.
+
 `npm run dev` has no service worker (and removes one left on that port by a
 preview). To try offline mode locally, serve a build: `npm run build && npm run
 preview`, load a page, then switch DevTools to offline.
@@ -131,6 +143,13 @@ The build also emits a sitemap:
 is registered in `astro.config.mjs`, so `dist/` gets `sitemap-index.xml` and
 `sitemap-0.xml`, generated from the configured `site: 'https://chsmesh.org'`
 origin. `public/robots.txt` allows all crawlers and points at that index.
+
+Search engines also get schema.org data (JSON-LD) in the page `<head>`: the
+organization on the home page, an `Event` on each meetup and an `Article` on
+each guide. `src/utils/structuredData.mjs` builds it from the same content
+the page shows. A page's `<title>` is its own title followed by the site name
+from `src/content/global/site.md`; a title that already names the site, as the
+home page's `pageTitle` does, is used as written.
 
 ### Site-wide pages and assets
 

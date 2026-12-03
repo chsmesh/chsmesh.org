@@ -9,6 +9,7 @@ import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../u
 import { getGlobal } from '../../utils/global';
 import { guideShareCard } from '../../utils/shareCards';
 import { guidePdfHref } from '../../utils/downloads.mjs';
+import { guideArticleData } from '../../utils/structuredData.mjs';
 
 export async function getStaticPaths() {
   const guides = await getCollection('guides');
@@ -50,9 +51,16 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
 const improveUrl = guidesDetail.feedback.improveUrl.replace('{path}', guide.filePath ?? '');
 const site = await getGlobal('site', 'site');
 const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : undefined;
+const structuredData = guideArticleData(guide.data, {
+  site,
+  siteUrl: Astro.site ?? Astro.url.origin,
+  path: Astro.url.pathname,
+  image: shareCard.path,
+  section: categoryLabel,
+});
 ---
 
-<Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt} ogType="article">
+<Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt} ogType="article" structuredData={structuredData}>
   <article>
     <!-- Header -->
     <section class="hero hero-pattern py-12">

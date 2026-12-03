@@ -1,6 +1,6 @@
 ---
 type: home
-pageTitle: Home
+pageTitle: CHS Mesh - Charleston Meshtastic Community
 pageDescription: Charleston's Meshtastic community - building an open, decentralized mesh network across the Lowcountry
 hero:
   title: Charleston Meshtastic Community

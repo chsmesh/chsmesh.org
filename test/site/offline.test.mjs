@@ -3,11 +3,12 @@
 // test/build/offline.test.mjs checks the real build.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { precacheList, precachePages, referencedFiles, serviceWorkerSource } from '../../src/integrations/offline.mjs';
+import { precacheList, precachePages, referencedFiles, retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.mjs';
 import { APP_ICONS, MARK, renderAppIcon } from '../../src/utils/appIcons.mjs';
 import { appIconHref } from '../../src/utils/appIconPaths.mjs';
 import { pngSize } from '../png.mjs';
@@ -63,6 +64,13 @@ test('should find the files a page loads, not the pages and PDFs it links to', (
     '/images/radio.png',
     '/manifest.webmanifest',
   ]);
+});
+
+test('should find files whatever quotes the attributes are written with', () => {
+  const html =
+    `<link rel=stylesheet href=/_astro/site.aaa.css><script type='module' src='/_astro/Layout.bbb.js'></script>` +
+    `<img src = "/images/radio.png"><a href=/guides/>Guides</a><img data-src="/images/not-loaded.png">`;
+  assert.deepEqual(referencedFiles(html).sort(), ['/_astro/Layout.bbb.js', '/_astro/site.aaa.css', '/images/radio.png']);
 });
 
 test('should save the pages with everything they need, and nothing from the skipped pages', (t) => {
@@ -124,6 +132,35 @@ test('should change the version when a saved file changes, and only then', (t) =
   assert.notEqual(version({ ...SITE, '_astro/analytics.fff.js': 'export const t=2;' }), before, 'a changed script');
 });
 
+test('should give each file that is not content-hashed its own revision', (t) => {
+  const revisions = (files) => precacheList(makeDist(t, files)).revisions;
+  const before = revisions(SITE);
+
+  assert.deepEqual(Object.keys(before).sort(), [
+    '/',
+    '/favicon.svg',
+    '/guides/',
+    '/guides/initial-setup/',
+    '/icons/icon-192.png',
+    '/images/radio.png',
+    '/manifest.webmanifest',
+    '/offline/',
+  ]);
+  // What the worker compares against: the start of the file's SHA-256.
+  assert.equal(before['/favicon.svg'], createHash('sha256').update('<svg/>').digest('hex').slice(0, 16));
+
+  const after = revisions({ ...SITE, 'guides/initial-setup/index.html': page('edited') });
+  const changed = Object.keys(after).filter((url) => after[url] !== before[url]);
+  assert.deepEqual(changed, ['/guides/initial-setup/'], 'editing one guide must not mark the other pages as changed');
+});
+
+test('should write the worker that removes itself when offline reading is retired', () => {
+  const source = retiredServiceWorkerSource();
+  assert.match(source, /registration\.unregister\(\)/);
+  assert.match(source, /caches\.delete/);
+  assert.doesNotMatch(source, /addEventListener\('fetch'/);
+});
+
 test('should refuse to build a worker with no offline page or a missing file', (t) => {
   const { 'offline/index.html': _offline, ...noOffline } = SITE;
   assert.throws(() => precacheList(makeDist(t, noOffline)), /no \/offline\/ page/);
@@ -133,10 +170,10 @@ test('should refuse to build a worker with no offline page or a missing file', (
 });
 
 test('should write the list and version ahead of the worker code', () => {
-  const source = serviceWorkerSource({ urls: ['/', '/offline/'], version: 'abc' }, '// worker');
+  const source = serviceWorkerSource({ urls: ['/', '/offline/'], version: 'abc', revisions: { '/': '0123' } }, '// worker');
   assert.equal(
     source,
-    'const VERSION = "abc";\nconst PRECACHE = ["/","/offline/"];\nconst OFFLINE_URL = "/offline/";\n\n// worker'
+    'const VERSION = "abc";\nconst PRECACHE = ["/","/offline/"];\nconst OFFLINE_URL = "/offline/";\nconst REVISIONS = {"/":"0123"};\n\n// worker'
   );
 });
 

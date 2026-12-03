@@ -5,6 +5,7 @@ import { getTaxonomyLabels } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
 import { formatMeetupDate, formatMeetupEnd, formatMeetupTime, isAllDayMeetup, isPastMeetup, meetupEndsAt } from '../../utils/meetups';
 import { meetupShareCard } from '../../utils/shareCards';
+import { meetupEventData } from '../../utils/structuredData.mjs';
 
 export async function getStaticPaths() {
   const meetups = await getCollection('meetups');
@@ -32,6 +33,13 @@ const formattedDate = formatMeetupDate(date);
 const formattedTime = isAllDayMeetup(meetup.data) ? undefined : formatMeetupTime(date);
 const formattedEnd = formatMeetupEnd(meetup.data);
 const shareCard = meetupShareCard(meetup);
+const site = await getGlobal('site', 'site');
+const structuredData = meetupEventData(meetup.data, {
+  site,
+  siteUrl: Astro.site ?? Astro.url.origin,
+  path: Astro.url.pathname,
+  image: shareCard.path,
+});
 
 const pastLabel = labels.meetupStatuses.past ?? 'Past Event';
 const upcomingLabel = labels.meetupStatuses.upcoming ?? 'Upcoming';
@@ -49,7 +57,7 @@ const mapsUrl = coordinates
     : null;
 ---
 
-<Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt}>
+<Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt} structuredData={structuredData}>
   <article
     data-meetup
     data-meetup-state={isPast ? 'past' : 'upcoming'}
