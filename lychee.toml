@@ -36,4 +36,7 @@ exclude = [
   '^https://www\.amazon\.com/',
   # Answers 403 to every non-browser request.
   '^https://www\.dorchestercountysc\.gov/',
+  # Answers 403 to every non-browser request (both pages opened fine in a
+  # browser on 2026-12-02).
+  '^https://berkeleycountysc\.gov/',
 ]
