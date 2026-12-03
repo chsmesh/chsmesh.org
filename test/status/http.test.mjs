@@ -429,8 +429,11 @@ test('housekeeping prunes and saves every five minutes, and stops at shutdown', 
   t.mock.timers.tick(5 * 60_000 - 1);
   assert.deepEqual(fs.readdirSync(svc.dataDir).filter((name) => !name.endsWith('.tmp')), []);
   t.mock.timers.tick(1);
-  // The periodic save is asynchronous: wait for the file to be renamed into place.
-  for (let i = 0; i < 200 && !fs.existsSync(svc.stateFile); i++) await new Promise((resolve) => setImmediate(resolve));
+  // The periodic save is asynchronous: wait for the file to be renamed into
+  // place. By the clock, not by loop turns: the write and rename run on the
+  // thread pool, and a busy CI runner can take longer than any number of turns.
+  // Only setInterval is mocked, so setTimeout is real here.
+  for (let i = 0; i < 1000 && !fs.existsSync(svc.stateFile); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(fs.readdirSync(svc.dataDir), ['status-state.json']);
 
   svc.service.shutdown();
