@@ -109,6 +109,7 @@ collections:
         widget: select
         options:
           - { label: Getting Started, value: getting-started }
+          - { label: Preparedness, value: preparedness }
           - { label: Hardware, value: hardware }
           - { label: Software, value: software }
           - { label: Network, value: network }
@@ -484,6 +485,13 @@ collections:
               - { name: title, label: Title, widget: string }
               - { name: description, label: Description, widget: text }
               - { name: icon, label: Icon, widget: string }
+              - name: link
+                label: Link
+                widget: object
+                required: false
+                fields:
+                  - { name: label, label: Label, widget: string }
+                  - { name: href, label: Href, widget: string }
           - name: meetupsSection
             label: Meetups section
             widget: object
@@ -845,10 +853,11 @@ collections:
             widget: object
             fields:
               - { name: question, label: Question, widget: string }
+              - { name: discordLabel, label: Discord button label, widget: string, required: false, hint: "Leave blank to hide the button" }
               - { name: reportLabel, label: Report label, widget: string }
               - { name: reportUrlTemplate, label: Report URL template, widget: string, hint: "{title} is replaced with the guide title" }
               - { name: improveLabel, label: Improve label, widget: string }
-              - { name: improveUrl, label: Improve URL, widget: string }
+              - { name: improveUrl, label: Improve URL, widget: string, hint: "{path} is replaced with the guide's file path in the repo" }
       - name: resources
         label: Resources page
         file: src/content/global/resources.md

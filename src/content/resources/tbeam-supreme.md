@@ -38,7 +38,7 @@ The T-Beam Supreme is the one to choose when you need GPS tracking. Its 18650 ba
 ## Recommended Additions
 
 - 18650 battery (Samsung 30Q or similar, 3000mAh+). Buy an **unprotected, flat-top** cell: the holder only fits those. Protected and button-top cells are longer and usually do not fit.
-- Better antenna for improved range
+- Better antenna for improved range. See [Choosing and Fitting an Antenna](/guides/antennas/)
 - Protective case
 
 ## GPS Features

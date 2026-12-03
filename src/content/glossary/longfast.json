@@ -1,6 +1,6 @@
 {
   "term": "LongFast",
-  "definition": "The default Meshtastic modem preset: long range at a modest speed. It is what a new device uses out of the box.",
+  "definition": "A Meshtastic modem preset: long range at a modest speed. The long-standing default and what this mesh uses. Firmware 2.8 starts new US radios on LongTurbo, so check.",
   "aliases": [
     "Long Fast",
     "LONG_FAST"

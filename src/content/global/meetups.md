@@ -9,8 +9,8 @@ hero:
 upcomingHeading: Upcoming Events
 pastHeading: Past Events
 empty:
-  heading: No Upcoming Meetups
-  body: We're planning our next event. Check back soon or join our Discord to stay updated!
+  heading: Nothing on the calendar right now
+  body: Meetups are announced in Discord first, so join there to hear about the next one, or to ask someone nearby to help you set up a radio.
   cta:
     label: Join Discord
     href: '@links.discord'

@@ -39,6 +39,10 @@ const relatedGuides = allGuides
   .slice(0, 3);
 
 const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', encodeURIComponent(title));
+// Straight to this guide's file in GitHub's editor, not the repo home page.
+const improveUrl = guidesDetail.feedback.improveUrl.replace('{path}', guide.filePath ?? '');
+const site = await getGlobal('site', 'site');
+const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : undefined;
 ---
 
 <Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt} ogType="article">
@@ -157,11 +161,16 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
     <section class="section-sm border-t border-neutral-200 no-print">
       <div class="container-narrow text-center">
         <p class="text-neutral-600 mb-4">{guidesDetail.feedback.question}</p>
-        <div class="flex justify-center gap-4">
+        <div class="flex flex-wrap justify-center gap-4">
+          {discordUrl && (
+            <a href={discordUrl} target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">
+              {guidesDetail.feedback.discordLabel}
+            </a>
+          )}
           <a href={reportUrl} target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">
             {guidesDetail.feedback.reportLabel}
           </a>
-          <a href={guidesDetail.feedback.improveUrl} target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm">
+          <a href={improveUrl} target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm">
             {guidesDetail.feedback.improveLabel}
           </a>
         </div>

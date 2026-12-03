@@ -31,14 +31,16 @@ const upcomingMeetups = allMeetups
 
 const featuredGuides = allGuides
   .filter((g) => g.data.category === 'getting-started')
-  .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id))
-  .slice(0, 3);
+  .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 
 // Builds a moderator marked as featured, newest first.
 const featuredBuilds = (await getBuilds()).filter((b) => b.data.featured).slice(0, 3);
 
 const stats = home.stats ?? [];
-const features = home.features;
+const features = home.features.map((feature) => ({
+  ...feature,
+  link: feature.link ? { ...feature.link, href: resolveHref(feature.link.href) } : undefined,
+}));
 const heroCtas = home.hero.ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
 const ctaSectionCtas = home.cta.ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
 const meetupsSectionCta = { ...home.meetupsSection.cta, href: resolveHref(home.meetupsSection.cta.href) };
@@ -114,6 +116,11 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolveHref(home.bui
             </div>
             <h3 class="text-lg font-semibold mb-2">{feature.title}</h3>
             <p class="text-neutral-600 text-sm">{feature.description}</p>
+            {feature.link && (
+              <a href={feature.link.href} class="inline-block mt-3 text-sm font-medium text-primary-700 hover:text-primary-800 underline">
+                {feature.link.label}
+              </a>
+            )}
           </div>
         ))}
       </div>

@@ -7,7 +7,7 @@ order: 2
 readingTime: 14
 prerequisites:
   - A Meshtastic radio already set up on the Charleston mesh
-lastUpdated: 2026-11-22
+lastUpdated: 2026-12-02
 ---
 
 ## Overview
@@ -89,11 +89,11 @@ On flat ground everything is near the horizon, which suits a flatter pattern. Th
 
 A sensible rule here:
 
-- **Handhelds and indoor nodes:** the inexpensive antenna in the [resources list](/resources/#resource-gizont-antenna) is plenty.
+- **Handhelds and indoor nodes:** an inexpensive 915 MHz whip such as the [Gizont antenna in the resources list](/resources/#resource-gizont-antenna) is plenty.
 - **Home rooftop nodes:** 3 to 6 dBi.
 - **Tall relay sites:** 5 to 6 dBi, mounted dead vertical. Go higher only when the site's job is a long link to another high site, not local coverage.
 
-There is a legal reason to stay moderate as well. FCC rules for this band allow 1 watt of transmitter power with an antenna of up to 6 dBi. Above 6 dBi you must turn the transmit power down by the same amount, so a bigger antenna gains you nothing on transmit at full power.
+There is a legal reason to stay moderate as well. FCC rules for this band allow 1 watt of transmitter power with an antenna of up to 6 dBi. Above 6 dBi you must turn the transmit power down by the same amount, so a bigger antenna gains you nothing on transmit at full power. That 1 watt figure applies to modes at least 500 kHz wide. Meshtastic notes that LongFast, at 250 kHz, does not meet that bandwidth, which is why firmware 2.8 moves new US nodes to LongTurbo. Until the mesh settles on a preset, that is one more reason to keep power modest.
 
 ### Cable loss
 

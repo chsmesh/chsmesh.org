@@ -63,7 +63,7 @@
         "Leave the frequency slot at 0, which means the default.",
         "Under Channels, make the first channel the default: no custom name and the default key. Keep any private channels as secondary channels."
       ],
-      "links": [{ "label": "Charleston network settings", "href": "/guides/initial-setup/#step-4-charleston-network-settings" }],
+      "links": [{ "label": "Charleston network settings", "href": "/guides/initial-setup/#charleston-network-settings" }],
       "next": "waited"
     },
     {

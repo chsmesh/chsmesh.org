@@ -4,6 +4,10 @@ guideCategories:
     label: Getting Started
     description: New to Meshtastic? Start here.
     icon: rocket
+  - key: preparedness
+    label: Preparedness
+    description: Getting ready for storms and outages.
+    icon: shield
   - key: hardware
     label: Hardware
     description: Device setup, antennas, and enclosures.

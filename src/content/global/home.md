@@ -7,22 +7,25 @@ hero:
   subtitle: Building an open, decentralized mesh network across the Lowcountry 
   size: large
   ctas:
-    - label: Join the Mesh
-      href: /guides/join-the-charleston-mesh/
+    - label: New here? Start here
+      href: /guides/what-is-meshtastic/
       variant: primary
-    - label: Browse Guides
-      href: /guides/
+    - label: I have a radio
+      href: /guides/join-the-charleston-mesh/
       variant: secondary
-    - label: Join a Meetup
-      href: /meetups/
+    - label: See the network
+      href: /status/
       variant: secondary
 intro:
   heading: What is Meshtastic?
-  body: Meshtastic is an open-source project that enables long-range, low-power mesh networking using affordable LoRa radios. Messages hop between nodes to extend range far beyond a single radio's capability. 
+  body: "Meshtastic lets you send text messages with a pocket-sized radio that costs about as much as dinner out: no cell service, no internet, no monthly fee. Each radio passes messages along to the next, so the more neighbors join, the farther everyone reaches. We're building that network across the Charleston area, so there is still a way to check in when a hurricane takes the towers down."
 features:
   - title: Off-Grid Communication
     description: Send messages without cell towers or internet. Useful after a storm, on a hike, or at an event.
     icon: radio
+    link:
+      label: Hurricane preparedness guide
+      href: /guides/hurricane-preparedness/
   - title: Community Driven
     description: Join local meetups, learn from experienced operators, and help expand coverage.
     icon: users
@@ -54,10 +57,10 @@ cta:
   heading: Ready to Join the Network?
   body: Whether you're a seasoned radio enthusiast or completely new to mesh networking, we'd love to have you. Join our community and help us build something amazing.
   ctas:
-    - label: Browse Devices
-      href: /resources/
+    - label: Join Discord
+      href: '@links.discord'
       variant: primary
-    - label: Learn More
-      href: /about/
+    - label: Pick a radio
+      href: /guides/choosing-first-device/
       variant: secondary
 ---

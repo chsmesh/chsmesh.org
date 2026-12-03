@@ -108,6 +108,7 @@ const guides = defineCollection({
     difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
     category: z.enum([
       'getting-started',
+      'preparedness',
       'hardware',
       'software',
       'network',
@@ -361,6 +362,9 @@ const global = defineCollection({
             title: z.string(),
             description: z.string(),
             icon: z.string(),
+            // Optional link under the card's text.
+            // nullish: the CMS may save a removed object as null.
+            link: linkSchema.nullish(),
           })
         )
         .default([]),
@@ -730,9 +734,14 @@ const global = defineCollection({
       }),
       feedback: z.object({
         question: z.string(),
+        // Button to the Discord invite (`links.discord` in site.md); left out
+        // when blank.
+        discordLabel: z.string().optional(),
         reportLabel: z.string(),
+        // `{title}` is replaced with the guide's title.
         reportUrlTemplate: z.string(),
         improveLabel: z.string(),
+        // `{path}` is replaced with the guide's file path in the repo.
         improveUrl: z.string(),
       }),
     }),

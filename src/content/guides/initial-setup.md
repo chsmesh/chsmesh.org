@@ -1,53 +1,23 @@
 ---
-title: "Initial Device Setup"
-description: "Configure your newly flashed Meshtastic device - region settings, user info, and connecting to the Charleston mesh."
+title: "Settings Explained"
+description: "Step 5 of 5. What each setting on your radio does, which ones the Charleston mesh needs, and which to leave alone."
 difficulty: beginner
 category: getting-started
-order: 4
+order: 5
 readingTime: 12
 prerequisites:
   - The antenna attached to the radio before you power it on
-  - Meshtastic firmware flashed to your device
-  - Meshtastic app installed on your phone
-lastUpdated: 2026-11-29
+  - A radio paired with the Meshtastic app on your phone
+lastUpdated: 2026-12-02
 handbook: true
 meshSettings: true
 ---
 
 ## Overview
 
-You've flashed your device - now let's configure it! This guide walks through the essential settings to get you connected to the Charleston mesh network.
+This guide explains the settings behind [Join the Charleston Mesh](/guides/join-the-charleston-mesh/): what each one does, what the local mesh needs it set to, and which ones to leave alone. If your radio is not paired with the app yet, start with that guide. It covers pairing, including the PIN, and checking that you are heard.
 
-## Step 1: Download the App
-
-Install the official Meshtastic app:
-
-- **Android**: [Google Play Store](https://play.google.com/store/apps/details?id=com.geeksville.mesh)
-- **iOS**: [App Store](https://apps.apple.com/app/meshtastic/id1586432531)
-
-## Step 2: Connect to Your Device
-
-### Enable Bluetooth
-
-1. Attach the antenna to the radio if it is not on already. Transmitting without one can damage the radio chip.
-2. Turn on Bluetooth on your phone
-3. Power on your Meshtastic device
-4. Open the Meshtastic app
-
-### Pairing
-
-1. Tap the **+** or **Connect** button
-2. Look for a device named "Meshtastic_XXXX"
-3. Tap to connect
-4. Accept the pairing request on your phone
-
-**Can't find your device?**
-- Make sure Bluetooth is on
-- Restart your Meshtastic device
-- Check that the device screen shows it's advertising
-- Try resetting Bluetooth on your phone
-
-## Step 3: Essential Settings
+## Essential Settings
 
 ### Region (Critical!)
 
@@ -70,25 +40,17 @@ For most users:
 1. Go to **Settings** > **Device**
 2. Set **Role** to **Client** (default)
 
-Role options in the current stable firmware:
-- **Client**: Normal portable device, helps relay when awake
-- **Client Mute**: Receives but doesn't relay (saves battery)
-- **Client Hidden**: Transmits only when it needs to and does not show up in other people's node lists. It saves power and airtime; it does not extend coverage
-- **Client Base**: Like Client, but prioritizes rebroadcasting for favorited nodes — ideal for your own rooftop/attic node
-- **Router**: Always-on, well-positioned fixed node that aggressively rebroadcasts
-- **Router Late**: Router that rebroadcasts only after giving closer nodes a chance first
+Stay on **Client**. Do not pick **Router** because it sounds helpful: a router in an ordinary spot talks over better-placed nodes and makes the mesh worse for everyone nearby. The other roles are for fixed nodes in particular places; [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/#choosing-a-role) explains when each one is right.
 
-Most users should stay on **Client**. Only use **Router** or **Router Late** for a permanently powered node in a location that genuinely improves coverage — misplaced routers hurt the mesh more than they help. Note: the **Repeater** role was deprecated in firmware 2.7.11; use Router or Router Late instead.
+## Charleston Network Settings
 
-## Step 4: Charleston Network Settings
-
-The settings the local mesh uses are in the settings card above, which is kept up to date in one place. In short, the Charleston-area mesh runs on Meshtastic's public defaults. In a hurry? [Join the Charleston Mesh](/guides/join-the-charleston-mesh/) is the ten-minute version of this guide.
+The settings the local mesh uses are in the settings card above, which is kept up to date in one place. In short, the Charleston-area mesh runs on Meshtastic's public defaults.
 
 ### Primary Channel
 
 1. Go to **Channels**
 2. Confirm the primary channel matches the card: default name, default key
-3. In **Settings** > **LoRa**, confirm the preset matches the card as well
+3. In **Settings** > **LoRa**, confirm the preset matches the card as well. Do not assume: firmware 2.8 starts new US radios on LongTurbo, and a radio on another preset hears nobody here
 
 Do not rename the primary channel. A renamed primary is a different channel, and your radio drops off the public mesh. Add private channels as secondary channels instead.
 
@@ -104,25 +66,7 @@ If you want to share your location:
 
 **Privacy note**: Your position will be visible to others on the mesh and on public maps. A new radio starts on a coarse setting, a couple of miles, but check what yours is set to. Pick a coarse one for a radio that stays at home, or leave position off.
 
-## Step 5: Verify Connection
-
-### Send a Test Message
-
-1. Go to the **Messages** tab
-2. Select the primary channel
-3. Type "Test from [your name]"
-4. Send!
-
-If others are nearby, you might get a response. No response doesn't mean it's broken - you might just be out of range of other nodes.
-
-### Check Node List
-
-1. Go to the **Nodes** tab
-2. You should see your own node
-3. Other nodes will appear as they're discovered
-4. Nodes might take several minutes to appear
-
-## Step 6: Optimize Your Setup
+## Battery, Bluetooth and Display
 
 ### Battery Settings
 
@@ -148,7 +92,7 @@ For a problem that the quick checks below do not solve, the [step-by-step troubl
 
 ### "No nodes visible"
 
-- Normal if you're the only one nearby
+- Normal for the first 15 to 30 minutes, or if you're the only one nearby. Give it an hour before deciding something is wrong
 - Check that region is set correctly
 - Verify antenna is connected properly
 - Try repositioning (near window, higher location)
@@ -158,7 +102,7 @@ For a problem that the quick checks below do not solve, the [step-by-step troubl
 
 - Check channel settings
 - Verify region configuration
-- Ensure device isn't in airplane mode
+- Check the app is still connected to the radio (the radio itself has no airplane mode, but turning off the phone's Bluetooth disconnects it)
 - Still failing? [Troubleshoot message delivery step by step](/troubleshooting/#messages-not-delivered)
 
 ### "Device disconnects frequently"
@@ -176,9 +120,11 @@ For a problem that the quick checks below do not solve, the [step-by-step troubl
 
 ## Next Steps
 
-Congratulations! Your device is configured. Here's what to do next:
+Your radio is set up. Here's what to do next:
 
-1. **Explore the area** - Walk around and see who you can reach
-2. **Join our Discord** - Connect with local users
-3. **Attend a meetup** - Get help optimizing your setup
-4. **Consider antenna upgrades** - Improve your range significantly
+1. **Explore the area** - Walk around and see who you can reach. The [Network Status](/status/) page shows where nodes are heard
+2. **Join our [Discord](https://discord.gg/8Btn3fck2U)** - Connect with local users. Meetups are announced there first
+3. **Get more range** - [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) covers height and placement, and [Choosing and Fitting an Antenna](/guides/antennas/) covers the antenna
+4. **Learn the etiquette** - [Using the Mesh Day to Day](/guides/using-the-mesh/)
+5. **Set up a family channel** - [Set Up a Private Channel](/guides/private-channels/)
+6. **Get ready for storm season** - [Hurricane Season Preparedness](/guides/hurricane-preparedness/)
