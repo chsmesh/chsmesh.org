@@ -129,7 +129,9 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <!-- Installable app and offline reading: see "Offline mode" in the README. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href={appIconHref('apple-touch-icon')} />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1f1c1a" media="(prefers-color-scheme: dark)" />
 
     <!-- Canonical URL -->
     {!noIndex && <link rel="canonical" href={canonicalUrl} />}

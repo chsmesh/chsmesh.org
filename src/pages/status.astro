@@ -356,9 +356,9 @@ const mapCta = page.map.cta && {
         popup.append(el('strong', '', n.name ?? n.id), el('div', '', `${n.role ?? 'unknown role'} · ${ago(n.lastHeard)}`));
         return L.circleMarker([n.pos!.lat, n.pos!.lon], {
           radius: n.infrastructure ? 8 : 6,
-          color: '#ffffff',
+          // Colours come from the stylesheet (.map-marker), so they follow the theme.
+          className: n.infrastructure ? 'map-marker map-marker-infra' : 'map-marker',
           weight: 2,
-          fillColor: n.infrastructure ? '#3b82f6' : '#9ca3af',
           fillOpacity: 0.9,
         })
           .bindPopup(popup)
