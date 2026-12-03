@@ -109,6 +109,11 @@ How it behaves:
   saves the new copies in the background on their next visit. nginx serves
   `sw.js` with `Cache-Control: no-cache` for this reason.
 - **Never cached**: `/api/` (forms, live status data) and `/admin/`.
+- **Pages that need a connection**: forms mark their submit button as
+  unavailable while the browser is offline. `/status/` shows an offline
+  notice in place of its numbers and loads them once the connection is back;
+  it never gets the "Available offline" badge (`LIVE_ONLY` in
+  `src/utils/offlineClient.mjs`).
 
 A new page is saved automatically. To keep one out of the install download,
 add it to `NOT_PRECACHED` in `src/integrations/offline.mjs`.

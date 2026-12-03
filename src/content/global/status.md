@@ -57,6 +57,10 @@ externalMaps:
 unavailable:
   heading: Status data is unavailable
   body: The status service is not answering right now. The rest of the site is unaffected; try again in a few minutes.
+retryLabel: Try again
+offline:
+  heading: You are offline
+  body: Live status needs a connection, so there is nothing to show yet. This page loads the numbers by itself once you are back online.
 paused:
   heading: Live data is paused
   body: The status service is not receiving uploads from the LoCoMesh MQTT server right now, so this page shows the last picture it had. Nodes may read as stale or down until uploads resume; that reflects the gap in our data, not necessarily the mesh.

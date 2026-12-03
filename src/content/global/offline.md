@@ -10,5 +10,5 @@ savedHeading: Saved on this device
 savedBody: These open without a connection. They were saved the last time you visited CHS Mesh.
 guidesLabel: All guides
 indicatorLabel: Available offline
-bannerText: You are offline. Pages saved on this device still open.
+bannerText: You are offline. Pages saved on this device still open, but forms and live status need a connection.
 ---
