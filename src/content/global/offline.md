@@ -11,4 +11,7 @@ savedBody: These open without a connection. They were saved the last time you vi
 guidesLabel: All guides
 indicatorLabel: Available offline
 bannerText: You are offline. Pages saved on this device still open, but forms and live status need a connection.
+slowSavedText: The site did not answer in time, so this is the copy saved on this device. It may be out of date.
+slowUnsavedText: The site did not answer in time. Your connection may be fine.
+retryLabel: Try again
 ---

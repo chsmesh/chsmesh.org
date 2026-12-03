@@ -4,6 +4,8 @@
 //
 //   [data-offline-indicator]  shown once this page is saved on the device
 //   [data-offline-banner]     shown while the browser reports no connection
+//   [data-fallback-banner]    shown when the device is online but the worker
+//                             had to answer with a saved copy or the offline page
 //
 // Both start `hidden`, so a browser without service workers shows neither.
 
@@ -25,6 +27,20 @@ const LIVE_ONLY = ['/status/'];
 
 /** Whether a saved copy of the page at `pathname` is worth having offline. */
 export const readableOffline = (pathname) => !LIVE_ONLY.some((prefix) => pageKey(pathname).startsWith(prefix));
+
+/**
+ * The site was slow or failing and the worker answered from the cache. Offline
+ * the other banner already says why; this one is for a device that is online.
+ * @param {'saved' | 'offline-page' | null} fallback
+ */
+export function showFallback(fallback) {
+  if (!fallback || navigator.onLine === false) return;
+  for (const banner of document.querySelectorAll('[data-fallback-banner]')) {
+    for (const text of banner.querySelectorAll('[data-fallback]')) text.hidden = text.dataset.fallback !== fallback;
+    banner.querySelector('button')?.addEventListener('click', () => location.reload());
+    banner.hidden = false;
+  }
+}
 
 async function updateIndicator() {
   try {
@@ -66,7 +82,10 @@ export function setUpOffline({ enabled }) {
   // The worker posts this once a new version has saved everything.
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data?.type === 'offline-ready') updateIndicator();
+    if (event.data?.type === 'served') showFallback(event.data.fallback);
   });
+  // Ask the worker that served this page whether it had to use the cache.
+  navigator.serviceWorker.controller?.postMessage({ type: 'served-how' });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
   updateIndicator();
 }

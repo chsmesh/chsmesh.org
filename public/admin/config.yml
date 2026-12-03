@@ -809,6 +809,9 @@ collections:
           - { name: guidesLabel, label: All guides link label, widget: string }
           - { name: indicatorLabel, label: Saved badge, widget: string, hint: "Shown on a page once it is saved on the visitor's device" }
           - { name: bannerText, label: Offline banner, widget: string, hint: "Shown under the header while the visitor has no connection" }
+          - { name: slowSavedText, label: Slow site banner (saved copy), widget: string, hint: "Shown when the site was slow to answer and the visitor got the copy saved on their device" }
+          - { name: slowUnsavedText, label: Slow site banner (nothing saved), widget: string, hint: "Shown when the site did not answer and the page was not saved on the device" }
+          - { name: retryLabel, label: Try again button, widget: string }
       - name: troubleshooting
         label: Troubleshooting page
         file: src/content/global/troubleshooting.md

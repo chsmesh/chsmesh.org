@@ -811,6 +811,11 @@ const global = defineCollection({
       indicatorLabel: z.string(),
       // Strip under the header while the browser has no connection.
       bannerText: z.string(),
+      // Strip under the header when the device is online but the site was
+      // slow or failing, so the visitor got a saved copy or the offline page.
+      slowSavedText: z.string(),
+      slowUnsavedText: z.string(),
+      retryLabel: z.string(),
     }),
     z.object({
       type: z.literal('meetups'),

@@ -207,6 +207,12 @@ const canonicalUrl = new URL(currentPath, Astro.site);
       {offline.bannerText}
     </div>
 
+    <div data-fallback-banner hidden role="status" class="bg-accent-50 border-b border-accent-200 text-neutral-800 text-sm text-center py-2 px-4 no-print">
+      <span data-fallback="saved" hidden>{offline.slowSavedText}</span>
+      <span data-fallback="offline-page" hidden>{offline.slowUnsavedText}</span>
+      <button type="button" class="ml-2 underline font-medium text-primary-700 hover:text-primary-800">{offline.retryLabel}</button>
+    </div>
+
     <!-- Main Content -->
     <main id="main" tabindex="-1" class="flex-grow">
       <slot />

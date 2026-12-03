@@ -113,6 +113,7 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
     const pending = [];
     listeners.fetch({
       request: req,
+      resultingClientId: rest.clientId ?? '',
       respondWith: (promise) => void (answer = promise),
       waitUntil: (promise) => pending.push(promise),
     });
@@ -127,9 +128,17 @@ function startWorker(network, { version = 'v1', stores = new Map(), brokenStorag
     return res;
   };
 
+  /** Ask, as the page with this client id, how it was served. */
+  const servedHow = (id) => {
+    const replies = [];
+    listeners.message({ data: { type: 'served-how' }, source: { id, postMessage: (message) => replies.push(message) } });
+    return replies[0];
+  };
+
   return {
     lifecycle,
     dispatch,
+    servedHow,
     request,
     fetched,
     messages,
@@ -370,6 +379,26 @@ test('should show the offline page when the network hangs on a page that was nev
 
   t.mock.timers.tick(7000);
   assert.equal(await (await answer).text(), 'fresh /offline/');
+});
+
+test('should tell the page when it was given a saved copy or the offline page', async () => {
+  const down = await installed(offline);
+  await down.request('/guides/', { clientId: 'a' });
+  await down.request('/meetups/some-meetup/', { clientId: 'b' });
+  const first = down.servedHow('a');
+  assert.equal(first.type, 'served');
+  assert.equal(first.fallback, 'saved');
+  assert.equal(down.servedHow('b').fallback, 'offline-page');
+  // Told once: a later page in the same tab starts clean.
+  assert.equal(down.servedHow('a').fallback, null);
+
+  const failing = await installed(() => response('oops', { status: 503 }));
+  await failing.request('/guides/', { clientId: 'c' });
+  assert.equal(failing.servedHow('c').fallback, 'saved');
+
+  const up = await installed();
+  await up.request('/guides/', { clientId: 'd' });
+  assert.equal(up.servedHow('d').fallback, null);
 });
 
 test('should answer before the page has finished saving', async () => {

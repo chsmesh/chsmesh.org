@@ -51,6 +51,9 @@ const SAVED_TIMEOUT_MS = 3000;
 // wrong answer on a connection that is merely slow. Wait much longer for it.
 const UNSAVED_TIMEOUT_MS = 10000;
 
+/** Client id -> 'saved' | 'offline-page', for navigations answered from the cache. */
+const servedFallback = new Map();
+
 /** Pages are directories ("/guides/x/"); anything with an extension is a file. */
 const looksLikeFile = (pathname) => /\.[a-z0-9]+$/i.test(pathname);
 
@@ -266,16 +269,39 @@ async function navigation(event, url) {
   // The request carries on after a timeout has answered, to refresh the copy.
   event.waitUntil(network.catch(() => {}));
 
-  const fallback = async () => cached || (await saved(OFFLINE_URL)) || Response.error();
+  // What the page is told it got, if it asks (see the message listener).
+  const note = (kind) => {
+    const id = event.resultingClientId;
+    if (!id) return;
+    servedFallback.set(id, kind);
+    // The page asks once, as it loads. Do not let unasked notes pile up.
+    if (servedFallback.size > 50) servedFallback.delete(servedFallback.keys().next().value);
+  };
+  const fallback = async () => {
+    note(cached ? 'saved' : 'offline-page');
+    return cached || (await saved(OFFLINE_URL)) || Response.error();
+  };
   try {
     const response = await Promise.race([network, after(cached ? SAVED_TIMEOUT_MS : UNSAVED_TIMEOUT_MS)]);
     if (!response) return await fallback();
     // A server error is no better than no answer when a good copy is saved.
-    return response.status >= 500 && cached ? cached : response;
+    if (response.status >= 500 && cached) return await fallback();
+    return response;
   } catch {
     return fallback();
   }
 }
+
+// A page asks how it was served, so it can say "this is a saved copy" when the
+// device is online but the site was slow or failing (src/utils/offlineClient.mjs).
+// Best effort: the browser may stop the worker between the two, and then the
+// page simply shows nothing.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'served-how' || !event.source) return;
+  const fallback = servedFallback.get(event.source.id) ?? null;
+  servedFallback.delete(event.source.id);
+  event.source.postMessage({ type: 'served', fallback });
+});
 
 async function cacheFirst(event, key) {
   const cached = await saved(key);
