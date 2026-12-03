@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -133,17 +135,85 @@ test('should reject root nginx runtime in Dockerfile', () => {
   assert.match(dockerfile, /^EXPOSE\s+8080$/m, 'Dockerfile runtime stage should expose unprivileged port 8080');
 });
 
-test('should rebuild from the checkout and stop on failure before restarting', () => {
-  const serverUpdateScript = readFile(serverUpdateScriptPath);
+/**
+ * Run scripts/server-update.sh in a scratch checkout, with `git` and `docker`
+ * replaced by stubs that record how they were called. `fail` names the
+ * commands ("git pull", "docker compose build") that should exit 1.
+ */
+function runServerUpdate(t, { envFile = 'SITE_BIND=127.0.0.1\n', env = {}, fail = [] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-update-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  fs.mkdirSync(path.join(dir, 'bin'));
+  fs.copyFileSync(serverUpdateScriptPath, path.join(dir, 'scripts/server-update.sh'));
+  if (envFile !== null) fs.writeFileSync(path.join(dir, '.env'), envFile);
+  const calls = path.join(dir, 'calls.log');
+  for (const tool of ['git', 'docker']) {
+    const stub = [
+      '#!/usr/bin/env bash',
+      `echo "${tool} $*" >> "${calls}"`,
+      'if [[ "$1" == rev-parse ]]; then echo abc1234; fi',
+      'for failing in $STUB_FAIL; do',
+      `  if [[ "${tool} $*" == *"\${failing//+/ }"* ]]; then exit 1; fi`,
+      'done',
+      'exit 0',
+    ].join('\n');
+    fs.writeFileSync(path.join(dir, 'bin', tool), stub, { mode: 0o755 });
+  }
+  const result = spawnSync('bash', [path.join(dir, 'scripts/server-update.sh')], {
+    // Started somewhere else, to show the script finds its own checkout.
+    cwd: os.tmpdir(),
+    env: { PATH: `${path.join(dir, 'bin')}${path.delimiter}${process.env.PATH}`, STUB_FAIL: fail.map((command) => command.replaceAll(' ', '+')).join(' '), ...env },
+    encoding: 'utf8',
+  });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr, calls: fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [] };
+}
 
-  assert.match(serverUpdateScript, /\[\[ ! -f \.env \]\]/, 'server update script must refuse to run without .env');
-  assert.match(serverUpdateScript, /git pull --ff-only/, 'server update script must only fast-forward the checkout');
-  assert.match(
-    serverUpdateScript,
-    /if ! docker compose -f "\$COMPOSE_FILE" build; then/,
-    'server update script must stop when the build fails'
-  );
-  assert.match(serverUpdateScript, /up -d --remove-orphans/);
+test('should fast-forward, rebuild from the checkout, then restart', (t) => {
+  const run = runServerUpdate(t);
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(run.calls, [
+    'git pull --ff-only',
+    'docker compose -f docker-compose.server.yml build',
+    'docker compose -f docker-compose.server.yml up -d --remove-orphans',
+    'git rev-parse --short HEAD',
+  ]);
+  assert.match(run.stdout, /Deployed abc1234/);
+});
+
+test('should refuse to update without .env or an explicit SITE_BIND', (t) => {
+  const noEnv = runServerUpdate(t, { envFile: null });
+  assert.equal(noEnv.status, 1);
+  assert.match(noEnv.stderr, /Missing \.env/);
+  assert.deepEqual(noEnv.calls, [], 'nothing is pulled, built or restarted');
+
+  for (const envFile of ['', '# SITE_BIND=127.0.0.1\n', 'OTHER_SITE_BIND=1\n']) {
+    const unset = runServerUpdate(t, { envFile });
+    assert.equal(unset.status, 1, JSON.stringify(envFile));
+    assert.match(unset.stderr, /SITE_BIND is not set in \.env/);
+    assert.deepEqual(unset.calls, []);
+  }
+  // Set in the environment, or indented in the file, counts as a choice.
+  assert.equal(runServerUpdate(t, { envFile: '', env: { SITE_BIND: '0.0.0.0' } }).status, 0);
+  assert.equal(runServerUpdate(t, { envFile: '  SITE_BIND=0.0.0.0\n' }).status, 0);
+});
+
+test('should stop before building when the checkout cannot be fast-forwarded', (t) => {
+  const run = runServerUpdate(t, { fail: ['git pull'] });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /git pull --ff-only failed/);
+  assert.deepEqual(run.calls, ['git pull --ff-only']);
+
+  const skipped = runServerUpdate(t, { fail: ['git pull'], env: { SKIP_GIT_PULL: '1' } });
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.ok(!skipped.calls.some((call) => call.startsWith('git pull')));
+});
+
+test('should stop before restarting when the build fails', (t) => {
+  const run = runServerUpdate(t, { fail: ['docker compose -f docker-compose.server.yml build'] });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Failed to build/);
+  assert.ok(!run.calls.some((call) => call.includes(' up ')), 'the running containers are left alone');
 });
 
 test('should reject unsafe-inline scripts, allow current inline styles, and require HSTS preload policy in nginx', () => {

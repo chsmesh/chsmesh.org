@@ -316,16 +316,8 @@ test('should file terms under their first letter', () => {
   assert.equal(glossaryLetter('915 MHz'), '#');
 });
 
-test('should register the glossary plugin ahead of the canonical-link plugin', () => {
-  // Comments are stripped so that prose mentioning a plugin cannot satisfy this.
-  const config = fs.readFileSync(path.join(repoRoot, 'astro.config.mjs'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-
-  assert.match(
-    config,
-    /rehypePlugins:\s*siteRehypePlugins\(\{\s*glossaryTerms\s*\}\)/,
-    'the site plugin list must be registered, with the glossary terms'
-  );
-
+// test/site/astro-config.test.mjs checks that the build is given this list.
+test('should run the glossary plugin ahead of the canonical-link plugin', () => {
   // Raw HTML is parsed first so the plugins see elements; guides are then
   // auto-linked, and the generated links canonicalized afterwards.
   assert.deepEqual(siteRehypePlugins({ glossaryTerms: TERMS }), [
