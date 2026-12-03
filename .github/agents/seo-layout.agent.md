@@ -32,8 +32,9 @@ import Layout from '../layouts/Layout.astro';
 
 1. **Always set `title`** - Use descriptive titles for each page.
 2. **Provide `description`** - Enables consistent SEO meta descriptions.
-3. **Use `ogImage` when needed** - Default is set in `Layout.astro`.
-4. **Keep nav links in global content** - Update `navigation.md` only.
+3. **Use `ogImage` when needed** - Default is set in `Layout.astro`. Guides and meetups get a generated share card (`src/pages/og/`).
+   Page titles and descriptions come from `pageTitle` and `pageDescription` in `src/content/global/<page>.md`: keep a title to about 60 characters and a description to 155.
+4. **Keep nav links in global content** - Header links are in `navigation.md`, footer links in `footer.md`.
 5. **Respect `site` config** - `astro.config.mjs` defines canonical URLs.
 
 ## Project Structure
@@ -49,7 +50,7 @@ project/
 ## Common Patterns
 
 ### Global Metadata
-Use `getEntry('global', 'site')` for site-wide data in layouts.
+Use `getGlobal('site', 'site')` from `src/utils/global.ts` for site-wide data, and `getGlobal(id, type)` for any other page copy. It throws on a missing entry or a `type` mismatch, so an authoring mistake fails the build. `Layout.astro` itself still reads `site`, `navigation` and `footer` with `getEntry`; do not copy that pattern into new code.
 
 ## What You Do
 

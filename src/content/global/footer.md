@@ -37,6 +37,6 @@ community:
     - label: About Us
       href: /about/
 legal:
-  copyright: "© {year} CHS Mesh. Built with 📡 in Charleston, SC."
-  trademark: Meshtastic® is a registered trademark. This is an independent community group.
+  copyright: "Content © {year} CHS Mesh contributors, licensed CC BY-SA 4.0. Built with 📡 in Charleston, SC."
+  trademark: Meshtastic® is a registered trademark of Meshtastic LLC. CHS Mesh is an independent community group, not affiliated with or endorsed by the Meshtastic project.
 ---

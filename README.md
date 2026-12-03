@@ -10,7 +10,9 @@ CHS Mesh promotes off-grid communication resilience and community collaboration 
 
 - **Community Meetups**: Scheduled gatherings for testing, learning, and networking
 - **Educational Guides**: Beginner-to-advanced tutorials covering setup, hardware, and troubleshooting
-- **Hardware Resources**: Device specifications and software links for Meshtastic devices
+- **Hardware Resources**: Radio specifications and software links
+- **Glossary and Troubleshooter**: Plain-language definitions at `/glossary`, linked from the guides, and step-by-step fault finding at `/troubleshooting`
+- **Member Builds**: A gallery of members' nodes at `/builds`
 - **Relay Sites**: A "help wanted" page at `/relay-sites` that lists the neighborhoods needing coverage and lets building owners offer a site; offers go privately to the moderators and are never published
 - **Network Status**: Live health of the LoCoMesh network at `/status` - infrastructure, gateways, activity, channel load, and a list and map of the nodes gateways hear (the map shows those that broadcast a position) - from the status service (see [docs/status.md](docs/status.md))
 
@@ -25,8 +27,10 @@ CHS Mesh promotes off-grid communication resilience and community collaboration 
 
 ### Prerequisites
 
-- Node.js 22.23.4 or newer (22 LTS or 24 LTS)
-- npm or pnpm
+- Node.js 22.23.4 or newer (the `engines` floor in `package.json`). CI and the
+  Docker images run Node 22, so that is the tested version.
+- npm. The lockfile is `package-lock.json` and `package.json` uses an npm
+  `overrides` block, so other package managers are not supported.
 
 ### Installation
 
@@ -93,8 +97,8 @@ phone's home screen. Nothing is committed for this; `npm run build` writes it:
 How it behaves:
 
 - **At install** the worker saves every built page except `/admin/` and
-  `/status/`, with the CSS, scripts and images those pages use (about 0.9 MB
-  today; `npm run test:build` fails if any one file is over 500 kB). The PDFs
+  `/status/`, with the CSS, scripts and images those pages use
+  (`npm run test:build` fails if any one file is 500 kB or more). The PDFs
   and the build gallery's photos are not included.
 - **Anything else a visitor opens** - a meetup page, a downloaded PDF - is
   saved as they go, in a second cache that deploys do not clear. After each
@@ -170,9 +174,8 @@ time with `--build-arg`, or via `build.args` in `docker-compose.yml`.
 
 Because the site is static, these values are **baked into the generated HTML/JS
 at build time**. They are public by design — never put a secret in a `PUBLIC_*`
-variable. Changing one therefore requires a rebuild and, for production, a new
-rebuild and redeploy; changing the running container's environment has no
-effect.
+variable. Changing one therefore requires a rebuild and, for production, a
+redeploy; changing the running container's environment has no effect.
 
 ## Project Structure
 
@@ -183,18 +186,22 @@ src/
 ├── content/
 │   ├── glossary/       # Glossary terms (JSON, one per term) — auto-linked from guides
 │   ├── troubleshooting/ # Troubleshooter decision trees (JSON, one per problem)
-│   ├── guides/         # Tutorial content (Markdown) — 4 entries
+│   ├── guides/         # Tutorial content (Markdown)
 │   ├── meetups/        # Community events (Markdown) — no entries yet (.gitkeep)
-│   ├── resources/      # Hardware and software resources (Markdown) — 7 entries
-│   ├── builds/         # Member build gallery (Markdown) — no entries yet (.gitkeep); photos in src/assets/builds/
+│   ├── resources/      # Hardware and software resources (Markdown)
+│   ├── builds/         # Member build gallery (Markdown) — no entries yet (.gitkeep)
 │   ├── taxonomies/     # Category/difficulty/status labels and icons (default.md)
-│   └── global/         # Site configuration and page copy — 17 Markdown files
+│   └── global/         # Site configuration and page copy, one Markdown file per page or shared block
 ├── integrations/       # Build hooks (writes the offline service worker)
 ├── layouts/            # Page templates
 ├── pages/              # Static and dynamic routes
 ├── styles/             # Global Tailwind CSS
 ├── sw/                 # Service worker source (see Offline mode)
 └── utils/              # Helper functions
+services/
+├── submissions/        # Form submissions and CMS sign-in (see docs/cms-and-submissions.md)
+└── status/             # Collector behind /status (see docs/status.md)
+test/                   # node:test suites: site/, security/, build/, submissions/, status/
 ```
 
 Two collections are defined and routed but currently hold no entries:
@@ -206,15 +213,18 @@ Two collections are defined and routed but currently hold no entries:
   Entries normally arrive through the "Share Your Build" form on `/builds`,
   which uploads photos and opens a pull request; see
   [docs/cms-and-submissions.md](docs/cms-and-submissions.md#build-photos).
+  Build photos go in `src/assets/builds/`, which does not exist until the
+  first build adds it.
 
 There is no node directory to maintain: `/status` maps the nodes gateways
 actually hear, and `/map` redirects there. Fixed infrastructure is listed in
 `services/status/infrastructure.json` (see [docs/status.md](docs/status.md)).
 
-The 17 files in `src/content/global/` are `site.md`, `navigation.md`,
-`footer.md`, `home.md`, `about.md`, `relay-sites.md`, `status.md`, `builds.md`, `guides.md`,
-`guides-detail.md`, `handbook.md`, `offline.md`, `glossary.md`, `troubleshooting.md`, `meetups.md`, `meetups-detail.md`, and `resources.md`. Each one carries a `type`
-field that selects its branch of the discriminated-union schema.
+`src/content/global/` holds the site settings (`site.md`, `navigation.md`,
+`footer.md`), the local mesh settings shown in guides (`mesh.md`), and one
+file of copy per page (`home.md`, `about.md`, `guides.md` and so on). Each
+one carries a `type` field that selects its branch of the discriminated-union
+schema in `src/content.config.ts`.
 
 ### Adding Content
 
@@ -224,11 +234,17 @@ field that selects its branch of the discriminated-union schema.
 title: "Guide Title"
 description: "Brief description"
 difficulty: "beginner" # or intermediate/advanced
-category: "getting-started" # or hardware/software/network/troubleshooting
-order: 1
-featured: false
+category: "getting-started" # or preparedness/hardware/software/network/troubleshooting
+order: 1                 # lower numbers list first
+readingTime: 5           # optional, minutes
+prerequisites:           # optional
+  - "A Meshtastic radio"
+lastUpdated: 2026-05-15  # optional; the date the content was last reviewed
+meshSettings: false      # optional; true shows the local mesh settings card above the guide
+handbook: false          # optional; true includes the guide in /handbook/ and its PDF
 ---
 ```
+`src/content.config.ts` is the reference for every collection's fields.
 
 **Meetups**: Create a `.md` file in `src/content/meetups/` (the directory already exists, kept by a `.gitkeep`; it simply has no entries yet):
 ```yaml
@@ -274,7 +290,7 @@ a list of steps that point at each other by `id`:
 ```json
 {
   "title": "I can't see any other nodes",
-  "summary": "One sentence that helps someone recognise their problem.",
+  "summary": "One sentence that helps someone recognize their problem.",
   "order": 1,
   "start": "antenna",
   "steps": [
@@ -347,8 +363,8 @@ location ^~ /_astro/ {
 }
 ```
 
-Today that applies to `^~ /_astro/`, the static-asset regex location, the
-`.html` location, and `= /404.html`. `test/security/nginx-headers.test.mjs`
+Every caching location and `/admin/` do this today.
+`test/security/nginx-headers.test.mjs`
 parses `nginx.conf` into blocks and fails `npm test` if any location uses
 `add_header` without the include, so a new caching location cannot quietly
 regress this.
@@ -382,7 +398,7 @@ Privacy Control. Besides page views it records three events:
 
 | Event | When | Data |
 | --- | --- | --- |
-| `form-open` | A submission modal is opened | `form` (form id, e.g. `node-form`) |
+| `form-open` | A submission modal is opened | `form` (form id, e.g. `guide-form`) |
 | `form-submit` | A submission succeeds | `form` (same form id) |
 | `resource-click` | A link on a resource card is clicked | `resource`, `link` (link type, `other` if unset) |
 
@@ -420,7 +436,8 @@ checking inbound links.
   (`npm run check:links`, see [Link checking](#link-checking)).
 - **`submissions`**: the service tests in `test/submissions/` on Node 22, the
   service's runtime version (`npm run test:submissions`). Locally, `npm test`
-  still runs both suites.
+  runs every suite, except that the ones under `test/build/` skip themselves
+  there; run them with `npm run build && npm run test:build`.
 - **`submissions-image`**: builds `services/submissions/Dockerfile` and checks
   that the container answers `/healthz`.
 - **`status`**: the status service tests in `test/status/` on Node 22
@@ -447,13 +464,14 @@ checking inbound links.
 
 On pull requests, `submissions-image`, `status-image` and `container` run only when the pull
 request changes a file outside the content paths (`src/content/**`,
-`public/images/**`, and `docs/**/*.md`). A content-only pull request, such as
+`public/images/**`, `src/assets/builds/**`, and `docs/**/*.md`). A content-only pull request, such as
 a CMS draft, runs `site` and `submissions` and skips the image builds; a
 skipped job counts as passing in `ci-ok`. Pushes to `main` and `release/**`
 always run every job.
 
-CI does **not** build, push, or deploy images. There is no release workflow in
-this repository.
+CI does **not** push or deploy images. A separate workflow,
+`.github/workflows/deploy.yml`, starts the release once CI has passed on
+`main`; see [Release and deploy (Komodo)](#release-and-deploy-komodo).
 
 ### Link checking
 
@@ -592,7 +610,7 @@ no registry, so a fork can be hosted the same way.
 ```bash
 git clone https://github.com/chsmesh/chsmesh.org.git && cd chsmesh.org
 cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN and the rest
-scripts/server-update.sh  # build both images and start them
+scripts/server-update.sh  # build the three images and start them
 ```
 
 Rerun `scripts/server-update.sh` to update: it fast-forwards the checkout,
@@ -623,29 +641,37 @@ with the upload limits in `nginx.conf`.
 
 ## Contributing
 
-We welcome contributions! Please:
+No GitHub account is needed to add content: use the Submit buttons on the
+site (a guide, a meetup, a resource, a build, or an offer to host a relay).
+Editors with write access use the CMS at `/admin/`. For code, or to edit
+files directly, fork the repository and open a pull request.
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the details.
 
 ## Community
 
 - **Discord (Charleston)**: [CHS Mesh Discord](https://discord.gg/8Btn3fck2U)
 - **Discord (Global)**: [Official Meshtastic Discord](https://discord.gg/meshtastic)
 - **GitHub Issues**: Report bugs or request features
-- **Meetups**: Check the events page for upcoming gatherings
+- **Meetups**: Check the [meetups page](https://chsmesh.org/meetups/) for upcoming gatherings
 
 ## License
 
-Everything in this repository — code and content alike — is licensed under
-[CC-BY-SA-4.0](LICENSE). This is a single license, not a dual-license split.
+Copyright © 2026 CHS Mesh contributors.
 
-You are free to use, modify, and distribute this project with appropriate attribution and under the same license. See [LICENSE](LICENSE) for details.
+Everything in this repository — code and content alike — is licensed under the
+[Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/)
+(CC-BY-SA-4.0). This is a single license, not a dual-license split.
+[LICENSE](LICENSE) holds the license's full, unmodified legal text, so that
+GitHub and other tools can identify it.
+
+You are free to use, modify, and distribute this project with appropriate
+attribution and under the same license. By contributing, you agree to license
+your contribution under it too.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. CHS Mesh is an
+independent community group, not affiliated with or endorsed by the Meshtastic
+project.
 
 **Open question**: CC-BY-SA-4.0 is a content license and [Creative Commons does
 not recommend it for software](https://creativecommons.org/faq/#can-i-apply-a-creative-commons-license-to-software).

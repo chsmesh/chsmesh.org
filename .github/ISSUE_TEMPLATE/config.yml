@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Submit a guide, meetup, resource or build
+    url: https://chsmesh.org/guides/
+    about: Use the Submit buttons on the Guides, Meetups, Resources and Member Builds pages. No GitHub account needed.
+  - name: Offer a relay site
+    url: https://chsmesh.org/relay-sites/
+    about: Offers go privately to the moderators. Please do not post a site's address in an issue.
+  - name: Ask a question
+    url: https://discord.gg/8Btn3fck2U
+    about: Setup help and general questions are answered fastest in the CHS Mesh Discord.

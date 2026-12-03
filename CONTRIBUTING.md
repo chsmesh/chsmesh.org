@@ -4,19 +4,40 @@ Thank you for your interest in contributing to CHS Mesh! We welcome contribution
 
 ## Ways to Contribute
 
-- **Add Meetups**: Document community gatherings and events
-- **Nominate Infrastructure**: Suggest fixed routers and rooftop nodes for the Network Status page
-- **Write Guides**: Create tutorials and documentation
-- **Update Resources**: Add or update hardware device information
-- **Report Bugs**: Open issues for website problems
-- **Suggest Features**: Share ideas for improving the site
+**No GitHub account? Use the Submit buttons on the site.** Each one opens a
+short form. A moderator reviews what you send before it is published, and
+your email address is never made public.
 
-## Getting Started
+- **Write a guide**: "Submit a Guide" on the [Guides](https://chsmesh.org/guides/) page
+- **Add a meetup**: "Submit a Meetup" on the [Meetups](https://chsmesh.org/meetups/) page
+- **Suggest a resource**: "Submit a Resource" on the [Resources](https://chsmesh.org/resources/) page, for a radio, accessory, app or community link
+- **Share your build**: "Share Your Build" on the [Member Builds](https://chsmesh.org/builds/) page, with photos of your node
+- **Offer a relay site**: the "I can host" form on the [Host a Relay](https://chsmesh.org/relay-sites/) page, if you have a roof, tower or tall building. Offers go privately to the moderators and are never published
+
+Other ways to help:
+
+- **Fix or improve a page**: every guide ends with an "Edit this Guide" link that opens the file on GitHub
+- **Nominate infrastructure**: suggest fixed routers and rooftop nodes for the Network Status page (see [Network Nodes](#network-nodes))
+- **Report bugs** and **suggest features**: open a [GitHub issue](https://github.com/chsmesh/chsmesh.org/issues)
+
+## Three Ways In
+
+| Route | Who it is for | GitHub account |
+| --- | --- | --- |
+| The forms on the site | Anyone | Not needed |
+| The CMS at [chsmesh.org/admin/](https://chsmesh.org/admin/) | Editors with write access to the repository | Needed |
+| Fork and pull request | Code changes, or editing content files directly | Needed |
+
+All three end in a pull request, so every change is reviewed the same way.
+[docs/cms-and-submissions.md](docs/cms-and-submissions.md) explains the forms
+and the CMS.
+
+### Fork and Pull Request
 
 1. **Fork the repository** on GitHub
-2. **Clone your fork** locally
+2. **Clone your fork** locally and run `npm install` (Node.js 22.23.4 or newer)
 3. **Create a feature branch**: `git checkout -b feature/your-feature-name`
-4. **Make your changes**
+4. **Make your changes** and preview them with `npm run dev`
 5. **Commit with clear messages**: `git commit -m 'Add: description of changes'`
 6. **Push to your fork**: `git push origin feature/your-feature-name`
 7. **Open a Pull Request** on the main repository
@@ -30,7 +51,7 @@ Thank you for your interest in contributing to CHS Mesh! We welcome contribution
 - Add relevant screenshots or diagrams when helpful
 - Test procedures before submitting
 - Specify difficulty level: `beginner`, `intermediate`, or `advanced`
-- Use standard categories: `getting-started`, `hardware`, `software`, `network`, or `troubleshooting`
+- Use standard categories: `getting-started`, `preparedness`, `hardware`, `software`, `network`, or `troubleshooting`
 - Do not write setup steps that spell out the local region, preset or channel key. Those values live in `src/content/global/mesh.md`; set `meshSettings: true` in the guide's frontmatter to show them as a card with the channel QR code
 
 ### Glossary Terms
@@ -64,10 +85,21 @@ position on LongFast. To have a fixed router or rooftop node
 listed under Infrastructure, ask in the Discord or open a pull request against
 `services/status/infrastructure.json` (see `docs/status.md`).
 
+### Builds
+
+- Use the "Share Your Build" form; it resizes your photos and removes their location data before they are sent
+- Give a neighborhood, never an address, and check that no photo shows a house number, street sign or license plate
+- One to six photos; the first is the cover
+
+### Relay Sites
+
+- Offer a site through the form on the Host a Relay page, not in an issue or pull request: this repository is public
+- The list of areas that need coverage is in `src/content/global/relay-sites.md`. Keep it at neighborhood level
+
 ### Resources
 
 - Link to official sources when possible
-- Include device specifications and pricing (if applicable)
+- Include radio specifications and pricing (if applicable)
 - Provide download links to firmware and drivers
 - Update outdated information
 - Note any regional availability restrictions
@@ -86,7 +118,7 @@ listed under Infrastructure, ask in the Discord or open a pull request against
 2. Include a clear description of changes
 3. Reference any related issues with `Fixes #123`
 4. Ensure `npm test` passes locally
-5. Ensure `npm run build` succeeds locally
+5. Ensure `npm run build` succeeds locally, then `npm run test:build` (it checks the built site in `dist/`)
 6. Ensure `npm run check` (Astro type and content-schema check) passes locally
 7. Add screenshots for UI changes
 8. Wait for feedback and review
@@ -111,13 +143,12 @@ weekly rather than on pull requests; see "Link checking" in the README.
 
 ## Questions?
 
-- Open a GitHub Discussion for questions
-- Join our Discord community for real-time chat
-- Comment on relevant issues
+- Ask in the [CHS Mesh Discord](https://discord.gg/8Btn3fck2U)
+- Open a [GitHub issue](https://github.com/chsmesh/chsmesh.org/issues), or comment on a relevant one
 
 ## License
 
 By contributing, you agree that your contributions will be licensed under the
 CC-BY-SA-4.0 license. See [LICENSE](LICENSE) for details.
 
-Thank you for helping make CHS Mesh better! 🙏
+Thank you for helping make CHS Mesh better.

@@ -54,6 +54,9 @@ difficulty: beginner
 category: getting-started
 order: 1
 readingTime: 5
+lastUpdated: 2026-05-15   # optional; when the content was last reviewed
+meshSettings: false       # optional; true shows the local mesh settings card
+handbook: false           # optional; true includes the guide in /handbook/
 ---
 ```
 
@@ -62,8 +65,9 @@ readingTime: 5
 1. **Respect schemas** - Match `src/content.config.ts` to avoid build-time errors.
 2. **Sort by `order`** - Guides rely on `order` for consistent list ordering.
 3. **Classify meetups with the shared helpers** - `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetups.ts`, not a hand-rolled `date >= now`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event in progress stays upcoming. `date` and `endDate` without a UTC offset are Charleston time.
-4. **Prefer `getCollection`** - Keep data access centralized in page frontmatter.
+4. **Prefer `getCollection`** - Keep data access centralized in page frontmatter. For page copy in the `global` collection use `getGlobal(id, type)` from `src/utils/global.ts`, which throws on a missing entry or a `type` mismatch.
 5. **Keep categories enum-safe** - Use only allowed `category` values.
+6. **Keep the CMS in step** - A schema change in `src/content.config.ts` needs the matching field in `public/admin/config.yml` and in the content files.
 
 ## Project Structure
 
@@ -72,12 +76,14 @@ project/
 ├── src/
 │   ├── content.config.ts # schemas and loaders for every collection
 │   ├── content/
-│   │   ├── builds/       # member builds; photos in src/assets/builds/
+│   │   ├── builds/       # member builds, empty for now; photos go in src/assets/builds/ (created by the first build)
+│   │   ├── glossary/     # JSON, one file per term
 │   │   ├── guides/
 │   │   ├── meetups/     # empty, kept by .gitkeep
 │   │   ├── resources/
 │   │   ├── taxonomies/   # default.md — labels and icons
-│   │   └── global/       # 16 files of site metadata and page copy
+│   │   ├── troubleshooting/ # JSON, one file per problem
+│   │   └── global/       # site metadata, local mesh settings and one file of copy per page
 │   └── pages/
 │       ├── guides/
 │       └── meetups/
