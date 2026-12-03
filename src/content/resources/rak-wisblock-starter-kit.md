@@ -3,6 +3,7 @@ title: "RAK WisBlock Meshtastic Starter Kit"
 description: "A low-power nRF52840 board that sips battery and has a solar charging input built in. The usual choice for an unattended relay."
 category: devices
 order: 3
+priceRange: "$25-61"
 links:
   - label: "RAKwireless Store"
     url: "https://store.rakwireless.com/products/wisblock-meshtastic-starter-kit"
@@ -22,7 +23,7 @@ cons:
   - No Wi-Fi, so it cannot be an MQTT gateway by itself
 ---
 
-The starter kit pairs a RAK4631 core (an nRF52840 processor with an SX1262 LoRa radio) with a WisBlock base board. Order the US915 version.
+The starter kit pairs a RAK4631 core (an nRF52840 processor with an SX1262 LoRa radio) with a WisBlock base board. Order the US915 version. The price depends on the base board and the add-on modules you choose: the plain kit is at the low end, and the versions with a screen, GPS or Ethernet cost more.
 
 ## Why it suits a relay
 

@@ -39,7 +39,7 @@ The Heltec V3 is the cheapest way to try Meshtastic. It's inexpensive enough to 
 
 ## What You'll Want to Add
 
-- Better antenna (see our antenna guide)
+- Better antenna. The board has a small U.FL socket, so a screw-on antenna also needs a U.FL to SMA adapter cable. See [Choosing and Fitting an Antenna](/guides/antennas/)
 - Case or enclosure
 - A lithium battery with a matching plug, or a USB power bank
 

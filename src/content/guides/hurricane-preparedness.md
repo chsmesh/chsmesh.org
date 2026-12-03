@@ -52,7 +52,7 @@ Do these in May, and again when a storm is forecast.
 
 ### Family and neighbors
 
-- [ ] Set up a private channel for your household and add it to every family radio as a secondary channel. Share it by QR code, in person, now.
+- [ ] [Set up a private channel](/guides/private-channels/) for your household and add it to every family radio as a secondary channel. Share it by QR code, in person, now.
 - [ ] Print that QR code and keep it with your storm papers.
 - [ ] Have everyone send and read a message at least once. The storm is the wrong time to learn the app.
 - [ ] Agree where each person will be, and when you will check in.

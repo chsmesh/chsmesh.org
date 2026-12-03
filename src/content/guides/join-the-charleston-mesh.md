@@ -48,7 +48,7 @@ In the **User** settings, set a long name people will recognize and a short name
 ## 5. Check that it worked
 
 1. Open the **Nodes** tab. Your own node is listed first. Others appear as your radio hears them. That can take a while, because nodes only announce themselves every so often: expect the first ones within 15 to 30 minutes, and give it an hour before deciding something is wrong.
-2. Open the LongFast channel and send a short hello, such as "Hello from James Island". The app marks the message as acknowledged when another node relays it.
+2. Open the LongFast channel and send a short hello, such as "Hello from James Island". The app marks the message as delivered to the mesh when another node repeats it. That shows a node heard you, not that a person read it.
 3. Look yourself up on the [Network Status](/status/) page. You appear there once one of the mesh's gateways has heard you.
 
 Keep test messages few. Everyone on the channel shares the same slice of airtime.
@@ -63,11 +63,12 @@ Keep test messages few. Everyone on the channel shares the same slice of airtime
 
 ## More channels
 
-LongFast is the public channel: anyone with a radio can read it, so treat it like a room full of strangers. For family or a group of friends, add a private secondary channel with its own key and share it by QR code in person. Keep LongFast as the primary so you stay on the public mesh. The community also keeps a chat channel of its own; ask in the Discord for its settings.
+LongFast is the public channel: anyone with a radio can read it, so treat it like a room full of strangers. For family or a group of friends, add a private secondary channel with its own key and share it by QR code in person. Keep LongFast as the primary so you stay on the public mesh. [Set Up a Private Channel](/guides/private-channels/) has the steps. The community also keeps a chat channel of its own; ask in the [Discord](https://discord.gg/8Btn3fck2U) for its settings.
 
 ## Next steps
 
 - [Settings Explained](/guides/initial-setup/) covers what each setting does, and the ones this guide skips.
 - [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/) is about getting more range out of the radio you have.
 - [Hurricane Season Preparedness](/guides/hurricane-preparedness/) covers getting ready before a storm, which is the reason many of us built this network.
+- [Using the Mesh Day to Day](/guides/using-the-mesh/) covers which channel to use for what and what the delivery marks mean.
 - Say hello in the [CHS Mesh Discord](https://discord.gg/8Btn3fck2U). Meetups are announced there first.
