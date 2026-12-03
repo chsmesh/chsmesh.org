@@ -135,6 +135,13 @@ is registered in `astro.config.mjs`, so `dist/` gets `sitemap-index.xml` and
 `sitemap-0.xml`, generated from the configured `site: 'https://chsmesh.org'`
 origin. `public/robots.txt` allows all crawlers and points at that index.
 
+Search engines also get schema.org data (JSON-LD) in the page `<head>`: the
+organization on the home page, an `Event` on each meetup and an `Article` on
+each guide. `src/utils/structuredData.mjs` builds it from the same content
+the page shows. A page's `<title>` is its own title followed by the site name
+from `src/content/global/site.md`; a title that already names the site, as the
+home page's `pageTitle` does, is used as written.
+
 ### Site-wide pages and assets
 
 | Path | Purpose |

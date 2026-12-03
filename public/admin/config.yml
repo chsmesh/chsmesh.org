@@ -444,7 +444,7 @@ collections:
         file: src/content/global/home.md
         fields:
           - { name: type, widget: hidden, default: home }
-          - { name: pageTitle, label: Page title, widget: string }
+          - { name: pageTitle, label: Page title, widget: string, hint: 'Shown in the browser tab and in search results. Include the site name: other pages get it added, the home page is used as written.' }
           - { name: pageDescription, label: Page description, widget: text }
           - name: hero
             label: Hero
