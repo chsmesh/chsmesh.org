@@ -411,9 +411,13 @@ checking inbound links.
 `release/**`, as separate jobs:
 
 - **`site`**: `npm ci`, `npm run test:site` (every `*.test.mjs` outside
-  `test/submissions/`, `test/status/` and `test/build/`), `npm run build`, `npm run test:build` (checks `dist/` itself:
+  `test/submissions/`, `test/status/`, `test/build/` and `test/build-fixtures/`), `npm run build`, `npm run test:build` (checks `dist/` itself:
   every guide and meetup page must point at a share image the build emitted,
   and the service worker must list the guides and only files that exist),
+  `npm run test:fixtures` (builds again into `dist-fixtures/` with the test
+  meetups and builds in `test/fixtures/`, and checks their detail pages, cards
+  and share images, so those templates are rendered even while the real
+  collections are empty; the fixtures load only when `CONTENT_FIXTURES=1`),
   a check that `dist/` has no inline executable `<script>` tags (the CSP would
   block them), `npm run check`, `npm run build:pdf` with a check that every
   guide and the handbook got a PDF, and an internal link check of `dist/`
