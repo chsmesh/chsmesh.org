@@ -1,6 +1,7 @@
 ---
 type: guides-detail
 backLabel: Back to Guides
+breadcrumbLabel: Guides
 prerequisitesHeading: Prerequisites
 relatedHeading: Related Guides
 download:

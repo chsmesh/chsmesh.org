@@ -23,7 +23,6 @@ const { guide } = Astro.props;
 const { Content } = await render(guide);
 const { title, description, difficulty, category, readingTime, prerequisites, lastUpdated, author, meshSettings } = guide.data;
 const guidesDetail = await getGlobal('guides-detail', 'guides-detail');
-const guidesPage = await getGlobal('guides', 'guides');
 const labels = await getTaxonomyLabels();
 const difficultyLabel = labels.guideDifficulties[difficulty] ?? difficulty;
 const categoryLabel = labels.guideCategories[category] ?? category;
@@ -70,7 +69,7 @@ const structuredData = guideArticleData(guide.data, {
         <nav class="mb-4 no-print" aria-label="Breadcrumb">
           <ol class="flex flex-wrap items-center gap-x-2">
             <li>
-              <a href="/guides/" class="transition-colors inline-flex items-center min-h-11 underline">{guidesPage.pageTitle}</a>
+              <a href="/guides/" class="transition-colors inline-flex items-center min-h-11 underline">{guidesDetail.breadcrumbLabel}</a>
             </li>
             <li class="flex items-center gap-x-2">
               <span class="text-primary-100" aria-hidden="true">/</span>

@@ -853,6 +853,7 @@ collections:
         fields:
           - { name: type, widget: hidden, default: guides-detail }
           - { name: backLabel, label: Back link label, widget: string }
+          - { name: breadcrumbLabel, label: Breadcrumb label for the guides list, widget: string }
           - { name: prerequisitesHeading, label: Prerequisites heading, widget: string }
           - { name: relatedHeading, label: Related guides heading, widget: string }
           - name: download

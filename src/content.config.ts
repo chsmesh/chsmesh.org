@@ -750,6 +750,8 @@ const global = defineCollection({
     z.object({
       type: z.literal('guides-detail'),
       backLabel: z.string(),
+      // First link of the breadcrumb, to the guides index.
+      breadcrumbLabel: z.string(),
       prerequisitesHeading: z.string(),
       relatedHeading: z.string(),
       // The "Download PDF" button in the guide header.
