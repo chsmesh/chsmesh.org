@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextTrail, parseAnchor, rememberPath, stepAnchor, stepTargets, validateFlow } from '../../src/utils/troubleshooting.mjs';
+import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle, stepTargets, validateFlow } from '../../src/utils/troubleshooting.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const flowsDir = path.join(repoRoot, 'src/content/troubleshooting');
@@ -138,3 +138,15 @@ for (const flow of flows) {
     }
   });
 }
+
+test('should send Back to the step before, and offer none on the first step', () => {
+  assert.equal(previousStep(['antenna', 'region', 'ask']), 'region');
+  assert.equal(previousStep(['antenna']), null);
+  assert.equal(previousStep([]), null);
+});
+
+test('should name the step in the page title', () => {
+  assert.equal(stepPageTitle('Troubleshooting | CHS Mesh', ' Is the antenna attached? '), 'Is the antenna attached? - Troubleshooting | CHS Mesh');
+  assert.equal(stepPageTitle('Troubleshooting | CHS Mesh', ''), 'Troubleshooting | CHS Mesh');
+  assert.equal(stepPageTitle('Troubleshooting | CHS Mesh', undefined), 'Troubleshooting | CHS Mesh');
+});

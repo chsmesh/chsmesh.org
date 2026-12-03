@@ -13,11 +13,17 @@ const reviewed = mesh.reviewed?.toLocaleDateString('en-US', {
   day: 'numeric',
   timeZone: 'UTC',
 });
+// The copy buttons. Shown by src/utils/copyClient.mjs where the browser can
+// copy; left out of print and the PDFs.
+const COPY_KEY = 'Copy key';
+const COPY_LINK = 'Copy link';
+const COPIED = 'Copied';
+const COPY_FAILED = 'Could not copy';
 ---
 
 {/* aria-label, not an id on the heading: the handbook can show this card in
     more than one chapter. */}
-<aside class="mesh-settings" aria-label={mesh.heading}>
+<aside class="mesh-settings" aria-label={mesh.heading} data-copy-scope>
   <h2>{mesh.heading}</h2>
   <p>{mesh.intro}</p>
 
@@ -55,7 +61,22 @@ const reviewed = mesh.reviewed?.toLocaleDateString('en-US', {
                   {channel.note && <span>{channel.note}</span>}
                 </th>
                 <td>{mesh.channelLabels[channel.slot]}</td>
-                <td><code>{channel.key}</code></td>
+                <td>
+                  <span class="inline-flex items-center gap-x-1">
+                    <code>{channel.key}</code>
+                    <button
+                      type="button"
+                      class="no-print inline-flex items-center min-h-11 px-2 -my-2.5 rounded-md text-sm font-medium whitespace-nowrap text-primary-700 underline cursor-pointer hover:text-primary-800"
+                      data-copy={channel.key}
+                      data-copied-label={COPIED}
+                      data-copy-failed-label={COPY_FAILED}
+                      aria-label={`${COPY_KEY}: ${channel.name}`}
+                      hidden
+                    >
+                      {COPY_KEY}
+                    </button>
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -79,9 +100,28 @@ const reviewed = mesh.reviewed?.toLocaleDateString('en-US', {
       <a href={mesh.share.url} class="btn-primary btn-sm mesh-settings-link" rel="noopener noreferrer">
         {mesh.share.buttonLabel}
       </a>
+      {/* The link opens the app on a phone. On a computer it only opens
+          meshtastic.org, so the address can be copied and sent to the phone. */}
+      <button
+        type="button"
+        class="btn-outline btn-sm no-print mt-2 min-h-11"
+        data-copy={mesh.share.url}
+        data-copied-label={COPIED}
+        data-copy-failed-label={COPY_FAILED}
+        hidden
+      >
+        {COPY_LINK}
+      </button>
     </div>
   </div>
 
   {mesh.share.warning && <p class="mesh-settings-warning">{mesh.share.warning}</p>}
   {reviewed && <p class="mesh-settings-reviewed">{mesh.reviewedLabel} {reviewed}</p>}
+  <p class="sr-only" role="status" data-copy-status></p>
 </aside>
+
+<script>
+  import { setUpCopyButtons } from '../utils/copyClient.mjs';
+
+  setUpCopyButtons();
+</script>

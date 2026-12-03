@@ -154,6 +154,27 @@ export function nextTrail(trail, target, reachable, known = []) {
 }
 
 /**
+ * The step the "Back" control leads to: the one before the current step, or
+ * null on the first step of a trail, where there is nothing to go back to.
+ *
+ * @param {string[]} trail Step ids, oldest first.
+ * @returns {string | null}
+ */
+export const previousStep = (trail) => (trail.length > 1 ? trail[trail.length - 2] : null);
+
+/**
+ * The page title while a step is on screen, so each step has its own name in
+ * the tab, the history list and a screen reader's announcement.
+ *
+ * @param {string} pageTitle The page's own title, e.g. "Troubleshooting | CHS Mesh".
+ * @param {string | null | undefined} stepTitle
+ */
+export const stepPageTitle = (pageTitle, stepTitle) => {
+  const step = stepTitle?.trim();
+  return step ? `${step} - ${pageTitle}` : pageTitle;
+};
+
+/**
  * The path to remember after the trail changed: the new trail, unless it is
  * just the start of the remembered one (the visitor went back and may yet go
  * forward again).
