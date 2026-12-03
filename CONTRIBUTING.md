@@ -148,7 +148,9 @@ weekly rather than on pull requests; see "Link checking" in the README.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the
-CC-BY-SA-4.0 license. See [LICENSE](LICENSE) for details.
+By contributing, you agree that your code will be licensed under the MIT
+License ([LICENSE-CODE](LICENSE-CODE)) and your content (guides, glossary
+entries, page copy, documentation and images) under CC-BY-SA-4.0
+([LICENSE](LICENSE)).
 
 Thank you for helping make CHS Mesh better.

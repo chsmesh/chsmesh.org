@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "LoCoMesh network status collector for chsmesh.org/status",
+  "license": "MIT",
   "engines": {
     "node": ">=22"
   },

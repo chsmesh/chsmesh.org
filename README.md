@@ -687,26 +687,25 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the details.
 
 Copyright © 2026 CHS Mesh contributors.
 
-Everything in this repository — code and content alike — is licensed under the
-[Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/)
-(CC-BY-SA-4.0). This is a single license, not a dual-license split.
-[LICENSE](LICENSE) holds the license's full, unmodified legal text, so that
-GitHub and other tools can identify it.
+This repository carries two licenses:
 
-You are free to use, modify, and distribute this project with appropriate
-attribution and under the same license. By contributing, you agree to license
-your contribution under it too.
+- **Code** is under the [MIT License](LICENSE-CODE): the site's source in
+  `src/` apart from `src/content/`, the two services in `services/`, the
+  scripts, tests, workflows and configuration.
+- **Content** is under the
+  [Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/)
+  (CC-BY-SA-4.0): the guides, glossary, resource cards and page copy in
+  `src/content/`, the documentation in `docs/`, and the images. [LICENSE](LICENSE)
+  holds that license's full, unmodified legal text.
+
+You are free to use, change and share both. The content must stay attributed
+and under the same license; the code only needs its copyright notice kept. By
+contributing, you agree to license code under MIT and content under
+CC-BY-SA-4.0.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. CHS Mesh is an
 independent community group, not affiliated with or endorsed by the Meshtastic
 project.
-
-**Open question**: CC-BY-SA-4.0 is a content license and [Creative Commons does
-not recommend it for software](https://creativecommons.org/faq/#can-i-apply-a-creative-commons-license-to-software).
-Whether to relicense the code portion (for example MIT or Apache-2.0) while
-keeping CC-BY-SA-4.0 for the guides and documentation is an open discussion, not
-a decision — relicensing would need sign-off from past contributors. Open an
-issue if you have a view.
 
 ## Acknowledgments
 
