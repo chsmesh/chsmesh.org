@@ -2,6 +2,9 @@
 import Layout from '../../layouts/Layout.astro';
 import Hero from '../../components/Hero.astro';
 import MeetupCard from '../../components/MeetupCard.astro';
+import Modal from '../../components/Modal.astro';
+import SubmissionForm from '../../components/SubmissionForm.astro';
+import { meetupFormConfig } from '../../components/formConfigs';
 import { getCollection } from 'astro:content';
 import { resolveLink } from '../../utils/siteLinks';
 import { getGlobal } from '../../utils/global';
@@ -106,4 +109,8 @@ const pastMeetups = allMeetups
       </a>
     </div>
   </section>
+
+  <Modal id="meetup-modal" size="xl">
+    <SubmissionForm config={meetupFormConfig} />
+  </Modal>
 </Layout>

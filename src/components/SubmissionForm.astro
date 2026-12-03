@@ -91,8 +91,8 @@ if (!submitBase.startsWith('/') || submitBase.startsWith('//') || submitBase.inc
   throw new Error(`PUBLIC_SUBMIT_BASE must be a same-origin path starting with "/", got: ${submitBase}`);
 }
 const submitUrl = `${submitBase}/${kind}`;
-// Cloudflare Turnstile site key (public by design). When set, Layout.astro
-// loads the Turnstile script and the form renders a widget whose token the
+// Cloudflare Turnstile site key (public by design). When set, the form loads
+// the Turnstile script on first use and renders a widget whose token the
 // submissions service verifies with TURNSTILE_SECRET. Empty = no widget.
 const turnstileSiteKey = (import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '').trim();
 // Stable action name Cloudflare echoes back from siteverify; the service
@@ -390,6 +390,7 @@ const formConfigJson = JSON.stringify({
   // every `<script type="application/json" data-form-config>` data block and
   // initialises the form each one describes.
   import { track } from '../utils/analytics.mjs';
+  import { loadTurnstile } from '../utils/turnstileClient.mjs';
   import { initPhotoField, type PhotoField } from './photoField';
 
   // Structural mirrors of the `FormField` / `FormConfig` interfaces declared in
@@ -498,17 +499,15 @@ const formConfigJson = JSON.stringify({
     const errorMessage = errorMessageNode;
     const successMessage = successMessageNode;
 
-    // Turnstile is rendered lazily, the first time someone interacts with the
-    // form. The forms live in modals on every page, so rendering four
-    // challenges on each page load would be wasteful; the modal focuses the
-    // first field on open, which fires focusin here. The script is loaded
-    // with ?render=explicit, so nothing renders until this call.
+    // Turnstile is loaded and rendered lazily, the first time someone opens
+    // or touches the form: a page view alone never contacts Cloudflare. The
+    // script is loaded with ?render=explicit, so nothing renders until the
+    // call below.
     const turnstileSlot = form.querySelector<HTMLElement>('[data-turnstile]');
     let turnstileWidgetId: string | undefined;
-    function mountTurnstile() {
-      if (!turnstileSlot || turnstileWidgetId !== undefined) return;
+    function renderTurnstile() {
       const api = getTurnstile();
-      if (!api) return; // api.js still loading; the next interaction retries
+      if (!turnstileSlot || turnstileWidgetId !== undefined || !api) return;
       turnstileWidgetId = api.render(turnstileSlot, {
         sitekey: turnstile.siteKey,
         action: turnstile.action,
@@ -517,9 +516,16 @@ const formConfigJson = JSON.stringify({
         'response-field-name': 'cf-turnstile-response',
       });
     }
+    function mountTurnstile() {
+      if (!turnstileSlot || turnstileWidgetId !== undefined) return;
+      // A failed download is tried again by the next interaction.
+      loadTurnstile().then(renderTurnstile, () => {});
+    }
     if (turnstileSlot) {
       form.addEventListener('focusin', mountTurnstile);
       form.addEventListener('pointerdown', mountTurnstile);
+      // Modal.astro fires this as the dialog opens, before it moves focus in.
+      form.closest('.modal')?.addEventListener('modal:open', mountTurnstile);
     }
     // Tokens are single use: reset after every attempt, successful or not.
     function resetTurnstile() {
