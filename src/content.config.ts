@@ -306,9 +306,9 @@ const troubleshooting = defineCollection({
         )
         .min(1),
     })
-    .superRefine((flow, ctx) => {
-      for (const message of validateFlow(flow)) {
-        ctx.addIssue({ code: 'custom', message, path: ['steps'] });
+    .check((ctx) => {
+      for (const message of validateFlow(ctx.value)) {
+        ctx.issues.push({ code: 'custom', message, path: ['steps'], input: ctx.value });
       }
     }),
 });

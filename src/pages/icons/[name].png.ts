@@ -4,5 +4,8 @@ import { APP_ICONS, renderAppIcon } from '../../utils/appIcons.mjs';
 
 export const getStaticPaths = (() => Object.keys(APP_ICONS).map((name) => ({ params: { name } }))) satisfies GetStaticPaths;
 
-export const GET: APIRoute = async ({ params }) =>
-  new Response(await renderAppIcon(params.name!), { headers: { 'Content-Type': 'image/png' } });
+export const GET: APIRoute = async ({ params }) => {
+  const { name } = params;
+  if (!name || !(name in APP_ICONS)) return new Response(null, { status: 404 });
+  return new Response(await renderAppIcon(name), { headers: { 'Content-Type': 'image/png' } });
+};
