@@ -14,8 +14,18 @@ const show = (selector, visible) => {
 /** Same key the worker saves a page under: no query string, trailing slash. */
 export const pageKey = (pathname) => (pathname.endsWith('/') ? pathname : `${pathname}/`);
 
+// Pages that are only a frame around live data. The worker still keeps a copy
+// of one a visitor has opened, but that copy has nothing to read offline, so
+// it does not get the "available offline" badge. Keep in step with the live
+// pages in NOT_PRECACHED (src/integrations/offline.mjs).
+const LIVE_ONLY = ['/status/'];
+
+/** Whether a saved copy of the page at `pathname` is worth having offline. */
+export const readableOffline = (pathname) => !LIVE_ONLY.some((prefix) => pageKey(pathname).startsWith(prefix));
+
 async function updateIndicator() {
   try {
+    if (!readableOffline(location.pathname)) return;
     // A saved copy only opens offline if a worker is there to serve it.
     const registration = await navigator.serviceWorker.getRegistration();
     const saved = registration?.active && (await caches.match(pageKey(location.pathname)));

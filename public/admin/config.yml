@@ -982,6 +982,13 @@ collections:
             fields:
               - { name: heading, label: Heading, widget: string }
               - { name: body, label: Body, widget: text }
+          - { name: retryLabel, label: Try again button, widget: string, hint: "Shown in the unavailable and offline notices" }
+          - name: offline
+            label: Offline state (visitor has no connection)
+            widget: object
+            fields:
+              - { name: heading, label: Heading, widget: string }
+              - { name: body, label: Body, widget: text }
           - name: paused
             label: Paused state (no uploads arriving)
             widget: object

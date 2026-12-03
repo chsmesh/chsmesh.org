@@ -563,7 +563,12 @@ const global = defineCollection({
         heading: z.string(),
         links: z.array(linkSchema).default([]),
       }),
+      // Shown in place of the numbers when the service does not answer.
       unavailable: z.object({ heading: z.string(), body: z.string() }),
+      // Button in that notice (and the offline one) that asks again.
+      retryLabel: z.string(),
+      // Shown instead when the visitor's device has no connection.
+      offline: z.object({ heading: z.string(), body: z.string() }),
       // Shown when the service answers but is not receiving uploads.
       paused: z.object({ heading: z.string(), body: z.string() }),
     }),
