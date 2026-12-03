@@ -54,7 +54,7 @@
         "To reach the wider mesh, send on the default primary channel.",
         "For a private channel, open Channels, share its QR code or link, and have the other person import it. Typing the name by hand is not enough, because the key must match too."
       ],
-      "links": [{ "label": "Charleston network settings", "href": "/guides/initial-setup/#step-4-charleston-network-settings" }],
+      "links": [{ "label": "Charleston network settings", "href": "/guides/initial-setup/#charleston-network-settings" }],
       "next": "hop-limit"
     },
     {

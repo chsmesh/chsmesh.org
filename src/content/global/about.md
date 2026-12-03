@@ -31,20 +31,41 @@ getInvolved:
         label: Join Discord
         href: '@links.discord'
         variant: primary
-    - title: Attend a Meetup
-      description: Meet other members in person, get help with your setup, and learn from experienced operators.
-      icon: calendar
-      cta:
-        label: View Meetups
-        href: /meetups/
-        variant: primary
     - title: Run a Node
       description: Expand network coverage by setting up your own node. Even a simple client helps the mesh!
       icon: radio
       cta:
-        label: Get Hardware
-        href: /resources/
+        label: Pick a Radio
+        href: /guides/choosing-first-device/
         variant: primary
+    - title: Host a Relay
+      description: Have a rooftop, a tower or a tall building? A relay up high does more for coverage than anything else.
+      icon: radio
+      cta:
+        label: Relay Sites
+        href: /relay-sites/
+        variant: primary
+    - title: Meet Up
+      description: Meet other members in person and get help with your setup. Meetups are announced in Discord first.
+      icon: calendar
+      cta:
+        label: View Meetups
+        href: /meetups/
+        variant: outline
+    - title: Share a Build
+      description: Built a node, a solar relay or an enclosure? Add it to the gallery so others can learn from it.
+      icon: radio
+      cta:
+        label: Member Builds
+        href: /builds/
+        variant: outline
+    - title: Write a Guide
+      description: Know something the next newcomer will need? Submit a guide or fix one that is out of date.
+      icon: chat
+      cta:
+        label: Browse Guides
+        href: /guides/
+        variant: outline
 community:
   heading: Our Community
   intro: >-
@@ -65,7 +86,7 @@ faqs:
       Meshtastic is an open-source project that turns affordable LoRa radios into mesh-networked communication devices. It allows text messaging, GPS location sharing, and telemetry data exchange without any cell service or internet connection.
   - question: Do I need a ham radio license?
     answer: >-
-      No! Meshtastic operates on the 915 MHz ISM band in the US, which does not require a license. However, you must stay within FCC power limits (typically 1 watt or less depending on antenna gain).
+      No! Meshtastic operates on the 915 MHz ISM band in the US, which does not require a license. You must stay within the FCC Part 15 limits for the band. The 1 watt figure often quoted applies to wide (500 kHz) modes, and the LongFast preset is narrower than that, so keep transmit power modest and do not add amplifiers.
   - question: How far can Meshtastic communicate?
     answer: >-
       Range depends heavily on terrain, antenna quality, and node placement. Typical urban range is 1-3 miles, but with elevated nodes and good line-of-sight, ranges of 10+ miles are common. The mesh network extends range by hopping messages through intermediate nodes.
@@ -74,7 +95,7 @@ faqs:
       Popular devices include the Heltec V3, LilyGo T-Beam Supreme, LilyGo T-Echo and RAK WisBlock. Boards built on the nRF52 chip, such as the T-Echo and RAK WisBlock, run much longer on a battery than ESP32 boards like the Heltec and T-Beam. See our Resources page for specific recommendations.
   - question: How do I connect to the Charleston mesh?
     answer: >-
-      Simply get a Meshtastic device, flash the latest firmware, and configure it for the default US settings. If you're in range of our network, you'll automatically connect! Join our Discord for help getting started.
+      Get a Meshtastic device, flash the latest firmware, then set the region to US and the modem preset to LongFast. Check the preset: newer firmware starts US radios on a different one, and radios on different presets cannot hear each other. If you're in range of our network, you'll then see local nodes. The Join the Charleston Mesh guide has the settings, and our Discord can help.
   - question: Is the network private?
     answer: >-
       Not by default. The public channel uses a key that every Meshtastic radio has, so anyone with a radio can read it. Treat it as public. Direct messages are encrypted for the person you send them to, and you can add a private channel with its own key for family or friends. Your node name, and your position if you share it, appear on public maps, including our Network Status page. Sharing your position is optional.

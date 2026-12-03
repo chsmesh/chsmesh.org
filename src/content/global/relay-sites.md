@@ -73,7 +73,7 @@ faq:
         Equipment that a volunteer supplies belongs to that volunteer, and they look after it. It is low voltage and light, and any installation we help with is planned so it cannot fall or let water in. CHS Mesh is a volunteer group, not a company, so we do not offer insurance or a formal contract, but we are glad to put the arrangement in writing, to work to your building's rules, and to have your facilities staff or roofer look over the plan first. If your organization needs something more before saying yes, tell us and we will work it out with you.
     - question: Is the radio safe to be around?
       answer: >-
-        Yes. A relay transmits at one watt or less, in short bursts, on the license-free 915 MHz band that devices such as utility smart meters also use. That is less power than many handheld walkie-talkies, and the antenna sits outside, above the roof. The equipment is FCC-certified and needs no license to operate.
+        Yes. A relay transmits at one watt or less, in short bursts, on the license-free 915 MHz band that devices such as utility smart meters also use. That is less power than many handheld walkie-talkies, and the antenna sits outside, above the roof. It uses low-power radio modules operating in the license-free 915 MHz band under FCC Part 15, so no license is needed.
     - question: Will you need access to our roof?
       answer: >-
         If a volunteer helps with the installation, once for that, which usually takes under an hour. After that, only rarely: a relay is built to run unattended, so a visit might be needed once or twice a year. Every visit is arranged with you ahead of time, at a time that suits you, and we follow your rules for access and escorts. Nobody shows up unannounced.

@@ -17,7 +17,7 @@ contribute:
   heading: Want to Contribute a Guide?
   body: Share your knowledge with the community. We're always looking for new tutorials and how-tos.
   cta:
-    label: Submit on GitHub
-    href: https://github.com/chsmesh/chsmesh.org
+    label: How to Contribute
+    href: https://github.com/chsmesh/chsmesh.org/blob/main/CONTRIBUTING.md
     variant: outline
 ---

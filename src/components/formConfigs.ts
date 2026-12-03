@@ -52,6 +52,7 @@ export const guideFormConfig: FormConfig = {
       placeholder: 'Select a category...',
       options: [
         { value: 'getting-started', label: 'Getting Started' },
+        { value: 'preparedness', label: 'Preparedness' },
         { value: 'hardware', label: 'Hardware' },
         { value: 'software', label: 'Software' },
         { value: 'network', label: 'Network' },

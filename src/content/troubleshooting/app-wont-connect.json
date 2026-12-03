@@ -86,7 +86,7 @@
         "Pair again from inside the Meshtastic app, not from the phone's Bluetooth settings.",
         "Enter the PIN on the radio's screen, or 123456 if it has no screen."
       ],
-      "links": [{ "label": "Pairing steps in the setup guide", "href": "/guides/initial-setup/#pairing" }],
+      "links": [{ "label": "Pairing steps in the join guide", "href": "/guides/join-the-charleston-mesh/#1-pair-your-phone" }],
       "next": "up-to-date"
     },
     {

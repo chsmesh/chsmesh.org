@@ -2,18 +2,18 @@
 type: navigation
 title: Navigation
 links:
-  - label: Home
-    href: /
-  - label: Meetups
-    href: /meetups/
+  - label: Start Here
+    href: /guides/what-is-meshtastic/
   - label: Guides
     href: /guides/
-  - label: Resources
+  - label: Hardware
     href: /resources/
-  - label: Builds
-    href: /builds/
+  - label: Troubleshooting
+    href: /troubleshooting/
   - label: Status
     href: /status/
+  - label: Get Involved
+    href: /about/#get-involved
   - label: About
     href: /about/
 ---

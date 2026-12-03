@@ -1,6 +1,6 @@
 ---
 title: "Flashing Meshtastic Firmware"
-description: "Step-by-step guide to flashing Meshtastic firmware to your device using the web flasher - no coding required."
+description: "Step 3 of 5. How to flash Meshtastic firmware to your device using the web flasher - no coding required."
 difficulty: beginner
 category: getting-started
 order: 3
@@ -165,7 +165,7 @@ Your device is now running Meshtastic, but it needs configuration:
 2. **Pair via Bluetooth** - Your device will broadcast as "Meshtastic_XXXX"
 3. **Initial setup** - Set your region (US), name, etc.
 
-Continue to [Join the Charleston Mesh](/guides/join-the-charleston-mesh/), the ten-minute version with the settings the local mesh uses. [Initial Device Setup](/guides/initial-setup/) explains each setting in more detail.
+Continue to [Join the Charleston Mesh](/guides/join-the-charleston-mesh/), the ten-minute version with the settings the local mesh uses. [Settings Explained](/guides/initial-setup/) explains each setting in more detail.
 
 ## Keeping Updated
 

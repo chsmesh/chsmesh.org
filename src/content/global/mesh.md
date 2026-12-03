@@ -10,7 +10,7 @@ settings:
     note: 915 MHz. A new radio does not transmit until this is set.
   - label: Modem preset
     value: LongFast
-    note: The default. Leave the frequency slot on its default too.
+    note: The long-standing default, but check it. Firmware 2.8 starts new US radios on LongTurbo, which cannot hear LongFast. Leave the frequency slot on its default.
   - label: Device role
     value: Client
     note: For anything you carry or keep indoors.

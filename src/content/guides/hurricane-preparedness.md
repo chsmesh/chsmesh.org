@@ -2,7 +2,7 @@
 title: "Hurricane Season Preparedness"
 description: "What a mesh radio can and cannot do after a storm, and how to get your radios, power and family ready before one."
 difficulty: beginner
-category: network
+category: preparedness
 order: 1
 readingTime: 12
 prerequisites:

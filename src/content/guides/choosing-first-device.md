@@ -1,11 +1,11 @@
 ---
 title: "Choosing Your First Device"
-description: "A guide to selecting the right Meshtastic hardware for beginners - comparing popular options and what to look for."
+description: "Step 2 of 5. A guide to selecting the right Meshtastic hardware for beginners - comparing popular options and what to look for."
 difficulty: beginner
 category: getting-started
 order: 2
 readingTime: 8
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-02
 ---
 
 ## Overview
@@ -180,6 +180,6 @@ Regardless of device, plan to get:
 Once you've chosen your device:
 
 1. Order it (Amazon for speed, AliExpress for savings)
-2. While waiting, join our Discord and introduce yourself
-3. Read the [Flashing Firmware](/guides/flashing-firmware) guide
-4. Come to a meetup - we can help with initial setup!
+2. While waiting, join our [Discord](https://discord.gg/8Btn3fck2U) and introduce yourself
+3. Read the [Flashing Firmware](/guides/flashing-firmware/) guide
+4. Stuck on setup? Ask in the [Discord](https://discord.gg/8Btn3fck2U). Someone nearby can usually help, sometimes in person

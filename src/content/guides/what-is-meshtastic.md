@@ -1,11 +1,11 @@
 ---
 title: "What is Meshtastic?"
-description: "An introduction to Meshtastic - what it is, how it works, and why it matters for off-grid communication."
+description: "Step 1 of 5. An introduction to Meshtastic - what it is, how it works, and why it matters for off-grid communication."
 difficulty: beginner
 category: getting-started
 order: 1
 readingTime: 5
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-02
 handbook: true
 ---
 
@@ -85,7 +85,9 @@ Think of it as a resilient, long-range pager network.
 
 Ready to get started? Here's your path:
 
-1. **[Choose Your Hardware](/resources)** - Pick a device that fits your needs
-2. **[Flash the Firmware](/guides/flashing-firmware)** - Get the latest Meshtastic software
-3. **[Configure Your Node](/guides/initial-setup)** - Set up your device and connect to the network
-4. **[Join the Community](/about)** - Connect with local mesh enthusiasts
+1. **[Choose Your First Device](/guides/choosing-first-device/)** - Pick a radio that fits your needs
+2. **[Flash the Firmware](/guides/flashing-firmware/)** - Put the latest Meshtastic software on it
+3. **[Join the Charleston Mesh](/guides/join-the-charleston-mesh/)** - Load the local settings and check that you are heard
+4. **[Settings Explained](/guides/initial-setup/)** - What each setting does, once you are on the air
+
+Questions along the way? Ask in the [CHS Mesh Discord](https://discord.gg/8Btn3fck2U).

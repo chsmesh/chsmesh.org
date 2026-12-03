@@ -64,17 +64,23 @@ test('should give the menu button its state and the menu it controls', { skip },
 });
 
 test('should mark the current page in both header menus and the footer', { skip }, () => {
-  assert.deepEqual(desktopNav(page('/')), ['Home=page']);
-  assert.deepEqual(mobileNav(page('/')), ['Home=page']);
+  // The home page has no header link of its own: the logo is the way home.
+  assert.deepEqual(desktopNav(page('/')), []);
+  assert.deepEqual(mobileNav(page('/')), []);
   assert.deepEqual(desktopNav(page('/guides/')), ['Guides=page']);
   assert.deepEqual(mobileNav(page('/guides/')), ['Guides=page']);
   assert.deepEqual(footerNav(page('/guides/')), ['Guides=page']);
   assert.deepEqual(desktopNav(page('/status/')), ['Status=page']);
+  assert.deepEqual(desktopNav(page('/troubleshooting/')), ['Troubleshooting=page']);
+  // "Start Here" is a guide, so its section is marked as well.
+  assert.deepEqual(desktopNav(page('/guides/what-is-meshtastic/')), ['Start Here=page', 'Guides=true']);
+  // "Get Involved" points at a part of /about/: only "About" is the page.
+  assert.deepEqual(desktopNav(page('/about/')), ['About=page']);
 });
 
 test('should mark the section, not the page, for pages under a header link', { skip }, () => {
   // A guide, and the reference pages that sit with the guides.
-  for (const url of ['/guides/initial-setup/', '/troubleshooting/', '/glossary/', '/handbook/']) {
+  for (const url of ['/guides/initial-setup/', '/glossary/', '/handbook/']) {
     assert.deepEqual(desktopNav(page(url)), ['Guides=true'], url);
     assert.deepEqual(mobileNav(page(url)), ['Guides=true'], url);
   }
