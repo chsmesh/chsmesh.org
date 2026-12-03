@@ -25,7 +25,8 @@ async function render(markdown, { fileURL = GUIDE, terms = TERMS } = {}) {
   return (await processor.render(markdown, { fileURL })).code;
 }
 
-const NODE_LINK = '<a href="/glossary/#node" class="glossary-term" data-definition="One radio.">';
+const NODE_LINK = '<a href="/glossary/#node" class="glossary-term" aria-describedby="glossary-tip-example-node">';
+const NODE_TIP = '<span id="glossary-tip-example-node" class="glossary-tip" role="tooltip">One radio.</span>';
 
 test('should leave an HTML link written in markdown whole', async () => {
   const html = await render('See <a href="/guides/initial-setup/">the node setup</a> page.');
@@ -44,7 +45,7 @@ test('should still link a term that follows an HTML link', async () => {
 
   assert.equal(
     html,
-    `<p>See <a href="/guides/initial-setup/">the node setup</a>, then name your ${NODE_LINK}node</a>.</p>`,
+    `<p>See <a href="/guides/initial-setup/">the node setup</a>, then name your ${NODE_LINK}node</a>${NODE_TIP}.</p>`,
   );
 });
 
@@ -80,7 +81,7 @@ test('should not link a term inside an HTML block the skip list names', async ()
 test('should link a term in prose inside an HTML block', async () => {
   const html = await render('<details>\n<summary>More</summary>\n\nEach node relays.\n\n</details>');
 
-  assert.match(html, new RegExp(`<p>Each ${NODE_LINK}node</a> relays\\.</p>`));
+  assert.match(html, new RegExp(`<p>Each ${NODE_LINK}node</a>${NODE_TIP} relays\\.</p>`));
 });
 
 test('should leave script and style written in markdown untouched', async () => {
@@ -96,12 +97,12 @@ test('should render plain markdown the same as before', async () => {
     'A [setup](/guides/initial-setup) for your node.\n\n## Node names\n\n`node` and **mesh**.\n\n```sh\nmeshtastic --info # node\n```',
   );
 
-  assert.match(html, new RegExp(`<p>A <a href="/guides/initial-setup/">setup</a> for your ${NODE_LINK}node</a>\\.</p>`));
+  assert.match(html, new RegExp(`<p>A <a href="/guides/initial-setup/">setup</a> for your ${NODE_LINK}node</a>${NODE_TIP}\\.</p>`));
   assert.match(html, /<h2 id="node-names">Node names<\/h2>/);
   assert.match(html, /<code>node<\/code> and <strong><a href="\/glossary\/#mesh-network"/);
   // The highlighted code block is left to Shiki.
   assert.match(html, /<pre class="astro-code/);
-  assert.equal(html.match(/glossary-term/g)?.length, 2);
+  assert.equal(html.match(/class="glossary-term"/g)?.length, 2);
 });
 
 test('should leave inline HTML alone outside guides apart from canonical links', async () => {

@@ -1,0 +1,10 @@
+{
+  "term": "Secondary channel",
+  "definition": "Any channel after the primary, with its own name and key. A device can hold up to seven, and they are the place for private groups.",
+  "explanation": "Secondary channels use the same radio settings as the primary, so adding one does not take your radio off the public mesh.",
+  "related": [
+    "channel",
+    "primary-channel",
+    "psk"
+  ]
+}

@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { glossaryLetter, loadGlossaryTerms } from '../../src/utils/glossary.mjs';
+import { glossaryLetter, glossarySearchText, loadGlossaryTerms } from '../../src/utils/glossary.mjs';
+import { glossaryMatches } from '../../src/utils/glossaryClient.mjs';
 import rehypeRaw from 'rehype-raw';
 import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
 import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.mjs';
@@ -49,8 +50,17 @@ function links(node, found = []) {
   return found;
 }
 
-/** The tree flattened back to its text. */
-const flatten = (node) => (node.type === 'text' ? node.value : (node.children ?? []).map(flatten).join(''));
+const isTip = (node) => node.type === 'element' && node.properties.className?.includes('glossary-tip');
+
+/** The tree flattened back to its text, without the tooltips the plugin adds. */
+const flatten = (node) => (node.type === 'text' ? node.value : isTip(node) ? '' : (node.children ?? []).map(flatten).join(''));
+
+/** Every element in the tree. */
+function elements(node, found = []) {
+  if (node.type === 'element') found.push(node);
+  for (const child of node.children ?? []) elements(child, found);
+  return found;
+}
 
 test('should link only the first occurrence of a term', () => {
   const tree = link(root(el('p', text('A LoRa radio. More LoRa here.')), el('p', text('And LoRa again.'))));
@@ -59,13 +69,49 @@ test('should link only the first occurrence of a term', () => {
   assert.equal(flatten(tree), 'A LoRa radio. More LoRa here.And LoRa again.');
 });
 
-test('should carry the short definition for the tooltip', () => {
+test('should follow the link with its definition as a described-by tooltip', () => {
   const tree = link(root(el('p', text('Uses LoRa.'))));
-  const anchor = tree.children[0].children[1];
+  const [, anchor, tip, rest] = tree.children[0].children;
 
   assert.equal(anchor.tagName, 'a');
-  assert.equal(anchor.properties.dataDefinition, 'Long-range radio.');
   assert.deepEqual(anchor.properties.className, ['glossary-term']);
+  // Screen readers get the definition through aria-describedby; a
+  // CSS-generated tooltip gave them nothing.
+  assert.equal(anchor.properties.ariaDescribedBy, 'glossary-tip-example-lora');
+  assert.equal(anchor.properties.dataDefinition, undefined);
+
+  assert.equal(tip.tagName, 'span');
+  assert.deepEqual(tip.properties, { id: 'glossary-tip-example-lora', className: ['glossary-tip'], role: 'tooltip' });
+  assert.deepEqual(tip.children, [text('Long-range radio.')]);
+  assert.deepEqual(rest, text('.'));
+});
+
+test('should give tooltips ids that stay unique when guides share a page', () => {
+  // The handbook renders every guide on one page, and each links "LoRa" once.
+  const one = link(root(el('p', text('A LoRa node.'))), { path: '/repo/src/content/guides/first-guide.md' });
+  const two = link(root(el('p', text('A LoRa node.'))), { path: 'C:\\repo\\src\\content\\guides\\second guide.md' });
+
+  const ids = [one, two].flatMap((tree) => elements(tree).filter(isTip).map((tip) => tip.properties.id));
+  assert.deepEqual(ids, [
+    'glossary-tip-first-guide-lora',
+    'glossary-tip-first-guide-node',
+    'glossary-tip-second-guide-lora',
+    'glossary-tip-second-guide-node',
+  ]);
+  for (const tree of [one, two]) {
+    for (const anchor of elements(tree).filter((node) => node.tagName === 'a')) {
+      assert.ok(ids.includes(anchor.properties.ariaDescribedBy));
+    }
+  }
+});
+
+test('should add no tooltip for an entry without a definition', () => {
+  const terms = [{ slug: 'lora', term: 'LoRa', definition: '', aliases: [] }];
+  const tree = link(root(el('p', text('Uses LoRa.'))), GUIDE, terms);
+
+  assert.deepEqual(links(tree), [['LoRa', '/glossary/#lora']]);
+  assert.equal(elements(tree).filter(isTip).length, 0);
+  assert.equal(tree.children[0].children[1].properties.ariaDescribedBy, undefined);
 });
 
 test('should treat a term and its aliases as one entry', () => {
@@ -119,9 +165,23 @@ test('should skip names inside hostnames, file names, addresses and compounds', 
     root(el('p', text('Open node.meshtastic.org, save lora.bin, mail router@example.com, try a non-node. A LoRa-based node.')))
   );
 
+  assert.deepEqual(links(tree), [['node', '/glossary/#node']]);
+});
+
+test('should leave a hyphenated compound alone at either end', () => {
+  // Only a leading hyphen used to count, so these linked "node" and "mesh".
+  const tree = link(root(el('p', text('A node-to-node link is mesh-network-wide, router-grade and Router-Late-ish.'))));
+
+  assert.deepEqual(links(tree), []);
+});
+
+test('should still link a term next to a dash or a hyphen that joins nothing', () => {
+  const tree = link(root(el('p', text('The router - or a node- relays; LoRa\u2014long range.'))));
+
   assert.deepEqual(links(tree), [
-    ['LoRa', '/glossary/#lora'],
+    ['router', '/glossary/#router'],
     ['node', '/glossary/#node'],
+    ['LoRa', '/glossary/#lora'],
   ]);
 });
 
@@ -198,6 +258,58 @@ test('should name the file when a glossary entry is not valid JSON', (t) => {
   assert.throws(() => loadGlossaryTerms(dir), /hop\.json must be a JSON object/);
 });
 
+test('should read entries in subfolders, with the id the collection gives them', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glossary-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  fs.mkdirSync(path.join(dir, 'radio/units'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.cache'));
+  fs.writeFileSync(path.join(dir, 'node.json'), '{"term":"Node","definition":"One radio."}');
+  fs.writeFileSync(path.join(dir, 'radio/snr.json'), '{"term":"SNR","definition":"Signal against noise."}');
+  fs.writeFileSync(path.join(dir, 'radio/units/dbm.json'), '{"term":"dBm","definition":"Power."}');
+  fs.writeFileSync(path.join(dir, 'radio/_draft.json'), '{"term":"Draft","definition":"Not yet."}');
+  fs.writeFileSync(path.join(dir, 'radio/notes.txt'), 'not an entry');
+  fs.writeFileSync(path.join(dir, '.cache/old.json'), '{"term":"Old","definition":"Gone."}');
+
+  const terms = loadGlossaryTerms(dir);
+  // Same ids as the collection's `**/[^_]*.json` glob: the path, no extension.
+  assert.deepEqual(terms.map((entry) => entry.slug), ['node', 'radio/snr', 'radio/units/dbm']);
+
+  // A nested entry used to show on /glossary/ and never link from a guide.
+  const tree = link(root(el('p', text('Check the SNR.'))), GUIDE, terms);
+  assert.deepEqual(links(tree), [['SNR', '/glossary/#radio/snr']]);
+  const tip = elements(tree).find(isTip);
+  assert.equal(tip.properties.id, 'glossary-tip-example-radio-snr');
+});
+
+test('should build the search text from the term, its aliases and the definition', () => {
+  assert.equal(
+    glossarySearchText({ term: 'PSK', definition: 'The  channel\nkey.', aliases: ['pre-shared key'] }),
+    'psk pre-shared key the channel key.'
+  );
+  assert.equal(glossarySearchText({ term: 'Node', definition: 'One radio.' }), 'node one radio.');
+});
+
+test('should match a search on every word typed, in any order and case', () => {
+  const psk = glossarySearchText({ term: 'PSK', definition: 'The channel key.', aliases: ['pre-shared key'] });
+
+  assert.equal(glossaryMatches(psk, ''), true);
+  assert.equal(glossaryMatches(psk, '   '), true);
+  assert.equal(glossaryMatches(psk, 'psk'), true);
+  assert.equal(glossaryMatches(psk, 'Pre-Shared'), true);
+  assert.equal(glossaryMatches(psk, ' key  channel '), true);
+  assert.equal(glossaryMatches(psk, 'chan'), true);
+  assert.equal(glossaryMatches(psk, 'key router'), false);
+  assert.equal(glossaryMatches(psk, 'snr'), false);
+});
+
+test('should define the terms the guides lean on', () => {
+  const slugs = new Set(loadGlossaryTerms(glossaryDir).map((entry) => entry.slug));
+  for (const slug of ['dbi', 'frequency-slot', 'secondary-channel', 'airtime', 'client-hidden', 'favorite-node']) {
+    assert.ok(slugs.has(slug), `missing glossary entry "${slug}"`);
+  }
+});
+
 test('should file terms under their first letter', () => {
   assert.equal(glossaryLetter('nRF52'), 'N');
   assert.equal(glossaryLetter(' dBm'), 'D');
@@ -227,7 +339,8 @@ test('should register the glossary plugin ahead of the canonical-link plugin', (
 
 test('should ship a seed glossary whose entries are consistent', () => {
   const entries = fs
-    .readdirSync(glossaryDir)
+    .readdirSync(glossaryDir, { recursive: true })
+    .map((name) => String(name).replaceAll('\\', '/'))
     .filter((name) => name.endsWith('.json'))
     .map((name) => ({ slug: name.slice(0, -5), ...JSON.parse(fs.readFileSync(path.join(glossaryDir, name), 'utf8')) }));
   const slugs = new Set(entries.map((entry) => entry.slug));
@@ -239,7 +352,7 @@ test('should ship a seed glossary whose entries are consistent', () => {
   const names = new Map();
   for (const entry of entries) {
     // The slug is the anchor on /glossary/, so it has to be URL-safe.
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry.slug)) problems.push(`${entry.slug}: file name is not a lower-case slug`);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/.test(entry.slug)) problems.push(`${entry.slug}: file name is not a lower-case slug`);
     if (!entry.term) problems.push(`${entry.slug}: missing term`);
     if (!entry.definition || entry.definition.length > 200) problems.push(`${entry.slug}: definition must be 1-200 characters`);
 
@@ -257,4 +370,14 @@ test('should ship a seed glossary whose entries are consistent', () => {
   }
 
   assert.deepEqual(problems, []);
+});
+
+test('should scroll smoothly only where it helps', () => {
+  const css = fs.readFileSync(path.join(repoRoot, 'src/styles/global.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const smooth = [...css.matchAll(/([^{}]*)\{[^{}]*scroll-behavior:\s*smooth[^{}]*\}/g)].map((match) => match[1].trim());
+
+  // Not on /glossary/, where a deep link would scroll thousands of pixels
+  // before the term is in view; and never for visitors who asked for less motion.
+  assert.deepEqual(smooth, ['html:not(:has(.glossary-index))']);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*html:not\(:has\(\.glossary-index\)\) \{\s*scroll-behavior: smooth;/);
 });

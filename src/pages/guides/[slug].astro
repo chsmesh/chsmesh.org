@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import OfflineIndicator from '../../components/OfflineIndicator.astro';
 import MeshSettings from '../../components/MeshSettings.astro';
+import GlossaryTooltips from '../../components/GlossaryTooltips.astro';
 import { getCollection, render } from 'astro:content';
 import { getTaxonomyData, getTaxonomyLabels } from '../../utils/taxonomy';
 import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../utils/guideOrder.mjs';
@@ -228,4 +229,5 @@ const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : un
       </div>
     </section>
   </article>
+  <GlossaryTooltips />
 </Layout>

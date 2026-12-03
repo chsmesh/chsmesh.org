@@ -1,0 +1,13 @@
+{
+  "term": "Airtime",
+  "definition": "The time a radio spends transmitting. Everyone on the mesh shares one frequency, so every message, position report and relay uses airtime nobody else can use.",
+  "explanation": "Longer-range modem presets use more airtime for the same message. The app shows how busy the frequency is as channel utilization, and how much of that is your own radio as airtime utilization.",
+  "aliases": [
+    "air time"
+  ],
+  "related": [
+    "channel-utilization",
+    "modem-preset",
+    "hop-limit"
+  ]
+}

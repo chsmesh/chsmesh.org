@@ -1,0 +1,13 @@
+{
+  "term": "Favorite node",
+  "definition": "A node you have starred in the app. Favorites stay at the top of your lists, and the radio never drops them from its memory to make room for new nodes.",
+  "explanation": "A Client Base node always relays messages to and from its favorites, so on a rooftop node, favorite your own handhelds. Sending a node a direct message makes it a favorite automatically.",
+  "aliases": [
+    "favorited node"
+  ],
+  "related": [
+    "client-base",
+    "node",
+    "direct-message"
+  ]
+}

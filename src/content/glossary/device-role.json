@@ -10,6 +10,7 @@
     "client",
     "client-mute",
     "router",
-    "router-late"
+    "router-late",
+    "client-hidden"
   ]
 }

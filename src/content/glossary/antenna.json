@@ -5,6 +5,7 @@
   "related": [
     "line-of-sight",
     "dbm",
-    "ism-band"
+    "ism-band",
+    "dbi"
   ]
 }

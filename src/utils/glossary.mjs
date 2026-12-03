@@ -28,8 +28,9 @@ export const glossaryHref = (/** @type {string} */ slug) => `/glossary/#${slug}`
  * markdown is still valid - so editing a glossary entry re-renders the guides
  * on the next build instead of leaving stale links behind.
  *
- * Only files directly in the folder are read, so keep entries out of
- * subfolders or guides will not link to them.
+ * Subfolders are read too, as the Astro collection does: an entry at
+ * `radio/snr.json` has the slug `radio/snr`, the same id the collection gives
+ * it, so the link from a guide and the anchor on the page agree.
  *
  * Shape is validated by the `glossary` collection schema in
  * src/content.config.ts (`npm run check` and the build); this only reads.
@@ -41,10 +42,7 @@ export function loadGlossaryTerms(dir) {
   const root = dir instanceof URL ? fileURLToPath(dir) : dir;
   if (!fs.existsSync(root)) return [];
 
-  return fs
-    .readdirSync(root)
-    // Same rule as the Astro collection: a leading underscore marks a draft.
-    .filter((name) => name.endsWith('.json') && !name.startsWith('_'))
+  return entryFiles(root)
     .sort()
     .map((name) => {
       const file = path.join(root, name);
@@ -67,6 +65,39 @@ export function loadGlossaryTerms(dir) {
       };
     })
     .filter((entry) => entry.term);
+}
+
+/**
+ * Every entry file under `root`, as a path relative to it with forward
+ * slashes. Follows the collection's glob: a file whose name starts with an
+ * underscore is a draft, and hidden folders are not searched.
+ *
+ * @param {string} root
+ * @param {string} [prefix]
+ * @returns {string[]}
+ */
+function entryFiles(root, prefix = '') {
+  const found = [];
+  for (const item of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
+    const relative = prefix + item.name;
+    if (item.isDirectory()) {
+      if (!item.name.startsWith('.')) found.push(...entryFiles(root, `${relative}/`));
+    } else if (item.name.endsWith('.json') && !item.name.startsWith('_')) {
+      found.push(relative);
+    }
+  }
+  return found;
+}
+
+/**
+ * The text the search box on /glossary/ looks through for one entry: its
+ * name, its other names and its short definition, lower-cased.
+ *
+ * @param {{ term: string, definition: string, aliases?: string[] }} entry
+ * @returns {string}
+ */
+export function glossarySearchText(entry) {
+  return [entry.term, ...(entry.aliases ?? []), entry.definition].join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**

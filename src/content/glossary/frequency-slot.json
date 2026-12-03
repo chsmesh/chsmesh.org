@@ -1,0 +1,10 @@
+{
+  "term": "Frequency slot",
+  "definition": "The numbered frequency within your region's band that a radio transmits on. Nodes must use the same frequency slot to hear each other.",
+  "explanation": "Left on its default, the radio works the slot out from the name of the primary channel. That is why renaming the primary channel can take a radio off the public mesh.",
+  "related": [
+    "region",
+    "primary-channel",
+    "modem-preset"
+  ]
+}
