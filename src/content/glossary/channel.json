@@ -5,6 +5,7 @@
   "related": [
     "primary-channel",
     "psk",
-    "direct-message"
+    "direct-message",
+    "secondary-channel"
   ]
 }

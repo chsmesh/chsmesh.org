@@ -8,6 +8,7 @@
   "related": [
     "modem-preset",
     "hop-limit",
-    "telemetry"
+    "telemetry",
+    "airtime"
   ]
 }

@@ -5,6 +5,7 @@
   "related": [
     "channel",
     "psk",
-    "longfast"
+    "longfast",
+    "frequency-slot"
   ]
 }

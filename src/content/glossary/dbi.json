@@ -1,0 +1,9 @@
+{
+  "term": "dBi",
+  "definition": "A unit of antenna gain: how much stronger an antenna's signal is in its best direction than that of an ideal antenna radiating evenly in every direction.",
+  "explanation": "Gain does not add power; it reshapes the signal. A higher-gain omni antenna flattens it into a thinner disc aimed at the horizon, which reaches further on flat ground and misses nodes well above or below it.",
+  "related": [
+    "antenna",
+    "dbm"
+  ]
+}
