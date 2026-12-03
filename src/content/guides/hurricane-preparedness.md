@@ -11,8 +11,6 @@ lastUpdated: 2026-11-29
 handbook: true
 ---
 
-## Overview
-
 The Atlantic hurricane season runs from June 1 to November 30 and peaks around September 10, with most activity between mid-August and mid-October. After a storm, power and cell service can be out for days. A mesh radio keeps working through that, because it depends on neither.
 
 This guide covers what the mesh is good for after a storm, what it is not, and what to do before the season so your radio is useful when you need it. Print it, or save the PDF: you will not be able to look it up when the internet is down.

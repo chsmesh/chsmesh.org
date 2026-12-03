@@ -1,5 +1,5 @@
 ---
-title: "Gizont 915MHz Antenna"
+title: "Gizont 915 MHz Antenna"
 description: "Inexpensive replacement for the antenna that came with your radio, made for 915 MHz."
 category: accessories
 order: 1
@@ -16,15 +16,15 @@ pros:
   - Advertised gain of 5 dBi
 cons:
   - Fits SMA only. A radio with just a U.FL socket, such as a bare Heltec V3, also needs an adapter cable
-  - Larger than stock antenna
+  - Larger than the antenna in the box
   - Not weatherproof
 ---
 
 A cheap and easy upgrade. Do not expect miracles from it: a somewhat better antenna adds some range, it does not double it. If the antenna that came with your radio is badly made or tuned for the wrong frequency, the improvement can be bigger. Getting the radio near a window or up high does more than any antenna swap.
 
-## Why Upgrade?
+## Why upgrade?
 
-Stock antennas are designed to be cheap and small, not performant. A proper 915MHz antenna:
+The antenna in the box is made to be cheap and small, not to work well. A proper 915 MHz antenna:
 - Has correct tuning for the frequency
 - Provides actual gain
 - Improves both transmit and receive

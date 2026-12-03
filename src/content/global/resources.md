@@ -1,14 +1,14 @@
 ---
 type: resources
-pageTitle: Resources
-pageDescription: Recommended Meshtastic devices, accessories, and tools for the Charleston mesh network
+pageTitle: Recommended Meshtastic Radios and Apps
+pageDescription: Recommended Meshtastic radios, antennas, apps and tools for the Charleston mesh, with price ranges and where to buy.
 hero:
   title: Resources
   subtitle: Everything you need to join the Charleston mesh network
   size: small
 empty:
   heading: Resources Coming Soon
-  body: We're curating a list of recommended resources. Check back soon!
+  body: We're putting together a list of recommended resources. Check back soon.
   cta:
     label: Return Home
     href: /

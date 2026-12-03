@@ -7,19 +7,19 @@
     {
       "type": "question",
       "id": "wifi",
-      "question": "Is WiFi turned off on the radio?",
-      "help": "Settings, then Network, shows whether WiFi is enabled. It is off unless you turned it on.",
+      "question": "Is Wi-Fi turned off on the radio?",
+      "help": "Settings, then Network, shows whether Wi-Fi is enabled. It is off unless you turned it on.",
       "yes": "gps",
       "no": "wifi-off"
     },
     {
       "type": "fix",
       "id": "wifi-off",
-      "title": "Turn WiFi off",
-      "body": "WiFi uses more power than everything else on the board combined. Keep it for radios that stay plugged in.",
+      "title": "Turn Wi-Fi off",
+      "body": "Wi-Fi uses more power than everything else on the board combined. Keep it for radios that stay plugged in.",
       "steps": [
         "Open Settings, then Network.",
-        "Turn WiFi off and save. The radio restarts and goes back to Bluetooth."
+        "Turn Wi-Fi off and save. The radio restarts and goes back to Bluetooth."
       ],
       "next": "gps"
     },
@@ -82,7 +82,7 @@
         "Fit a larger battery if the case allows it, or carry a USB power bank.",
         "For a radio that has to run for days, or on solar, choose an nRF52 board."
       ],
-      "links": [{ "label": "Choosing your first device", "href": "/guides/choosing-first-device/" }],
+      "links": [{ "label": "Choosing your first radio", "href": "/guides/choosing-first-device/" }],
       "next": "battery-size"
     },
     {
@@ -113,7 +113,7 @@
         "Your radio model",
         "The battery's capacity and roughly how old it is",
         "How many hours it runs on a full charge",
-        "The device role, and your GPS, WiFi and power saving settings",
+        "The device role, and your GPS, Wi-Fi and power saving settings",
         "The firmware version"
       ]
     }

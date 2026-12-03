@@ -24,7 +24,7 @@ Plug in the radio, open the flasher, choose your board and follow the prompts. A
 
 ## Which version to choose
 
-The flasher offers two kinds of release. Meshtastic recommends the latest **Beta** for most people; despite the name, that is the stable one. **Alpha** releases are for people who want to test new features. At the time of writing the Charleston mesh is on the Beta line, and the current Alpha changes the default settings for new radios, so stay on Beta unless you know why you want Alpha.
+The flasher offers two kinds of release. Meshtastic recommends the latest **Beta** for most people; despite the name, that is the stable one. **Alpha** releases are for people who want to test new features. The Charleston mesh runs the Beta line. An Alpha can change the settings a new radio starts with (the 2.8 Alphas start US radios on a different modem preset), so stay on Beta unless you know why you want Alpha.
 
 ## ESP32 and nRF52 boards work differently
 

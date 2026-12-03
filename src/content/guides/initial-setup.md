@@ -13,27 +13,25 @@ handbook: true
 meshSettings: true
 ---
 
-## Overview
-
 This guide explains the settings behind [Join the Charleston Mesh](/guides/join-the-charleston-mesh/): what each one does, what the local mesh needs it set to, and which ones to leave alone. If your radio is not paired with the app yet, start with that guide. It covers pairing, including the PIN, and checking that you are heard.
 
-## Essential Settings
+## Essential settings
 
-### Region (Critical!)
+### Region
 
-**You must set this correctly** or your device may transmit illegally. A new device does not transmit at all until a region is set.
+**Set this before anything else.** A radio on the wrong region can transmit on frequencies that are not legal here, and a new radio does not transmit at all until a region is set.
 
 1. Go to **Settings** > **LoRa**
 2. Set **Region** to the one in the settings card above
 3. This configures the correct frequency and power limits
 
-### User Info
+### User info
 
 1. Go to **Settings** > **User**
 2. Set your **Long Name**: Something identifiable (e.g., "Chris - Downtown")
 3. Set your **Short Name**: 4 characters max (e.g., "CHAS")
 
-### Device Role
+### Device role
 
 For most users:
 
@@ -42,11 +40,11 @@ For most users:
 
 Stay on **Client**. Do not pick **Router** because it sounds helpful: a router in an ordinary spot talks over better-placed nodes and makes the mesh worse for everyone nearby. The other roles are for fixed nodes in particular places; [Lowcountry Coverage and Node Placement](/guides/lowcountry-coverage/#choosing-a-role) explains when each one is right.
 
-## Charleston Network Settings
+## Charleston network settings
 
 The settings the local mesh uses are in the settings card above, which is kept up to date in one place. In short, the Charleston-area mesh runs on Meshtastic's public defaults.
 
-### Primary Channel
+### Primary channel
 
 1. Go to **Channels**
 2. Confirm the primary channel matches the card: default name, default key
@@ -54,7 +52,7 @@ The settings the local mesh uses are in the settings card above, which is kept u
 
 Do not rename the primary channel. A renamed primary is a different channel, and your radio drops off the public mesh. Add private channels as secondary channels instead.
 
-### Position Sharing (Optional)
+### Position sharing (optional)
 
 If you want to share your location:
 
@@ -66,27 +64,27 @@ If you want to share your location:
 
 **Privacy note**: Your position will be visible to others on the mesh and on public maps. A new radio starts on a coarse setting, a couple of miles, but check what yours is set to. Pick a coarse one for a radio that stays at home, or leave position off.
 
-## Battery, Bluetooth and Display
+## Battery, Bluetooth and display
 
-### Battery Settings
+### Battery settings
 
 Leave **Power Saving** (under **Settings** > **Power**) turned off on a radio you use with your phone. It switches off Bluetooth and the screen to save power, so the app cannot connect until you press the radio's button to wake it. It is meant for unattended nodes such as solar relays.
 
 To make a battery last longer, shorten the screen timeout and turn GPS off on a radio that stays in one place. If it still runs flat quickly, see [My battery dies too quickly](/troubleshooting/#battery-drain).
 
-### Bluetooth Settings
+### Bluetooth settings
 
 1. **Settings** > **Bluetooth**
 2. Keep **Bluetooth Enabled** on if using frequently
 3. Consider pairing PIN for security
 
-### Display Settings (if applicable)
+### Display settings (if applicable)
 
 1. **Settings** > **Display**
 2. Adjust **Screen On Duration**
 3. Leave the automatic screen carousel off. It keeps waking the screen, which drains the battery
 
-## Common Issues
+## Common issues
 
 For a problem that the quick checks below do not solve, the [step-by-step troubleshooter](/troubleshooting/) asks one question at a time until it finds the cause.
 
@@ -105,11 +103,11 @@ For a problem that the quick checks below do not solve, the [step-by-step troubl
 - Check the app is still connected to the radio (the radio itself has no airplane mode, but turning off the phone's Bluetooth disconnects it)
 - Still failing? [Troubleshoot message delivery step by step](/troubleshooting/#messages-not-delivered)
 
-### "Device disconnects frequently"
+### "Radio disconnects frequently"
 
 - Check Bluetooth stability
 - Update app to latest version
-- Try "forgetting" and re-pairing the device
+- Try "forgetting" and re-pairing the radio
 - Can't connect at all? [Troubleshoot the app connection step by step](/troubleshooting/#app-wont-connect)
 
 ### "Position not updating"
@@ -118,7 +116,7 @@ For a problem that the quick checks below do not solve, the [step-by-step troubl
 - Check that position sharing is enabled
 - Verify GPS antenna connection (T-Beam and similar)
 
-## Next Steps
+## Next steps
 
 Your radio is set up. Here's what to do next:
 

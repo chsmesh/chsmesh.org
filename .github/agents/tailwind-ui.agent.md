@@ -27,17 +27,19 @@ You are a frontend specialist focused on Tailwind CSS 4 and Astro component styl
 
 ### Button Variants
 ```astro
-<a href="/guides" class="btn-primary">Get Started</a>
-<a href="/meetups" class="btn">Join a Meetup</a>
+<a href="/guides/" class="btn-primary">Get Started</a>
+<a href="/meetups/" class="btn">Join a Meetup</a>
 ```
 
 ## Best Practices
 
-1. **Use global utilities** - Prefer `.btn-primary`, `.btn`, `.stat-card` from `src/styles/global.css`.
+1. **Use global utilities** - Prefer `.btn-primary`, `.btn`, `.stat-card` from `src/styles/global.css`. For a CTA whose variant comes from content, build the class with `getCtaClass()` from `src/utils/cta.ts`.
 2. **Keep spacing consistent** - Use `.container-wide` for page padding.
 3. **Mobile-first grids** - Use `grid grid-cols-2 md:grid-cols-4` patterns.
 4. **Badge styles** - Map difficulty to `badge-beginner`, `badge-intermediate`, `badge-advanced`.
 5. **Limit custom CSS** - Use component `<style>` only when Tailwind is insufficient.
+6. **No inline scripts or event handlers** - The CSP is `script-src 'self'`; CI fails a build with an inline `<script>` body.
+7. **Internal links end in `/`** - `trailingSlash: 'always'` is set in `astro.config.mjs`.
 
 ## Project Structure
 

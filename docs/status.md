@@ -79,7 +79,7 @@ The service limits what forged traffic can do:
   names as text, never as HTML.
 - **Positions must be in the region.** A position is kept only if it is a valid
   coordinate inside `STATUS_POSITION_BOUNDS` (by default South Carolina and the
-  neighbouring coast, Savannah to Wilmington). Anything else is ignored and the
+  neighboring coast, Savannah to Wilmington). Anything else is ignored and the
   node keeps its last accepted position.
 - **State is capped.** At most `STATUS_MAX_NODES` nodes and
   `STATUS_MAX_GATEWAYS` gateways are tracked. When a table is full the least
@@ -139,7 +139,7 @@ never heard reads "Not yet seen" for 7 days, then "Down".
 
 | Path | |
 | --- | --- |
-| `GET /api/status/summary` | Public JSON snapshot (built and serialised once per 15 s in the service, `max-age=30` for browsers) |
+| `GET /api/status/summary` | Public JSON snapshot (built and serialized once per 15 s in the service, `max-age=30` for browsers) |
 | `GET /healthz` | `{ ok, mqtt: connected \| connecting \| disabled, messages, decodeErrors, oversized }` (not exposed through nginx) |
 
 ## Development

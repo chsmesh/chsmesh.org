@@ -33,7 +33,7 @@ featured: true
 ```markdown
 ---
 title: "Heltec V3"
-description: "Popular Meshtastic-ready LoRa device."
+description: "Popular Meshtastic-ready LoRa radio."
 category: devices
 order: 2
 featured: true
@@ -47,10 +47,12 @@ links:
 ## Best Practices
 
 1. **Follow schema** - Match fields and enums in `src/content.config.ts`.
-2. **Use ISO dates** - Dates must parse cleanly (`YYYY-MM-DD`).
+2. **Use ISO dates** - A meetup's `date` is Charleston time with no UTC offset (`"2026-02-15T18:00"`); a date on its own (`"2026-02-15"`) is an all-day meetup.
 3. **Set `order` intentionally** - Guides and resources are ordered by `order`.
 4. **Describe clearly** - Use concise descriptions for cards and SEO.
 5. **Keep categories valid** - Use only defined `category` values.
+6. **Use the site's terms** - "radio" for the object, "node" for a radio on the mesh, "Wi-Fi", US spelling, and a space between a number and its unit ("915 MHz", "5 dBi"). Headings are sentence case.
+7. **Do not hand-link glossary terms or repeat mesh settings** - Guides link glossary terms automatically, and the region, preset and channel live in `src/content/global/mesh.md` (`meshSettings: true` shows them).
 
 ## Project Structure
 
@@ -58,10 +60,13 @@ links:
 project/
 └── src/
     └── content/
+        ├── builds/      # empty, kept by .gitkeep
+        ├── glossary/
         ├── guides/
         ├── meetups/     # empty, kept by .gitkeep
         ├── resources/
         ├── taxonomies/
+        ├── troubleshooting/
         └── global/
 ```
 
@@ -72,7 +77,7 @@ Add the first meetup as an `.md` file in that directory.
 ## Common Patterns
 
 ### Highlighting Items
-Use `featured: true` to surface key content on listing pages.
+Use `featured: true` to list a resource first, or to show a build on the home page. Guides have no `featured` field.
 
 ## What You Do
 

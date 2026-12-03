@@ -5,7 +5,7 @@
 #   cp .env.example .env    # then fill it in
 #   scripts/server-update.sh
 #
-# Both images are built from this checkout, so a fork can be hosted without
+# All three images are built from this checkout, so a fork can be hosted without
 # access to any registry. Base images are pinned by digest in each Dockerfile,
 # so a given commit always builds from the same bases.
 #

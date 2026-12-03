@@ -1,14 +1,14 @@
 ---
 type: guides
-pageTitle: Guides
-pageDescription: Learn everything about Meshtastic - from getting started to advanced network optimization
+pageTitle: Meshtastic Guides for Charleston
+pageDescription: "Step-by-step Meshtastic guides for the Charleston area: what it is, which radio to buy, setup, hurricane prep and relay building."
 hero:
   title: Guides & Tutorials
   subtitle: Everything you need to know about Meshtastic, from beginner to expert
   size: small
 empty:
   heading: Guides Coming Soon
-  body: We're working on comprehensive guides. Check back soon!
+  body: We're working on the guides. Check back soon.
   cta:
     label: Return Home
     href: /

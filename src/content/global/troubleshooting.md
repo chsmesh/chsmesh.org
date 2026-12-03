@@ -1,7 +1,7 @@
 ---
 type: troubleshooting
 pageTitle: Troubleshooting
-pageDescription: Step-by-step checks for the most common Meshtastic problems - no nodes in the list, messages not delivered, the app not connecting, and a battery that drains too fast
+pageDescription: "Step-by-step checks for common Meshtastic problems: no nodes in the list, messages not delivered, the app not connecting, and fast battery drain."
 hero:
   title: Troubleshooting
   subtitle: Answer a few yes or no questions to find out what is wrong

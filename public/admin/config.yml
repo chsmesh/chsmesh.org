@@ -269,7 +269,7 @@ collections:
     editor: { preview: false }
     fields:
       - { name: title, label: Problem, widget: string, hint: "In the visitor's words, e.g. \"I can't see any other nodes\"" }
-      - { name: summary, label: Summary, widget: text, hint: "One sentence under the title that helps someone recognise their problem." }
+      - { name: summary, label: Summary, widget: text, hint: "One sentence under the title that helps someone recognize their problem." }
       - { name: order, label: Order, widget: number, value_type: int, default: 0, hint: "Lower numbers are listed first." }
       - { name: start, label: First step, widget: string, hint: "The ID of the question to begin with." }
       - name: steps

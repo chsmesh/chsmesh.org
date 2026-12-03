@@ -10,5 +10,5 @@ alsoKnownAsLabel: Also
 relatedLabel: Related
 empty:
   heading: Glossary Coming Soon
-  body: We're still writing our definitions. Check back soon!
+  body: We're still writing our definitions. Check back soon.
 ---

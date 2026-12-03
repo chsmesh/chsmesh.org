@@ -47,6 +47,7 @@ const { Content } = await render(guide);
 3. **Use `entry.id` for route params** - `id` is the file name with the extension stripped, so routes come out as clean URLs (`/guides/what-is-meshtastic/`). `entry.slug` no longer exists.
 4. **Keep data loading in frontmatter** - Avoid client-side fetching for static pages.
 5. **Prefer predictable routes** - Use `src/pages/` for static pages.
+6. **End internal links with `/`** - `trailingSlash: 'always'` is set in `astro.config.mjs`, so `/guides` is a 404 in dev and a redirect in production.
 
 ## Project Structure
 
@@ -74,7 +75,7 @@ Use `Layout` props for SEO and share cards.
 ## What You Do
 
 - Implement new routes and dynamic page templates
-- Ensure pages load data via `getCollection`/`getEntry`
+- Ensure pages load data via `getCollection`, and page copy via `getGlobal()` (`src/utils/global.ts`)
 - Maintain consistent layout usage
 - Verify static path generation
 - Keep routing structure aligned with content
