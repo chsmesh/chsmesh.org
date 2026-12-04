@@ -447,8 +447,8 @@ checking inbound links.
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and
-`release/**`, as separate jobs:
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main`, as
+separate jobs:
 
 - **`site`**: `npm ci`, `npm run test:site` (every `*.test.mjs` outside
   `test/submissions/`, `test/status/`, `test/build/` and `test/build-fixtures/`), `npm run build`, `npm run test:build` (checks `dist/` itself:
@@ -494,8 +494,9 @@ On pull requests, `submissions-image`, `status-image` and `container` run only w
 request changes a file outside the content paths (`src/content/**`,
 `public/images/**`, `src/assets/builds/**`, and `docs/**/*.md`). A content-only pull request, such as
 a CMS draft, runs `site` and `submissions` and skips the image builds; a
-skipped job counts as passing in `ci-ok`. Pushes to `main` and `release/**`
-always run every job.
+skipped job counts as passing in `ci-ok`. Pushes to `main` and pull requests
+from a `release/**` branch always run every job. Every test suite also runs
+once on Node 24, the version after the one the site ships on.
 
 CI does **not** push or deploy images. A separate workflow,
 `.github/workflows/deploy.yml`, starts the release once CI has passed on
