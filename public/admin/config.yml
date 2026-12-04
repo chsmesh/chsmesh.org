@@ -1,4 +1,7 @@
-# yaml-language-server: $schema=https://unpkg.com/@sveltia/cms/schema/sveltia-cms.json
+# yaml-language-server: $schema=../../node_modules/@sveltia/cms/schema/sveltia-cms.json
+#
+# The schema above is the installed version's own copy, so the editor checks
+# this file against the CMS that actually ships. Run `npm ci` first.
 #
 # Sveltia CMS configuration for chsmesh.org (served at /admin/).
 #
@@ -53,7 +56,10 @@ collections:
     format: frontmatter
     slug: "{{slug}}"
     summary: "{{title}} — {{date}}"
-    sortable_fields: [date, title]
+    preview_path: /meetups/{{slug}}/
+    sortable_fields:
+      - { field: date, default_sort: desc }
+      - title
     fields:
       - { name: title, label: Title, widget: string }
       # The picker works in Charleston time whatever the editor's own zone, and
@@ -94,7 +100,11 @@ collections:
     format: frontmatter
     slug: "{{slug}}"
     summary: "{{title}} ({{difficulty}})"
-    sortable_fields: [order, title, lastUpdated]
+    preview_path: /guides/{{slug}}/
+    sortable_fields:
+      - { field: order, default_sort: asc }
+      - title
+      - lastUpdated
     fields:
       - { name: title, label: Title, widget: string }
       - { name: description, label: Description, widget: text }
@@ -177,7 +187,10 @@ collections:
     format: frontmatter
     slug: "{{slug}}"
     summary: "{{title}} — {{builder}}"
-    sortable_fields: [date, title]
+    preview_path: /builds/{{slug}}/
+    sortable_fields:
+      - { field: date, default_sort: desc }
+      - title
     # Relative to the entry file, i.e. src/assets/builds/. Astro resolves the
     # photo paths in the front matter from the entry, so the stored value has
     # to be the same relative path.
@@ -195,6 +208,7 @@ collections:
         min: 1
         max: 6
         summary: "{{fields.alt}}"
+        thumbnail: image
         hint: "One to six. The first is the cover."
         fields:
           - { name: image, label: Photo, widget: image }
@@ -317,6 +331,9 @@ collections:
               - { name: body, label: Explanation, widget: text }
               - { name: include, label: What to include in the post, widget: list, field: { name: item, label: Item, widget: string } }
 
+  # The keys are fixed by the enums in src/content.config.ts and by the pages
+  # that look them up, so items cannot be added or removed here and a key
+  # cannot be renamed. Labels, descriptions and icons stay editable.
   - name: taxonomies
     label: Taxonomies
     editor: { preview: false }
@@ -328,40 +345,50 @@ collections:
           - name: guideCategories
             label: Guide categories
             widget: list
+            allow_add: false
+            allow_remove: false
             fields:
-              - { name: key, label: Key, widget: string }
+              - { name: key, label: Key, widget: string, readonly: true }
               - { name: label, label: Label, widget: string }
               - { name: description, label: Description, widget: string, required: false }
               - { name: icon, label: Icon, widget: string, required: false }
           - name: guideDifficulties
             label: Guide difficulties
             widget: list
+            allow_add: false
+            allow_remove: false
             fields:
-              - { name: key, label: Key, widget: string }
+              - { name: key, label: Key, widget: string, readonly: true }
               - { name: label, label: Label, widget: string }
               - { name: description, label: Description, widget: string, required: false }
               - { name: icon, label: Icon, widget: string, required: false }
           - name: resourceCategories
             label: Resource categories
             widget: list
+            allow_add: false
+            allow_remove: false
             fields:
-              - { name: key, label: Key, widget: string }
+              - { name: key, label: Key, widget: string, readonly: true }
               - { name: label, label: Label, widget: string }
               - { name: description, label: Description, widget: string, required: false }
               - { name: icon, label: Icon, widget: string, required: false }
           - name: meetupStatuses
             label: Meetup statuses
             widget: list
+            allow_add: false
+            allow_remove: false
             fields:
-              - { name: key, label: Key, widget: string }
+              - { name: key, label: Key, widget: string, readonly: true }
               - { name: label, label: Label, widget: string }
               - { name: description, label: Description, widget: string, required: false }
               - { name: icon, label: Icon, widget: string, required: false }
           - name: meetupBadges
             label: Meetup badges
             widget: list
+            allow_add: false
+            allow_remove: false
             fields:
-              - { name: key, label: Key, widget: string }
+              - { name: key, label: Key, widget: string, readonly: true }
               - { name: label, label: Label, widget: string }
               - { name: description, label: Description, widget: string, required: false }
               - { name: icon, label: Icon, widget: string, required: false }
@@ -1073,7 +1100,7 @@ collections:
             fields:
               - { name: heading, label: Heading, widget: string }
               - { name: body, label: Body, widget: text }
-              - { name: updated, label: Last reviewed, widget: datetime, required: false, time_format: false, format: YYYY-MM-DD, hint: "Set this to today whenever you change the list" }
+              - { name: updated, label: Last reviewed, widget: datetime, type: date, required: false, hint: "Set this to today whenever you change the list" }
               - { name: updatedLabel, label: Last reviewed label, widget: string }
               - { name: empty, label: Text shown when the list is empty, widget: text }
               - name: items
