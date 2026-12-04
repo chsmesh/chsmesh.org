@@ -27,14 +27,12 @@ updates:
         update-types: [minor, patch]
         exclude-patterns:
           - playwright-core
-    # playwright-core is pinned to an exact version in package.json and gets
-    # its own pull request: it brings a new Chromium, so look at the PDFs the
-    # build prints before merging.
+          - '@sveltia/cms'
+    # Both are pinned to an exact version in package.json and get their own
+    # pull requests. playwright-core brings a new Chromium, so look at the
+    # PDFs the build prints before merging. For @sveltia/cms, open /admin/
+    # from a built image first (docs/cms-and-submissions.md).
     ignore:
-      # Newer releases need about twice the memory to build, more than the
-      # server that builds the production image can be trusted to have. See
-      # "The CMS version is pinned" in docs/cms-and-submissions.md.
-      - dependency-name: '@sveltia/cms'
       # @astrojs/check (0.9.12) accepts TypeScript 5 and 6 only. Remove this
       # once a release of it allows TypeScript 7.
       - dependency-name: typescript

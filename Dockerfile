@@ -76,7 +76,7 @@ ENV SOURCE_COMMIT=$SOURCE_COMMIT
 RUN npm run build && npm run build:pdf && node scripts/write-version.mjs
 
 # Stage 2: Serve with nginx
-FROM nginx:alpine@sha256:72ba65eb42c10344912a84ff42408db7d34f2feb642204570ab8fc5ffd29f1d3 AS runtime
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS runtime
 
 # Copy custom nginx config plus the shared security header include
 COPY nginx.conf /etc/nginx/nginx.conf
