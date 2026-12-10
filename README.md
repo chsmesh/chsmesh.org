@@ -1,12 +1,12 @@
-# CHS Mesh - Charleston's Meshtastic Community Hub
+# CHS Mesh - Charleston's Mesh Radio Community Hub
 
-A community-driven static website showcasing Charleston's Meshtastic mesh network ecosystem. Built with [Astro](https://astro.build) and [Tailwind CSS](https://tailwindcss.com), this site features live network status, community meetups, educational guides, and hardware resources.
+A community-driven static website showcasing Charleston's mesh radio network. Built with [Astro](https://astro.build) and [Tailwind CSS](https://tailwindcss.com), this site features live network status, community meetups, educational guides, and hardware resources.
 
 **Live Site**: [chsmesh.org](https://chsmesh.org)
 
 ## About CHS Mesh
 
-CHS Mesh promotes off-grid communication resilience and community collaboration through the Meshtastic protocol. Our website documents:
+CHS Mesh promotes off-grid communication resilience and community collaboration through LoRa mesh radio. The local network runs on Meshtastic today, and the group is open to MeshCore and other LoRa mesh projects. Our website documents:
 
 - **Community Meetups**: Scheduled gatherings for testing, learning, and networking
 - **Educational Guides**: Beginner-to-advanced tutorials covering setup, hardware, and troubleshooting
@@ -711,4 +711,4 @@ issue if you have a view.
 
 ## Acknowledgments
 
-Built with support from the Meshtastic community and local Charleston tech enthusiasts.
+Built with support from the Meshtastic and wider LoRa mesh community and local Charleston tech enthusiasts.

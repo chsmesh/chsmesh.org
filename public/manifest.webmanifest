@@ -1,7 +1,7 @@
 {
-  "name": "CHS Mesh - Charleston Meshtastic Community",
+  "name": "CHS Mesh - Charleston Mesh Radio Community",
   "short_name": "CHS Mesh",
-  "description": "Guides, the field handbook and the glossary for Charleston's Meshtastic mesh network, saved on your device for when the internet is down.",
+  "description": "Guides, the field handbook and the glossary for Charleston's mesh radio network, saved on your device for when the internet is down.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
