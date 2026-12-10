@@ -6,7 +6,7 @@ links:
     href: /guides/what-is-meshtastic/
   - label: Guides
     href: /guides/
-  - label: Hardware
+  - label: Resources
     href: /resources/
   - label: Troubleshooting
     href: /troubleshooting/

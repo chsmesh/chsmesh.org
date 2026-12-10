@@ -1,7 +1,7 @@
 ---
 type: about
 pageTitle: About the Charleston Mesh
-pageDescription: Learn about the Charleston Meshtastic community - our mission, how to get involved, and frequently asked questions
+pageDescription: Learn about the Charleston mesh radio community - our mission, how to get involved, and frequently asked questions
 hero:
   title: About CHS Mesh
   subtitle: Building resilient, community-owned communication infrastructure in Charleston
@@ -84,6 +84,9 @@ faqs:
   - question: What is Meshtastic?
     answer: >-
       Meshtastic is an open-source project that turns affordable LoRa radios into a mesh network. It allows text messaging, GPS location sharing, and telemetry data exchange without any cell service or internet connection.
+  - question: Do you only use Meshtastic?
+    answer: >-
+      No. The Charleston-area network runs on Meshtastic today, so our guides and the settings on this site are written for it. The group itself is open to any LoRa mesh project, MeshCore included. If you run something else, or want to try it here, come to a meetup or say so on Discord.
   - question: Do I need a ham radio license?
     answer: >-
       No. Meshtastic operates on the 915 MHz ISM band in the US, which does not require a license. You must stay within the FCC Part 15 limits for the band. The 1 watt figure often quoted applies to wide (500 kHz) modes, and the LongFast preset is narrower than that, so keep transmit power modest and do not add amplifiers.

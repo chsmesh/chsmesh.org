@@ -3,7 +3,7 @@ type: footer
 brandName: CHS Mesh
 about:
   title: CHS Mesh
-  body: Charleston's local Meshtastic community. We're building an open, decentralized mesh network across the Lowcountry. Join us for meetups, share knowledge, and help expand coverage.
+  body: Charleston's local mesh radio community. We're building an open, decentralized mesh network across the Lowcountry, on Meshtastic today and open to other LoRa mesh projects. Join us for meetups, share knowledge, and help expand coverage.
 quickLinks:
   heading: Quick Links
   links:
