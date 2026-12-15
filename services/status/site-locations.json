@@ -1,0 +1,4 @@
+{
+  "$comment": "Opt-in approximate map locations for LoCoMesh routers and MQTT gateways, shown on /status even when the node is quiet. Owners add their own node by pull request; nobody else's. id is the Meshtastic node ID; kind is router, gateway or both; lat/lon are rounded to precision decimal places (2 = about 1 km, 1 = about 11 km; never more than 2) before anything is shown, so never put an exact location here. See docs/status.md.",
+  "locations": []
+}
