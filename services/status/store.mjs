@@ -20,6 +20,7 @@
 
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
+import { cleanLocations, siteIcon, areaRadiusM } from './locations.mjs';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -123,13 +124,15 @@ export function parseTopic(topic, root) {
   return null;
 }
 
-export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {} } = {}) {
+export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {} } = {}) {
   const opt = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) };
   for (const k of ['maxNodes', 'maxGateways', 'maxHeardBy', 'maxSeen', 'maxSnapshotNodes']) {
     if (!Number.isInteger(opt[k]) || opt[k] < 1) opt[k] = DEFAULTS[k];
   }
   if (opt.positionBounds !== null && !validBounds(opt.positionBounds)) opt.positionBounds = DEFAULTS.positionBounds;
   const infra = new Map(infrastructure.map((s) => [s.id.toLowerCase(), s]));
+  // Owner-opted-in approximate locations (site-locations.json), already rounded.
+  const siteLocations = cleanLocations(locations, { bounds: opt.positionBounds });
 
   // node id -> { id, longName, shortName, role, hw, firstHeard, lastHeard, pos, telemetry,
   //              heardBy: {gw: { at, hops, hopsAt }} } (hops = fewest relays that gateway saw
@@ -541,6 +544,28 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
       };
     });
 
+    // Listed routers and gateways at their owner-given, rounded location, drawn
+    // even when quiet. A node not in site-locations.json is never placed here.
+    const infraById = new Map(infrastructure.map((r) => [r.id, r]));
+    const sites = siteLocations.map((loc) => {
+      const site = infraById.get(loc.id);
+      const g = gateways.get(loc.id);
+      const lastSeen = site ? (site.lastHeard ? Date.parse(site.lastHeard) : null) : Math.max(nodes.get(loc.id)?.lastHeard ?? 0, g?.lastUpload ?? 0) || null;
+      const age = lastSeen ? t - lastSeen : Infinity;
+      return {
+        id: loc.id,
+        name: label(loc.id),
+        kind: loc.kind,
+        ...siteIcon(loc.kind, g ? t - g.lastUpload <= DAY : false),
+        status: site ? site.status : lastSeen === null ? 'unseen' : age <= opt.routerUpHours * HOUR ? 'up' : age <= DAY ? 'stale' : 'down',
+        lastHeard: lastSeen ? new Date(lastSeen).toISOString() : null,
+        pos: { ...loc.pos },
+        approximate: true,
+        precision: loc.precision,
+        radiusM: areaRadiusM(loc.precision),
+      };
+    });
+
     const online = [...gateways.entries()].filter(([, g]) => t - g.lastUpload <= opt.gatewayOnlineMinutes * MINUTE);
     const gatewayList = [...gateways.entries()]
       .filter(([, g]) => t - g.lastUpload <= DAY)
@@ -609,6 +634,7 @@ export function createStore({ infrastructure = [], root = 'msh/US/SC/LoCo', now 
       hourly,
       blockHours: BLOCK_HOURS,
       infrastructure,
+      sites,
       gateways: gatewayList,
       nodes: nodeList,
     };
