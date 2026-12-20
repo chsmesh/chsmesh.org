@@ -6,6 +6,7 @@
 // reacts to the fragment changing, which keeps the back button, reload and a
 // copied link all working.
 import { nextTrail, parseAnchor, previousStep, pathToRemember, stepAnchor, stepPageTitle } from '../utils/troubleshooting.ts';
+import { element } from './dom.ts';
 
 const stepsOf = (flow: HTMLElement) => [...flow.querySelectorAll<HTMLElement>('[data-ts-step]')];
 const stepIn = (flow: HTMLElement, id: string) => stepsOf(flow).find((step) => step.dataset.tsStep === id) ?? null;
@@ -68,17 +69,11 @@ function trailItem(doc: Document, flow: HTMLElement, id: string, nextId: string 
   // The answer given is the link that leads to the next step on the trail.
   const answer = step ? onwardLinks(step).find((link) => linkedStep(link) === nextId)?.dataset.tsAnswer : undefined;
 
-  const item = doc.createElement('li');
-  const link = doc.createElement('a');
+  const item = element('li', '', '', doc);
+  const link = element('a', '', answer ? title : `${triedLabel} ${title}`.trim(), doc);
   link.href = `#${stepAnchor(flow.id, id)}`;
-  link.textContent = answer ? title : `${triedLabel} ${title}`.trim();
   item.append(link);
-  if (answer) {
-    const label = doc.createElement('span');
-    label.className = 'ts-trail-answer';
-    label.textContent = answer;
-    item.append(' ', label);
-  }
+  if (answer) item.append(' ', element('span', 'ts-trail-answer', answer, doc));
   return item;
 }
 

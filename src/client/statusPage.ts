@@ -4,6 +4,7 @@
 // are passed in, so test/site/status-page-client.test.mjs can run it against
 // a fake DOM.
 import type * as Leaflet from 'leaflet';
+import { element } from './dom.ts';
 import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
 
@@ -55,12 +56,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
   };
   const part = (name: string) => required(`[data-status="${name}"]`);
 
-  const el = (tag: string, cls = '', text = '') => {
-    const e = doc.createElement(tag);
-    if (cls) e.className = cls;
-    if (text) e.textContent = text;
-    return e;
-  };
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => element(tag, className, text, doc);
 
   const updated = part('updated');
   const band = part('band');

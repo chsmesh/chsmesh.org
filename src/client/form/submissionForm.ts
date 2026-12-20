@@ -3,6 +3,7 @@
 // every `<script type="application/json" data-form-config>` data block and
 // sets up the form each one describes.
 import { track } from '../analytics.ts';
+import { element } from '../dom.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
 import { initFormTurnstile, TOKEN_FIELD } from './turnstileWidget.ts';
 import { initPhotoField, type PhotoField } from './photoField.ts';
@@ -85,13 +86,11 @@ function initMessages(errorMessage: HTMLElement, successMessage: HTMLElement, mo
   function error(message: string, { discord = false } = {}) {
     errorMessage.replaceChildren(message);
     if (discord && /^https:\/\//.test(discordUrl)) {
-      const link = document.createElement('a');
+      const link = element('a', 'submission-form-error-link', 'tell us on Discord (opens in a new tab)');
       link.href = discordUrl;
       // A new tab, so following it does not throw away what was typed.
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.className = 'submission-form-error-link';
-      link.textContent = 'tell us on Discord (opens in a new tab)';
       errorMessage.append(' If it keeps happening, ', link, '.');
     }
     errorMessage.classList.remove('hidden');
