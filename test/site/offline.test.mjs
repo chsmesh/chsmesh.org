@@ -192,7 +192,7 @@ test('should not load the icon renderer into every page', () => {
   // Layout.astro runs for every page; importing appIcons.ts there would
   // pull Satori and resvg into each render.
   const layout = fs.readFileSync(path.join(root, 'src/layouts/Layout.astro'), 'utf8');
-  assert.doesNotMatch(layout, /from '[^']*(appIcons|ogImage)\.mjs'/);
+  assert.doesNotMatch(layout, /from '[^']*\/(appIcons|ogImage)(\.m?[jt]s)?'/);
   assert.equal(appIconHref('apple-touch-icon'), '/icons/apple-touch-icon.png');
 });
 

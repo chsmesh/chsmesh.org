@@ -142,9 +142,9 @@ const labels = await getTaxonomyLabels();
 const difficultyLabel = labels.guideDifficulties[guide.data.difficulty];
 
 // End-date aware: a running event stays "upcoming" until meetupEndsAt() passes.
-const now = new Date();
-const upcoming = allMeetups.filter((m) => isUpcomingMeetup(m.data, now));
-const past = allMeetups.filter((m) => isPastMeetup(m.data, now));
+const nowMs = Date.now();
+const upcoming = allMeetups.filter((m) => isUpcomingMeetup(m.data, nowMs));
+const past = allMeetups.filter((m) => isPastMeetup(m.data, nowMs));
 
 // Required page copy; throws if the entry is missing or its `type` disagrees.
 const guidesPage = await getGlobal('guides', 'guides');
