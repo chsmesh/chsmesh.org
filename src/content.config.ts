@@ -4,6 +4,7 @@ import { z } from 'astro/zod';
 import { readFileSync } from 'node:fs';
 import type { Loader } from 'astro/loaders';
 import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
+import { GUIDE_CATEGORIES, GUIDE_DIFFICULTIES, RESOURCE_CATEGORIES } from './utils/taxonomyKeys.ts';
 import { validateFlow } from './utils/troubleshooting.ts';
 
 // Every collection is a folder under src/content/. A markdown entry's id is its
@@ -112,15 +113,9 @@ const guides = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
-    category: z.enum([
-      'getting-started',
-      'preparedness',
-      'hardware',
-      'software',
-      'network',
-      'troubleshooting',
-    ]),
+    // The keys come from src/content/taxonomies/default.md; see taxonomyKeys.ts.
+    difficulty: z.enum(GUIDE_DIFFICULTIES),
+    category: z.enum(GUIDE_CATEGORIES),
     order: z.number().default(0),
     readingTime: z.number().optional(), // in minutes
     prerequisites: z.array(z.string()).default([]),
@@ -141,13 +136,7 @@ const resources = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    category: z.enum([
-      'devices',
-      'accessories',
-      'software',
-      'firmware',
-      'community',
-    ]),
+    category: z.enum(RESOURCE_CATEGORIES),
     order: z.number().default(0),
     featured: z.boolean().default(false),
     links: z

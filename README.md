@@ -347,6 +347,16 @@ Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
 comment and a test that compares the two copies.
 
+The guide and resource category and difficulty keys follow the same rule.
+`src/content/taxonomies/default.md` owns them: it sets each key's label,
+icon and order, and the submission forms build their options from it. Three
+copies are checked against it key for key: the content schema's enums
+(`src/utils/taxonomyKeys.ts`) and the CMS select options
+(`public/admin/config.yml`) by `test/site/taxonomy-keys.test.mjs`, and the
+submission service's `SPECS` (`services/submissions/specs.mjs`) by
+`test/submissions/taxonomy.test.mjs`. To add a key, add it to the taxonomy,
+then to each copy.
+
 ### Adding Content
 
 **Guides**: Create a `.md` file in `src/content/guides/` with frontmatter:
