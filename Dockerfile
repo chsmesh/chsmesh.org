@@ -6,7 +6,7 @@
 # one by hand, use `docker buildx imagetools inspect node:22-slim`.
 #
 # Stage 1: Build the Astro site
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS builder
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS builder
 
 WORKDIR /app
 
@@ -76,7 +76,7 @@ ENV SOURCE_COMMIT=$SOURCE_COMMIT
 RUN npm run build && npm run build:pdf && node scripts/write-version.mjs
 
 # Stage 2: Serve with nginx
-FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS runtime
+FROM nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb AS runtime
 
 # Copy custom nginx config plus the shared security header include
 COPY nginx.conf /etc/nginx/nginx.conf
