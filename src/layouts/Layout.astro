@@ -3,9 +3,9 @@ import OfflineIndicator from '../components/OfflineIndicator.astro';
 import SiteLink from '../components/SiteLink.astro';
 import '../styles/global.css';
 import { appIconHref } from '../utils/appIconPaths.ts';
-import { getGlobal } from '../utils/global';
+import { getGlobal } from '../utils/global.ts';
 import { ariaCurrentFor as ariaCurrentOn, fullPageTitle } from '../utils/pageNav.ts';
-import { resolveSiteLink } from '../utils/siteLinks';
+import { resolveSiteLink } from '../utils/siteLinks.ts';
 import { jsonLdText } from '../utils/structuredData.ts';
 
 // The default public/og-image.png and the per-page cards from

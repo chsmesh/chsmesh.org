@@ -140,10 +140,10 @@ centralized. Reach for these instead of re-deriving them in a component:
 
 ```astro
 ---
-import { getTaxonomyLabels } from '../utils/taxonomy';
+import { getTaxonomyLabels } from '../utils/taxonomy.ts';
 import { isUpcomingMeetup, isPastMeetup } from '../utils/meetupDates.ts';
-import { getGlobal } from '../utils/global';
-import { getCtaClass } from '../utils/cta';
+import { getGlobal } from '../utils/global.ts';
+import { getCtaClass } from '../utils/cta.ts';
 
 // Display labels, straight from src/content/taxonomies/default.md.
 // Shape: { guideCategories, guideDifficulties, resourceCategories,

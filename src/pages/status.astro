@@ -2,9 +2,9 @@
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import ExternalLinkIcon from '../components/ExternalLinkIcon.astro';
-import { getGlobal } from '../utils/global';
+import { getGlobal } from '../utils/global.ts';
 import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks.ts';
-import { getCtaClass } from '../utils/cta';
+import { getCtaClass } from '../utils/cta.ts';
 
 // Page copy comes from src/content/global/status.md; the numbers come from the
 // status service (services/status) at runtime, so this page builds without it.

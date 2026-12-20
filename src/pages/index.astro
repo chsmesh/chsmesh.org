@@ -5,11 +5,11 @@ import MeetupCard from '../components/MeetupCard.astro';
 import GuideCard from '../components/GuideCard.astro';
 import BuildCard from '../components/BuildCard.astro';
 import { getCollection } from 'astro:content';
-import { getGlobal } from '../utils/global';
-import { resolveLink } from '../utils/siteLinks';
-import { getCtaClass } from '../utils/cta';
+import { getGlobal } from '../utils/global.ts';
+import { resolveLink } from '../utils/siteLinks.ts';
+import { getCtaClass } from '../utils/cta.ts';
 import { isUpcomingMeetup } from '../utils/meetupDates.ts';
-import { getBuilds } from '../utils/builds';
+import { getBuilds } from '../utils/builds.ts';
 import { appIconHref } from '../utils/appIconPaths.ts';
 import { organizationData } from '../utils/structuredData.ts';
 

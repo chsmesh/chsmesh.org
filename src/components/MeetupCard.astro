@@ -1,6 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
-import { getTaxonomyLabels } from '../utils/taxonomy';
+import { getTaxonomyLabels } from '../utils/taxonomy.ts';
 import { formatMeetupStart, isPastMeetup, meetupEndsAt } from '../utils/meetupDates.ts';
 
 interface Props {

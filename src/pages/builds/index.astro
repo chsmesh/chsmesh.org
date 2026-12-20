@@ -4,9 +4,9 @@ import Hero from '../../components/Hero.astro';
 import BuildCard from '../../components/BuildCard.astro';
 import Modal from '../../components/Modal.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
-import { buildFormConfig } from '../../utils/formConfigs';
-import { getBuilds } from '../../utils/builds';
-import { getGlobal } from '../../utils/global';
+import { buildFormConfig } from '../../utils/formConfigs.ts';
+import { getBuilds } from '../../utils/builds.ts';
+import { getGlobal } from '../../utils/global.ts';
 
 const builds = await getBuilds();
 const buildsPage = await getGlobal('builds');

@@ -2,7 +2,7 @@
 // The local mesh settings card: region, preset, channels and a channel link
 // with its QR code. Everything comes from src/content/global/mesh.md, so the
 // guides that show it (`meshSettings: true`) never restate a setting.
-import { getGlobal } from '../utils/global';
+import { getGlobal } from '../utils/global.ts';
 import { qrPath } from '../build/qr.ts';
 
 const mesh = await getGlobal('mesh');
