@@ -23,7 +23,7 @@ export const SPECS = {
       title: string(120, { required: true }),
       description: text(500, { required: true }),
       content: text(60000, { required: true }),
-      category: oneOf(['getting-started', 'hardware', 'software', 'network', 'troubleshooting'], { required: true }),
+      category: oneOf(['getting-started', 'preparedness', 'hardware', 'software', 'network', 'troubleshooting'], { required: true }),
       difficulty: oneOf(['beginner', 'intermediate', 'advanced'], { required: true }),
       author: string(80),
       prerequisites: stringList(10, 200),

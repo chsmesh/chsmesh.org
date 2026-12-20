@@ -100,7 +100,7 @@ jobs:
             | awk -F'\t' '$1 != "-"' > "$RUNNER_TEMP/scope.tsv" || true
 
           total=$(awk -F'\t' '{s += $1 + $2} END {print s + 0}' "$RUNNER_TEMP/scope.tsv")
-          risky=$(awk -F'\t' '$3 ~ /^(services\/|nginx\.conf$|security-headers\.conf$|Dockerfile$|\.dockerignore$|docker-compose[^\/]*\.yml$|\.github\/workflows\/|scripts\/server-update\.sh$|src\/sw\/|public\/admin\/|src\/pages\/admin\/|src\/content\.config\.ts$|astro\.config\.mjs$|src\/components\/(SubmissionForm\.astro|submission|formTurnstile|photoField|formConfigs)|src\/client\/form\/|src\/utils\/formConfigs\.ts$)/ {s += $1 + $2} END {print s + 0}' "$RUNNER_TEMP/scope.tsv")
+          risky=$(awk -F'\t' '$3 ~ /^(services\/|nginx\.conf$|security-headers\.conf$|Dockerfile$|\.dockerignore$|docker-compose[^\/]*\.yml$|\.github\/workflows\/|scripts\/server-update\.sh$|src\/sw\/|public\/admin\/|src\/pages\/admin\/|src\/content\.config\.ts$|astro\.config\.mjs$|src\/components\/SubmissionForm\.astro$|src\/client\/form\/|src\/utils\/form(Configs|Contract)\.ts$)/ {s += $1 + $2} END {print s + 0}' "$RUNNER_TEMP/scope.tsv")
 
           tier=standard
           if [ "$FORCE_DEEP" = true ] || [ "$total" -ge 400 ] || [ "$risky" -ge 40 ]; then tier=deep; fi
