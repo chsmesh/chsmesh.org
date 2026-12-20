@@ -1,12 +1,19 @@
 // Meetup date handling for the site build: reading a `date` or `endDate` out of
-// frontmatter, deciding when a meetup is over, and formatting it. Plain .mjs
-// so `node --test` can import it (test/site/meetups.test.mjs);
-// src/utils/meetups.ts re-exports it for the pages.
+// frontmatter, deciding when a meetup is over, and formatting it.
 //
 // Meetups happen in Charleston. A value written without a UTC offset is a
 // Charleston wall clock time, and every date is shown in Charleston time
 // whatever zone the build machine or the visitor is in.
-import { SITE_TIME_ZONE, inTimeZone, zonedDate, zonedDateTime } from '../../services/submissions/time-zone.mjs';
+//
+// This is the one site module that imports from services/: see "Code shared
+// with the services" in the README for the rule.
+import {
+  SITE_TIME_ZONE,
+  inTimeZone,
+  zoneOffsetMinutes,
+  zonedDate,
+  zonedDateTime,
+} from '../../services/submissions/time-zone.mjs';
 
 export const MEETUP_TIME_ZONE = SITE_TIME_ZONE;
 
@@ -30,14 +37,11 @@ const DATE_TIME_RE = /^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?
  *
  * `new Date()` would read the first two as UTC, which is the evening before
  * in Charleston. Returns null for anything that is not a real date.
- *
- * @param {unknown} input
- * @returns {Date | null}
  */
-export function parseMeetupDate(input) {
+export function parseMeetupDate(input: unknown): Date | null {
   if (typeof input !== 'string') return null;
   const text = input.trim();
-  let zoned = null;
+  let zoned: { value: string } | null = null;
   if (DATE_ONLY_RE.test(text)) {
     zoned = zonedDateTime(text, MEETUP_TIME_ZONE);
   } else {
@@ -60,28 +64,31 @@ export function parseMeetupDate(input) {
  * Date read as UTC before the schema sees it, and by then nothing says
  * whether the author wrote an offset. The meetups loader
  * (src/content.config.ts) uses this to hand the schema the text instead.
- *
- * @param {string} source The whole file.
- * @param {string} key
- * @returns {string | null}
+ * `source` is the whole file.
  */
-export function frontmatterScalar(source, key) {
+export function frontmatterScalar(source: string, key: string): string | null {
   const frontmatter = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(source);
   if (!frontmatter) return null;
-  const line = new RegExp(`^${key}:[ \\t]+(.*)$`, 'm').exec(frontmatter[1]);
+  const line = new RegExp(`^${key}:[ \\t]+(.*)$`, 'm').exec(frontmatter[1] ?? '');
   if (!line) return null;
-  const value = line[1].replace(/(^|\s)#.*$/, '').trim();
+  const value = (line[1] ?? '').replace(/(^|\s)#.*$/, '').trim();
   const quoted = /^(["'])(.*)\1$/.exec(value);
   return (quoted ? quoted[2] : value) || null;
 }
 
-/**
- * @typedef {object} MeetupDates
- * @property {Date} date
- * @property {Date} [endDate]
- */
+/** The fields of a meetup entry that say when it happens. */
+export interface MeetupDates {
+  date: Date;
+  endDate?: Date | undefined;
+}
 
-const wallClock = (/** @type {Date} */ date) => {
+/** The calendar date (YYYY-MM-DD) in Charleston at `date`. */
+export const meetupDay = (date: Date): string => zonedDate(date.getTime(), MEETUP_TIME_ZONE);
+
+/** Charleston's offset from UTC at `date`, in minutes (-240 for EDT). */
+export const meetupUtcOffsetMinutes = (date: Date): number => zoneOffsetMinutes(date.getTime(), MEETUP_TIME_ZONE);
+
+const wallClock = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: MEETUP_TIME_ZONE,
     hourCycle: 'h23',
@@ -99,20 +106,15 @@ const wallClock = (/** @type {Date} */ date) => {
  * A meetup with no `endDate` that starts at midnight in Charleston was
  * written as a date on its own (`2026-05-15`): the day is known, the time is
  * not. It is shown without a time and runs for the whole day.
- *
- * @param {MeetupDates} data
  */
-export const isAllDayMeetup = (data) => !data.endDate && wallClock(data.date) === '00:00:00';
+export const isAllDayMeetup = (data: MeetupDates): boolean => !data.endDate && wallClock(data.date) === '00:00:00';
 
 /**
  * When a meetup stops counting as upcoming: its `endDate`, or without one
  * DEFAULT_MEETUP_HOURS after it starts. An all-day meetup ends at midnight
  * in Charleston at the end of its day.
- *
- * @param {MeetupDates} data
- * @returns {Date}
  */
-export function meetupEndsAt(data) {
+export function meetupEndsAt(data: MeetupDates): Date {
   if (data.endDate) return data.endDate;
   if (isAllDayMeetup(data)) {
     // 36 hours after midnight is the next day whether or not the clocks
@@ -124,21 +126,17 @@ export function meetupEndsAt(data) {
 }
 
 /**
- * A meetup is over when its end time passes, not when it starts.
- *
- * @param {MeetupDates} data
- * @param {Date} [now]
+ * A meetup is over when its end time passes, not when it starts. `nowMs` is
+ * epoch milliseconds, as in meetupHasEnded (meetupStatusClient.ts), which
+ * makes the same decision in the browser.
  */
-export const isPastMeetup = (data, now = new Date()) => meetupEndsAt(data) <= now;
+export const isPastMeetup = (data: MeetupDates, nowMs: number = Date.now()): boolean =>
+  meetupEndsAt(data).getTime() <= nowMs;
 
-/**
- * @param {MeetupDates} data
- * @param {Date} [now]
- */
-export const isUpcomingMeetup = (data, now = new Date()) => !isPastMeetup(data, now);
+export const isUpcomingMeetup = (data: MeetupDates, nowMs: number = Date.now()): boolean => !isPastMeetup(data, nowMs);
 
-/** "Friday, May 15, 2026". @param {Date} date */
-export const formatMeetupDate = (date) =>
+/** "Friday, May 15, 2026". */
+export const formatMeetupDate = (date: Date): string =>
   date.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -147,8 +145,8 @@ export const formatMeetupDate = (date) =>
     timeZone: MEETUP_TIME_ZONE,
   });
 
-/** "6:00 PM". @param {Date} date */
-export const formatMeetupTime = (date) =>
+/** "6:00 PM". */
+export const formatMeetupTime = (date: Date): string =>
   date.toLocaleTimeString('en-US', {
     hour: 'numeric',
     minute: '2-digit',
@@ -158,23 +156,19 @@ export const formatMeetupTime = (date) =>
 /**
  * When a meetup starts, for a card: "Friday, May 15, 2026 at 6:00 PM", or the
  * date alone for an all-day meetup.
- *
- * @param {MeetupDates} data
  */
-export const formatMeetupStart = (data) =>
+export const formatMeetupStart = (data: MeetupDates): string =>
   isAllDayMeetup(data) ? formatMeetupDate(data.date) : `${formatMeetupDate(data.date)} at ${formatMeetupTime(data.date)}`;
 
 /**
  * When a meetup ends, for the line under its start: the time alone
  * ("9:00 PM") if it ends on the day it starts, otherwise the day as well
  * ("Sunday, May 17, 2026 at 2:00 PM"). Undefined without an `endDate`.
- *
- * @param {MeetupDates} data
  */
-export function formatMeetupEnd(data) {
+export function formatMeetupEnd(data: MeetupDates): string | undefined {
   if (!data.endDate) return undefined;
   const time = formatMeetupTime(data.endDate);
-  const sameDay = zonedDate(data.date.getTime(), MEETUP_TIME_ZONE) === zonedDate(data.endDate.getTime(), MEETUP_TIME_ZONE);
+  const sameDay = meetupDay(data.date) === meetupDay(data.endDate);
   return sameDay ? time : `${formatMeetupDate(data.endDate)} at ${time}`;
 }
 
@@ -183,10 +177,8 @@ export function formatMeetupEnd(data) {
  * October 3, 2026 · 6:00 PM EDT"). For share cards, which are read outside
  * the site by people who may not assume Charleston time. An all-day meetup
  * gets the date alone.
- *
- * @param {MeetupDates} data
  */
-export function formatMeetupDateTime(data) {
+export function formatMeetupDateTime(data: MeetupDates): string {
   if (isAllDayMeetup(data)) return formatMeetupDate(data.date);
   const time = data.date.toLocaleTimeString('en-US', {
     hour: 'numeric',

@@ -8,7 +8,7 @@ import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
 import { resolveLink } from '../utils/siteLinks';
 import { getCtaClass } from '../utils/cta';
-import { isUpcomingMeetup } from '../utils/meetups';
+import { isUpcomingMeetup } from '../utils/meetupDates.ts';
 import { getBuilds } from '../utils/builds';
 import { appIconHref } from '../utils/appIconPaths.ts';
 import { organizationData } from '../utils/structuredData.ts';
@@ -26,9 +26,9 @@ const siteUrl = Astro.site ?? Astro.url.origin;
 // src/utils/meetupStatusClient.ts hides a meetup once it has ended and
 // brings the next one in.
 const MEETUP_SLOTS = 3;
-const now = new Date();
+const nowMs = Date.now();
 const upcomingMeetups = allMeetups
-  .filter((m) => isUpcomingMeetup(m.data, now))
+  .filter((m) => isUpcomingMeetup(m.data, nowMs))
   .sort((a, b) => a.data.date.getTime() - b.data.date.getTime() || a.id.localeCompare(b.id))
   .slice(0, MEETUP_SLOTS * 2);
 

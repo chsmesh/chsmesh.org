@@ -1,16 +1,15 @@
 // The site's TypeScript helpers that sit between the content collections and
-// the pages: taxonomy labels, share cards and the meetup date re-exports.
+// the pages: taxonomy labels, share cards and call-to-action classes.
 // `astro:content` is a stand-in here (see support/astro-content.mjs), so each
 // test says what the collections hold.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entry, setContent } from './support/astro-content.mjs';
-import * as meetupDates from '../../src/utils/meetupDates.ts';
+import { formatMeetupDateTime } from '../../src/utils/meetupDates.ts';
 import { shareCardVersion } from '../../src/utils/ogImage.ts';
 
 const { createLabelMap, getTaxonomyData, getTaxonomyLabels } = await import('../../src/utils/taxonomy.ts');
 const { guideShareCard, meetupShareCard } = await import('../../src/utils/shareCards.ts');
-const meetups = await import('../../src/utils/meetups.ts');
 const { getCtaClass } = await import('../../src/utils/cta.ts');
 
 const TAXONOMY = {
@@ -91,7 +90,7 @@ test('should change the share image address when what the card shows changes', (
 test('should build a meetup\'s share card with when and where', () => {
   const data = { title: 'Monthly Meetup', date: new Date('2026-12-12T15:00:00Z'), location: 'Brittlebank Park' };
   const share = meetupShareCard(entry('meetups', 'december', data));
-  const when = meetupDates.formatMeetupDateTime(data);
+  const when = formatMeetupDateTime(data);
   assert.ok(when.length > 0);
   assert.deepEqual(share.card, {
     kind: 'Meetup',
@@ -106,15 +105,6 @@ test('should build a meetup\'s share card with when and where', () => {
   // A moved meetup gets a new image address, so no cache shows the old time.
   const moved = meetupShareCard(entry('meetups', 'december', { ...data, date: new Date('2026-12-19T15:00:00Z') }));
   assert.notEqual(moved.path, share.path);
-});
-
-test('should hand pages the meetup date helpers under utils/meetups', () => {
-  const names = Object.keys(meetups).sort();
-  assert.ok(names.length >= 10);
-  for (const name of names) assert.equal(meetups[name], meetupDates[name], `${name} must be the meetupDates.ts export`);
-  for (const name of ['formatMeetupDateTime', 'isPastMeetup', 'isUpcomingMeetup', 'parseMeetupDate', 'MEETUP_TIME_ZONE']) {
-    assert.ok(names.includes(name), `${name} is used by the pages`);
-  }
 });
 
 test('should pick button classes for a call to action by variant and size', () => {

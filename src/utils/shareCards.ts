@@ -1,5 +1,5 @@
 import type { CollectionEntry } from 'astro:content';
-import { formatMeetupDateTime } from './meetups';
+import { formatMeetupDateTime } from './meetupDates.ts';
 import { shareCardVersion, type ShareCard } from './ogImage.ts';
 import type { TaxonomyLabels } from './taxonomy';
 

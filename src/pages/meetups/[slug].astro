@@ -3,7 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import { getCollection, render } from 'astro:content';
 import { getTaxonomyLabels } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
-import { formatMeetupDate, formatMeetupEnd, formatMeetupTime, isAllDayMeetup, isPastMeetup, meetupEndsAt } from '../../utils/meetups';
+import { formatMeetupDate, formatMeetupEnd, formatMeetupTime, isAllDayMeetup, isPastMeetup, meetupEndsAt } from '../../utils/meetupDates.ts';
 import { meetupShareCard } from '../../utils/shareCards';
 import { meetupEventData } from '../../utils/structuredData.ts';
 

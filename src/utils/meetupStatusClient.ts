@@ -21,60 +21,47 @@
 // behind the build's sees the page as built.
 
 /**
- * Whether a meetup whose `data-ends-at` is `endsAt` is over at `now`.
- * A value that is not a date never counts as over: the page stays as built.
- *
- * @param {string | null | undefined} endsAt ISO 8601 instant.
- * @param {number} now Epoch milliseconds.
+ * Whether a meetup whose `data-ends-at` (an ISO 8601 instant) is `endsAt` is
+ * over at `nowMs`. A value that is not a date never counts as over: the page
+ * stays as built.
  */
-export function meetupHasEnded(endsAt, now) {
+export function meetupHasEnded(endsAt: string | null | undefined, nowMs: number): boolean {
   const end = Date.parse(endsAt ?? '');
-  return Number.isFinite(end) && end <= now;
+  return Number.isFinite(end) && end <= nowMs;
 }
 
 /**
- * Milliseconds from `now` until the next of `endTimes` passes, or null if
- * none is still to come.
- *
- * @param {(string | null | undefined)[]} endTimes ISO 8601 instants.
- * @param {number} now Epoch milliseconds.
+ * Milliseconds from `nowMs` until the next of `endTimes` (ISO 8601 instants)
+ * passes, or null if none is still to come.
  */
-export function nextMeetupEnd(endTimes, now) {
-  const waits = endTimes.map((value) => Date.parse(value ?? '') - now).filter((wait) => Number.isFinite(wait) && wait > 0);
+export function nextMeetupEnd(endTimes: (string | null | undefined)[], nowMs: number): number | null {
+  const waits = endTimes.map((value) => Date.parse(value ?? '') - nowMs).filter((wait) => Number.isFinite(wait) && wait > 0);
   return waits.length > 0 ? Math.min(...waits) : null;
 }
 
 const FEATURED_CLASSES = ['border-primary-300', 'border-2'];
 
-/** @param {ParentNode} list @returns {HTMLElement[]} */
-const cardsIn = (list) => [...list.querySelectorAll('[data-meetup]')];
+const cardsIn = (list: ParentNode) => [...list.querySelectorAll<HTMLElement>('[data-meetup]')];
 
-/** @param {HTMLElement} card */
-const startOf = (card) => Date.parse(card.dataset.startsAt ?? '') || 0;
+const startOf = (card: HTMLElement) => Date.parse(card.dataset.startsAt ?? '') || 0;
 
-/** @param {HTMLElement} card @param {boolean} featured */
-function setFeatured(card, featured) {
+function setFeatured(card: HTMLElement, featured: boolean) {
   for (const name of FEATURED_CLASSES) card.classList.toggle(name, featured);
-  /** @type {HTMLElement | null} */
-  const banner = card.querySelector('[data-meetup-featured]');
+  const banner = card.querySelector<HTMLElement>('[data-meetup-featured]');
   if (banner) banner.hidden = !featured;
 }
 
-/** Show only the parts of a card that belong to "past". @param {HTMLElement} meetup */
-function markPast(meetup) {
+/** Show only the parts of a card that belong to "past". */
+function markPast(meetup: HTMLElement) {
   meetup.dataset.meetupState = 'past';
-  /** @type {NodeListOf<HTMLElement>} */
-  const parts = meetup.querySelectorAll('[data-meetup-when]');
-  for (const part of parts) part.hidden = part.dataset.meetupWhen !== 'past';
+  for (const part of meetup.querySelectorAll<HTMLElement>('[data-meetup-when]')) part.hidden = part.dataset.meetupWhen !== 'past';
 }
 
 /**
  * Move the ended cards out of an upcoming list into the scope's past list,
  * newest first, or hide them when there is no past list.
- *
- * @param {HTMLElement} list @param {HTMLElement | null} pastList
  */
-function moveEnded(list, pastList) {
+function moveEnded(list: HTMLElement, pastList: HTMLElement | null) {
   for (const card of cardsIn(list).filter((card) => card.dataset.meetupState === 'past')) {
     setFeatured(card, false);
     card.hidden = !pastList;
@@ -86,11 +73,9 @@ function moveEnded(list, pastList) {
 
 /**
  * Apply the list's limit and featured-first look to the cards still to come.
- *
- * @param {HTMLElement} list
- * @returns {number} how many upcoming cards the list holds
+ * Returns how many upcoming cards the list holds.
  */
-function layOutUpcoming(list) {
+function layOutUpcoming(list: HTMLElement): number {
   const limit = Number(list.dataset.meetupLimit) || Infinity;
   const featureFirst = list.dataset.meetupFeatureFirst !== undefined;
   const upcoming = cardsIn(list).filter((card) => card.dataset.meetupState !== 'past');
@@ -104,42 +89,27 @@ function layOutUpcoming(list) {
 /**
  * Hide the sections left empty, and show the "nothing coming up" notes when
  * no upcoming meetup is left.
- *
- * @param {ParentNode} scope @param {HTMLElement | null} pastList @param {number} upcomingCount
  */
-function updateSections(scope, pastList, upcomingCount) {
+function updateSections(scope: ParentNode, pastList: HTMLElement | null, upcomingCount: number) {
   const pastCount = pastList ? cardsIn(pastList).length : 0;
   // The scope can be the section itself (the home page).
-  /** @type {HTMLElement[]} */
-  const sections = [...scope.querySelectorAll('[data-meetup-section]')];
+  const sections = [...scope.querySelectorAll<HTMLElement>('[data-meetup-section]')];
   if (scope instanceof HTMLElement && scope.dataset.meetupSection) sections.push(scope);
   for (const section of sections) {
     section.hidden = (section.dataset.meetupSection === 'past' ? pastCount : upcomingCount) === 0;
   }
-  /** @type {NodeListOf<HTMLElement>} */
-  const empties = scope.querySelectorAll('[data-meetup-empty]');
-  for (const empty of empties) empty.hidden = upcomingCount > 0;
+  for (const empty of scope.querySelectorAll<HTMLElement>('[data-meetup-empty]')) empty.hidden = upcomingCount > 0;
 }
 
-/**
- * Bring every meetup under `root` in line with `now`.
- *
- * @param {ParentNode} root
- * @param {number} now Epoch milliseconds.
- */
-export function reclassifyMeetups(root, now) {
-  /** @type {HTMLElement[]} */
-  const meetups = [...root.querySelectorAll('[data-meetup][data-ends-at]')];
-  for (const meetup of meetups) {
-    if (meetup.dataset.meetupState === 'past' || meetupHasEnded(meetup.dataset.endsAt, now)) markPast(meetup);
+/** Bring every meetup under `root` in line with `nowMs`. */
+export function reclassifyMeetups(root: ParentNode, nowMs: number) {
+  for (const meetup of root.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')) {
+    if (meetup.dataset.meetupState === 'past' || meetupHasEnded(meetup.dataset.endsAt, nowMs)) markPast(meetup);
   }
 
-  /** @type {NodeListOf<HTMLElement>} */
-  const upcomingLists = root.querySelectorAll('[data-meetup-list="upcoming"]');
-  for (const list of upcomingLists) {
+  for (const list of root.querySelectorAll<HTMLElement>('[data-meetup-list="upcoming"]')) {
     const scope = list.closest('[data-meetup-scope]') ?? root;
-    /** @type {HTMLElement | null} */
-    const pastList = scope.querySelector('[data-meetup-list="past"]');
+    const pastList = scope.querySelector<HTMLElement>('[data-meetup-list="past"]');
     moveEnded(list, pastList);
     updateSections(scope, pastList, layOutUpcoming(list));
   }
@@ -152,19 +122,16 @@ const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
 /**
  * Reclassify now, again as each meetup on the page ends, and whenever the
  * page comes back from the background or the back/forward cache.
- *
- * @param {Window} [win]
  */
-export function watchMeetups(win = window) {
+export function watchMeetups(win: Window = window) {
   const doc = win.document;
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer;
+  // window.setTimeout returns a number in the browser, not Node's Timeout.
+  let timer: number | undefined;
   const update = () => {
-    const now = Date.now();
-    reclassifyMeetups(doc, now);
-    /** @type {HTMLElement[]} */
-    const meetups = [...doc.querySelectorAll('[data-meetup][data-ends-at]')];
-    const wait = nextMeetupEnd(meetups.map((meetup) => meetup.dataset.endsAt), now);
+    const nowMs = Date.now();
+    reclassifyMeetups(doc, nowMs);
+    const meetups = [...doc.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')];
+    const wait = nextMeetupEnd(meetups.map((meetup) => meetup.dataset.endsAt), nowMs);
     win.clearTimeout(timer);
     if (wait !== null) timer = win.setTimeout(update, Math.min(wait, MAX_WAIT_MS));
   };

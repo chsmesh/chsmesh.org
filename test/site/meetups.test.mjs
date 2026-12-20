@@ -99,18 +99,18 @@ test('should read a date as it was written in the frontmatter', () => {
 test('should end a meetup at its end date', () => {
   const data = meetup('2026-05-15T18:00', '2026-05-15T21:00');
   assert.equal(meetupEndsAt(data).toISOString(), '2026-05-16T01:00:00.000Z');
-  assert.equal(isPastMeetup(data, new Date('2026-05-16T00:59:59Z')), false);
-  assert.equal(isUpcomingMeetup(data, new Date('2026-05-16T00:59:59Z')), true);
-  assert.equal(isPastMeetup(data, new Date('2026-05-16T01:00:00Z')), true);
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-16T00:59:59Z')), false);
+  assert.equal(isUpcomingMeetup(data, Date.parse('2026-05-16T00:59:59Z')), true);
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-16T01:00:00Z')), true);
 });
 
 test('should give a meetup with no end date a default length, not end it as it starts', () => {
   const data = meetup('2026-05-15T18:00');
   assert.equal(DEFAULT_MEETUP_HOURS, 3);
   assert.equal(meetupEndsAt(data).toISOString(), '2026-05-16T01:00:00.000Z'); // 9 PM
-  assert.equal(isPastMeetup(data, new Date('2026-05-15T22:00:00Z')), false, 'as it starts');
-  assert.equal(isPastMeetup(data, new Date('2026-05-15T23:30:00Z')), false, 'while it runs');
-  assert.equal(isPastMeetup(data, new Date('2026-05-16T01:00:00Z')), true, 'three hours on');
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-15T22:00:00Z')), false, 'as it starts');
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-15T23:30:00Z')), false, 'while it runs');
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-16T01:00:00Z')), true, 'three hours on');
 });
 
 test('should keep a date-only meetup upcoming for the whole of its day', () => {
@@ -118,9 +118,9 @@ test('should keep a date-only meetup upcoming for the whole of its day', () => {
   assert.equal(isAllDayMeetup(data), true);
   assert.equal(meetupEndsAt(data).toISOString(), '2026-05-16T04:00:00.000Z');
   // 8 PM the evening before, when it used to flip to "Past".
-  assert.equal(isPastMeetup(data, new Date('2026-05-15T00:00:00Z')), false);
-  assert.equal(isPastMeetup(data, new Date('2026-05-16T03:59:00Z')), false, '11:59 PM that day');
-  assert.equal(isPastMeetup(data, new Date('2026-05-16T04:00:00Z')), true, 'midnight');
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-15T00:00:00Z')), false);
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-16T03:59:00Z')), false, '11:59 PM that day');
+  assert.equal(isPastMeetup(data, Date.parse('2026-05-16T04:00:00Z')), true, 'midnight');
   // A day the clocks change is 23 or 25 hours long.
   assert.equal(meetupEndsAt(meetup('2026-03-08')).toISOString(), '2026-03-09T04:00:00.000Z');
   assert.equal(meetupEndsAt(meetup('2026-11-01')).toISOString(), '2026-11-02T05:00:00.000Z');
@@ -156,7 +156,7 @@ test('should decide in the browser what the build would', () => {
   const data = meetup('2026-05-15T18:00');
   const endsAt = meetupEndsAt(data).toISOString();
   for (const now of ['2026-05-15T22:00:00Z', '2026-05-16T00:59:59Z', '2026-05-16T01:00:00Z', '2026-06-01T00:00:00Z']) {
-    assert.equal(meetupHasEnded(endsAt, Date.parse(now)), isPastMeetup(data, new Date(now)), now);
+    assert.equal(meetupHasEnded(endsAt, Date.parse(now)), isPastMeetup(data, Date.parse(now)), now);
   }
   // A missing or mangled attribute leaves the page as built.
   assert.equal(meetupHasEnded(undefined, Date.now()), false);
