@@ -1,19 +1,51 @@
 /**
  * Helpers for the troubleshooter at /troubleshooting/, shared by the content
- * schema, the page, its browser script and the tests. Plain JS for the same
- * reason as href.ts: `npm test` imports it directly. Nothing here touches the DOM or the file system.
+ * schema, the page, its browser script and the tests. Nothing here touches
+ * the DOM or the file system.
  *
  * A flow is one starting problem ("I can't see any other nodes"): a JSON file
  * in src/content/troubleshooting/ holding a list of steps that point at each
  * other by id.
- *
- * @typedef {{ label: string, href: string }} FlowLink
- * @typedef {{ type: 'question', id: string, question: string, help?: string, yes: string, no: string }} QuestionStep
- * @typedef {{ type: 'fix', id: string, title: string, body: string, steps?: string[], links?: FlowLink[], next?: string }} FixStep
- * @typedef {{ type: 'ask', id: string, title: string, body: string, include: string[] }} AskStep
- * @typedef {QuestionStep | FixStep | AskStep} FlowStep
- * @typedef {{ start: string, steps: FlowStep[] }} Flow
  */
+
+export interface FlowLink {
+  label: string;
+  href: string;
+}
+
+export interface QuestionStep {
+  type: 'question';
+  id: string;
+  question: string;
+  help?: string | undefined;
+  yes: string;
+  no: string;
+}
+
+export interface FixStep {
+  type: 'fix';
+  id: string;
+  title: string;
+  body: string;
+  steps?: string[] | undefined;
+  links?: FlowLink[] | undefined;
+  next?: string | undefined;
+}
+
+export interface AskStep {
+  type: 'ask';
+  id: string;
+  title: string;
+  body: string;
+  include: string[];
+}
+
+export type FlowStep = QuestionStep | FixStep | AskStep;
+
+export interface Flow {
+  start: string;
+  steps: FlowStep[];
+}
 
 /** Where the troubleshooter lives on the site. */
 export const TROUBLESHOOTING_PATH = '/troubleshooting/';
@@ -23,20 +55,14 @@ const SEPARATOR = '--';
 /**
  * The id a step has on the page. Flow and step ids are single-hyphenated
  * slugs, so the double hyphen cannot appear inside either.
- *
- * @param {string} flowId
- * @param {string} stepId
  */
-export const stepAnchor = (flowId, stepId) => `${flowId}${SEPARATOR}${stepId}`;
+export const stepAnchor = (flowId: string, stepId: string): string => `${flowId}${SEPARATOR}${stepId}`;
 
 /**
  * Split a URL fragment into the flow and step it names. A bare flow id means
- * "that flow, from its first question".
- *
- * @param {string} hash With or without the leading `#`.
- * @returns {{ flowId: string, stepId: string | null } | null}
+ * "that flow, from its first question". `hash` may have the leading `#` or not.
  */
-export function parseAnchor(hash) {
+export function parseAnchor(hash: string): { flowId: string; stepId: string | null } | null {
   let anchor = hash.startsWith('#') ? hash.slice(1) : hash;
   try {
     anchor = decodeURIComponent(anchor);
@@ -51,13 +77,8 @@ export function parseAnchor(hash) {
   return flowId && stepId ? { flowId, stepId } : null;
 }
 
-/**
- * The ids a step can lead to.
- *
- * @param {FlowStep} step
- * @returns {string[]}
- */
-export function stepTargets(step) {
+/** The ids a step can lead to. */
+export function stepTargets(step: FlowStep): string[] {
   if (step.type === 'question') return [step.yes, step.no];
   if (step.type === 'fix' && step.next) return [step.next];
   return [];
@@ -71,14 +92,10 @@ export function stepTargets(step) {
  * A flow has to be a tree that only ever moves forward. A loop would leave a
  * visitor going round in circles, and a step nothing leads to is content
  * nobody can reach.
- *
- * @param {Flow} flow
- * @returns {string[]}
  */
-export function validateFlow(flow) {
-  const errors = [];
-  /** @type {Map<string, FlowStep>} */
-  const byId = new Map();
+export function validateFlow(flow: Flow): string[] {
+  const errors: string[] = [];
+  const byId = new Map<string, FlowStep>();
 
   for (const step of flow.steps) {
     if (byId.has(step.id)) errors.push(`Two steps share the id "${step.id}". Every step needs its own.`);
@@ -101,11 +118,10 @@ export function validateFlow(flow) {
   // One depth-first pass from the first step. `open` holds the chain of steps
   // that led here, so meeting one of them again is a loop. Each step is walked
   // once however many paths join at it.
-  const reached = new Set();
-  const open = new Set();
-  const looping = new Set();
-  /** @param {string} id */
-  const walk = (id) => {
+  const reached = new Set<string>();
+  const open = new Set<string>();
+  const looping = new Set<string>();
+  const walk = (id: string) => {
     if (open.has(id)) {
       looping.add(id);
       return;
@@ -138,13 +154,10 @@ export function validateFlow(flow) {
  * "Start over", or a reload. Anything else - a link someone was sent - starts a
  * new trail, because the answers that would have led there are unknown.
  *
- * @param {string[]} trail Step ids, oldest first.
- * @param {string} target
- * @param {string[]} reachable Ids the last step on the trail leads to.
- * @param {string[]} [known] The path last taken through this flow.
- * @returns {string[]}
+ * `trail` is step ids, oldest first; `reachable` the ids the last step on the
+ * trail leads to; `known` the path last taken through this flow.
  */
-export function nextTrail(trail, target, reachable, known = []) {
+export function nextTrail(trail: string[], target: string, reachable: string[], known: string[] = []): string[] {
   const at = trail.indexOf(target);
   if (at !== -1) return trail.slice(0, at + 1);
   if (trail.length > 0 && reachable.includes(target)) return [...trail, target];
@@ -156,20 +169,16 @@ export function nextTrail(trail, target, reachable, known = []) {
 /**
  * The step the "Back" control leads to: the one before the current step, or
  * null on the first step of a trail, where there is nothing to go back to.
- *
- * @param {string[]} trail Step ids, oldest first.
- * @returns {string | null}
+ * `trail` is step ids, oldest first.
  */
-export const previousStep = (trail) => (trail.length > 1 ? trail[trail.length - 2] : null);
+export const previousStep = (trail: string[]): string | null => trail.at(-2) ?? null;
 
 /**
  * The page title while a step is on screen, so each step has its own name in
- * the tab, the history list and a screen reader's announcement.
- *
- * @param {string} pageTitle The page's own title, e.g. "Troubleshooting | CHS Mesh".
- * @param {string | null | undefined} stepTitle
+ * the tab, the history list and a screen reader's announcement. `pageTitle` is
+ * the page's own title, e.g. "Troubleshooting | CHS Mesh".
  */
-export const stepPageTitle = (pageTitle, stepTitle) => {
+export const stepPageTitle = (pageTitle: string, stepTitle: string | null | undefined): string => {
   const step = stepTitle?.trim();
   return step ? `${step} - ${pageTitle}` : pageTitle;
 };
@@ -178,12 +187,8 @@ export const stepPageTitle = (pageTitle, stepTitle) => {
  * The path to remember after the trail changed: the new trail, unless it is
  * just the start of the remembered one (the visitor went back and may yet go
  * forward again).
- *
- * @param {string[]} known
- * @param {string[]} trail
- * @returns {string[]}
  */
-export function rememberPath(known, trail) {
+export function rememberPath(known: string[], trail: string[]): string[] {
   const isPrefix = trail.length <= known.length && trail.every((id, index) => known[index] === id);
   return isPrefix ? known : trail;
 }

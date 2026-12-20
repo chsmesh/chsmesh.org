@@ -5,8 +5,7 @@
 
 const DESKTOP_QUERY = '(min-width: 1024px)'; // Tailwind `lg`, where the menu button disappears
 
-/** @param {Window} [win] */
-export function setUpMobileMenu(win = window) {
+export function setUpMobileMenu(win: Window & typeof globalThis = window) {
   const doc = win.document;
 
   const getMenu = () => {
@@ -17,8 +16,7 @@ export function setUpMobileMenu(win = window) {
 
   const isOpen = () => getMenu()?.button.getAttribute('aria-expanded') === 'true';
 
-  /** @param {boolean} open @param {{ returnFocus?: boolean }} [options] */
-  function setOpen(open, { returnFocus = false } = {}) {
+  function setOpen(open: boolean, { returnFocus = false }: { returnFocus?: boolean } = {}) {
     const parts = getMenu();
     if (!parts) return;
     const { button, menu } = parts;
@@ -29,8 +27,7 @@ export function setUpMobileMenu(win = window) {
     if (returnFocus) button.focus();
   }
 
-  /** @param {EventTarget | null} node */
-  const inHeader = (node) => node instanceof win.Node && Boolean(getMenu()?.button.closest('header')?.contains(node));
+  const inHeader = (node: EventTarget | null) => node instanceof win.Node && Boolean(getMenu()?.button.closest('header')?.contains(node));
 
   doc.addEventListener('click', (event) => {
     const target = event.target instanceof win.Element ? event.target : null;

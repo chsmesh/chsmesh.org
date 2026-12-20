@@ -2,8 +2,6 @@ import { normalizeHref } from './href.ts';
 
 export type SiteLinks = Record<string, string>;
 
-export { normalizeHref };
-
 const TOKEN_PREFIX = '@links.';
 
 /**

@@ -1,4 +1,6 @@
+import type { RehypePlugins } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
+import type { GlossaryTerm } from './glossary.ts';
 import { rehypeCanonicalLinks } from './rehypeCanonicalLinks.ts';
 import { rehypeGlossaryLinks } from './rehypeGlossaryLinks.ts';
 import { rehypeResourceBody } from './rehypeResourceBody.ts';
@@ -20,12 +22,8 @@ import { rehypeTableScroll } from './rehypeTableScroll.ts';
  * This list is for `.md` files. `rehype-raw` rejects the JSX nodes of an MDX
  * tree unless it is told to pass them through, so it would need that option
  * before the site could adopt MDX.
- *
- * @param {object} [options]
- * @param {import('./glossary.ts').GlossaryTerm[]} [options.glossaryTerms]
- * @returns {any[]}
  */
-export function siteRehypePlugins({ glossaryTerms = [] } = {}) {
+export function siteRehypePlugins({ glossaryTerms = [] }: { glossaryTerms?: GlossaryTerm[] } = {}): RehypePlugins {
   return [
     rehypeRaw,
     // Link the first mention of each glossary term in a guide to /glossary/ -

@@ -6,39 +6,40 @@
 // build, so there is no platform binary to be missing in the slim Docker
 // build image (the reason astro.config.mjs also avoids `sharp`).
 //
-// Plain .mjs with no Astro imports so test/site/og-image.test.mjs can run it.
+// No Astro imports, so test/site/og-image.test.mjs can run it.
 
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import satori from 'satori';
+import satori, { type SatoriOptions } from 'satori';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
-/**
- * @typedef {object} ShareCardDetail
- * @property {'calendar' | 'pin'} icon
- * @property {string} text
- */
+export interface ShareCardDetail {
+  icon: 'calendar' | 'pin';
+  text: string;
+}
 
-/**
- * @typedef {object} ShareCard
- * @property {string} kind Content type shown in the highlighted badge, e.g. "Guide".
- * @property {string[]} [badges] Further badges, e.g. difficulty and category.
- * @property {string} title
- * @property {string} [description]
- * @property {ShareCardDetail[]} [details] Icon rows, e.g. a meetup's date and venue.
- */
+export interface ShareCard {
+  /** Content type shown in the highlighted badge, e.g. "Guide". */
+  kind: string;
+  /** Further badges, e.g. difficulty and category. */
+  badges?: string[];
+  title: string;
+  description?: string;
+  /** Icon rows, e.g. a meetup's date and venue. */
+  details?: ShareCardDetail[];
+}
 
 // Resolve packages from this file, then from the working directory: Astro
 // bundles this module into its output directory for the build, which need not
 // sit inside the project, while a test may be started from anywhere.
 const resolvers = [createRequire(import.meta.url), createRequire(join(process.cwd(), 'package.json'))];
-const asset = (specifier) => {
-  let failure;
+const asset = (specifier: string): Promise<Buffer> => {
+  let failure: unknown;
   for (const { resolve } of resolvers) {
     try {
       return readFile(resolve(specifier));
@@ -54,7 +55,7 @@ const asset = (specifier) => {
 // accented letters the latin subset lacks (Ł, Š, ő). It needs a family name
 // of its own: Satori uses one font per name and weight, and falls back glyph
 // by glyph only across differently named fonts.
-const FONT_FILES = [
+const FONT_FILES: [name: string, file: string, weight: 400 | 700][] = [
   ['Inter', 'inter-latin-400-normal', 400],
   ['Inter', 'inter-latin-700-normal', 700],
   ['Inter Ext', 'inter-latin-ext-400-normal', 400],
@@ -68,28 +69,33 @@ const FONT_FILES = [
 const UNSUPPORTED = /[^\u0020-\u007E\u00A0-\u02FF\u1E00-\u1E9F\u1EF2-\u1EFF\u2010-\u2027\u2030-\u205E\u20A0-\u20C0\u2113\u2122\u2191\u2193\u2212\u2215]/gu;
 
 /** Card text reduced to what the bundled fonts can draw. */
-export const cardText = (text) => text.normalize('NFC').replace(UNSUPPORTED, ' ').replace(/\s+/g, ' ').trim();
+export const cardText = (text: string): string => text.normalize('NFC').replace(UNSUPPORTED, ' ').replace(/\s+/g, ' ').trim();
 
 // resvg's WebAssembly module can be initialised once per process, and it
 // outlives this module when `astro dev` reloads an edit - hence globalThis.
 const WASM_READY = Symbol.for('chsmesh.resvgWasm');
+const wasmHolder = globalThis as typeof globalThis & { [WASM_READY]?: Promise<void> };
 const initResvg = () =>
-  (globalThis[WASM_READY] ??= asset('@resvg/resvg-wasm/index_bg.wasm')
+  (wasmHolder[WASM_READY] ??= asset('@resvg/resvg-wasm/index_bg.wasm')
     .then((wasm) => initWasm(wasm))
     .catch((error) => {
-      delete globalThis[WASM_READY];
+      delete wasmHolder[WASM_READY];
       throw error;
     }));
 
-let fonts;
+type Font = SatoriOptions['fonts'][number];
+
+let fonts: Promise<Font[]> | undefined;
 const loadFonts = () =>
   (fonts ??= Promise.all(
-    FONT_FILES.map(async ([name, file, weight]) => ({
-      name,
-      data: await asset(`@fontsource/inter/files/${file}.woff`),
-      weight,
-      style: 'normal',
-    })),
+    FONT_FILES.map(
+      async ([name, file, weight]): Promise<Font> => ({
+        name,
+        data: await asset(`@fontsource/inter/files/${file}.woff`),
+        weight,
+        style: 'normal',
+      }),
+    ),
   ).catch((error) => {
     fonts = undefined;
     throw error;
@@ -102,15 +108,21 @@ const SECONDARY_800 = '#075985';
 const ACCENT_300 = '#fcd34d';
 const ACCENT_900 = '#78350f';
 const WHITE = '#ffffff';
-const white = (alpha) => `rgba(255, 255, 255, ${alpha})`;
+const white = (alpha: number) => `rgba(255, 255, 255, ${alpha})`;
 
 // Satori takes React-style element objects; this saves a JSX toolchain.
-const h = (type, props = {}, ...children) => ({
+interface CardNode {
+  type: string;
+  props: Record<string, unknown>;
+}
+type Child = CardNode | string;
+
+const h = (type: string, props: Record<string, unknown> = {}, ...children: Child[]): CardNode => ({
   type,
   props: { ...props, children: children.length === 1 ? children[0] : children },
 });
 
-const ICON_PATHS = {
+const ICON_PATHS: Record<ShareCardDetail['icon'] | 'logo', string[]> = {
   calendar: ['M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
   pin: [
     'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z',
@@ -120,7 +132,7 @@ const ICON_PATHS = {
   logo: ['M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14'],
 };
 
-const icon = (name, size, color) =>
+const icon = (name: keyof typeof ICON_PATHS, size: number, color: string) =>
   h(
     'svg',
     {
@@ -139,7 +151,7 @@ const icon = (name, size, color) =>
   );
 
 // The concentric "signal" rings of the default public/og-image.png.
-const ring = (diameter) =>
+const ring = (diameter: number) =>
   h('div', {
     style: {
       position: 'absolute',
@@ -153,7 +165,7 @@ const ring = (diameter) =>
     },
   });
 
-const badge = (label, highlighted) =>
+const badge = (label: string, highlighted: boolean) =>
   h(
     'div',
     {
@@ -174,13 +186,12 @@ const badge = (label, highlighted) =>
 
 // Satori clamps text only on a block element. break-word keeps one very long
 // word (a URL, a snake_case name) inside the column.
-const clamped = (text, lines, style) =>
+const clamped = (text: string, lines: number, style: Record<string, unknown>) =>
   h('div', { style: { display: 'block', lineClamp: lines, wordBreak: 'break-word', ...style } }, cardText(text));
 
-const titleSize = (title) => (title.length <= 26 ? 80 : title.length <= 48 ? 66 : 56);
+const titleSize = (title: string) => (title.length <= 26 ? 80 : title.length <= 48 ? 66 : 56);
 
-/** @param {ShareCard} card */
-function cardElement({ kind, badges = [], title, description, details = [] }) {
+function cardElement({ kind, badges = [], title, description, details = [] }: ShareCard): CardNode {
   return h(
     'div',
     {
@@ -275,18 +286,14 @@ function cardElement({ kind, badges = [], title, description, details = [] }) {
  * Short fingerprint of a card's content, for a `?v=` on its image URL. Chat
  * and social apps cache a share image by URL, so without it a rescheduled
  * meetup would keep showing its old date on links.
- * @param {ShareCard} card
  */
-export const shareCardVersion = (card) => createHash('sha256').update(JSON.stringify(card)).digest('hex').slice(0, 8);
+export const shareCardVersion = (card: ShareCard): string => createHash('sha256').update(JSON.stringify(card)).digest('hex').slice(0, 8);
 
 /**
  * Rasterize an SVG that needs no fonts to a PNG `width` pixels wide. Also used
  * for the app icons (src/utils/appIcons.ts).
- * @param {string} svg
- * @param {number} width
- * @returns {Promise<Uint8Array<ArrayBuffer>>}
  */
-export async function svgToPng(svg, width) {
+export async function svgToPng(svg: string, width: number): Promise<Uint8Array<ArrayBuffer>> {
   await initResvg();
   const resvg = new Resvg(svg, { fitTo: { mode: 'width', value: width } });
   try {
@@ -298,13 +305,11 @@ export async function svgToPng(svg, width) {
   }
 }
 
-/**
- * Render a share card to a 1200x630 PNG.
- * @param {ShareCard} card
- * @returns {Promise<Uint8Array<ArrayBuffer>>}
- */
-export async function renderShareCard(card) {
-  const svg = await satori(cardElement(card), { width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT, fonts: await loadFonts() });
+/** Render a share card to a 1200x630 PNG. */
+export async function renderShareCard(card: ShareCard): Promise<Uint8Array<ArrayBuffer>> {
+  // Satori's element type is React's; a CardNode has the same shape.
+  const element = cardElement(card) as unknown as Parameters<typeof satori>[0];
+  const svg = await satori(element, { width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT, fonts: await loadFonts() });
   // Satori draws text as paths, so resvg needs no fonts of its own.
   return svgToPng(svg, OG_IMAGE_WIDTH);
 }

@@ -1,22 +1,24 @@
 /**
  * Glossary helpers shared by `astro.config.mjs`, the `/glossary/` page and the
- * tests. Plain JS for the same reason as href.ts: `npm test` imports it
- * directly.
+ * tests.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * @typedef {object} GlossaryTerm
- * @property {string} slug        File name without `.json`; the anchor on /glossary/.
- * @property {string} term        Display name.
- * @property {string} definition  One-sentence definition, shown in the tooltip.
- * @property {string[]} aliases   Other spellings that should link to this entry.
- */
+export interface GlossaryTerm {
+  /** File name without `.json`; the anchor on /glossary/. */
+  slug: string;
+  /** Display name. */
+  term: string;
+  /** One-sentence definition, shown in the tooltip. */
+  definition: string;
+  /** Other spellings that should link to this entry. */
+  aliases: string[];
+}
 
 /** Where an entry lives on the site. */
-export const glossaryHref = (/** @type {string} */ slug) => `/glossary/#${slug}`;
+export const glossaryHref = (slug: string) => `/glossary/#${slug}`;
 
 /**
  * Read the glossary entries straight from disk.
@@ -34,34 +36,32 @@ export const glossaryHref = (/** @type {string} */ slug) => `/glossary/#${slug}`
  *
  * Shape is validated by the `glossary` collection schema in
  * src/content.config.ts (`npm run check` and the build); this only reads.
- *
- * @param {string | URL} dir
- * @returns {GlossaryTerm[]}
  */
-export function loadGlossaryTerms(dir) {
+export function loadGlossaryTerms(dir: string | URL): GlossaryTerm[] {
   const root = dir instanceof URL ? fileURLToPath(dir) : dir;
   if (!fs.existsSync(root)) return [];
 
   return entryFiles(root)
     .sort()
-    .map((name) => {
+    .map((name): GlossaryTerm => {
       const file = path.join(root, name);
-      let data;
+      let data: unknown;
       try {
         data = JSON.parse(fs.readFileSync(file, 'utf8'));
       } catch (error) {
         // This runs while astro.config.mjs loads, before Astro can report a
         // bad content file itself - so name the file here.
-        throw new Error(`Glossary entry ${file} is not valid JSON: ${/** @type {Error} */ (error).message}`);
+        throw new Error(`Glossary entry ${file} is not valid JSON: ${(error as Error).message}`);
       }
       if (!data || typeof data !== 'object' || Array.isArray(data)) {
         throw new Error(`Glossary entry ${file} must be a JSON object.`);
       }
+      const { term, definition, aliases } = data as Record<string, unknown>;
       return {
         slug: name.slice(0, -'.json'.length),
-        term: String(data.term ?? ''),
-        definition: String(data.definition ?? ''),
-        aliases: Array.isArray(data.aliases) ? data.aliases.map(String) : [],
+        term: String(term ?? ''),
+        definition: String(definition ?? ''),
+        aliases: Array.isArray(aliases) ? aliases.map(String) : [],
       };
     })
     .filter((entry) => entry.term);
@@ -71,13 +71,9 @@ export function loadGlossaryTerms(dir) {
  * Every entry file under `root`, as a path relative to it with forward
  * slashes. Follows the collection's glob: a file whose name starts with an
  * underscore is a draft, and hidden folders are not searched.
- *
- * @param {string} root
- * @param {string} [prefix]
- * @returns {string[]}
  */
-function entryFiles(root, prefix = '') {
-  const found = [];
+function entryFiles(root: string, prefix = ''): string[] {
+  const found: string[] = [];
   for (const item of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
     const relative = prefix + item.name;
     if (item.isDirectory()) {
@@ -92,33 +88,22 @@ function entryFiles(root, prefix = '') {
 /**
  * The text the search box on /glossary/ looks through for one entry: its
  * name, its other names and its short definition, lower-cased.
- *
- * @param {{ term: string, definition: string, aliases?: string[] }} entry
- * @returns {string}
  */
-export function glossarySearchText(entry) {
+export function glossarySearchText(entry: { term: string; definition: string; aliases?: string[] }): string {
   return [entry.term, ...(entry.aliases ?? []), entry.definition].join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**
  * The letter an entry is filed under on the A-Z page. Anything that does not
  * start with a letter (a term such as "915 MHz") goes under "#".
- *
- * @param {string} term
- * @returns {string}
  */
-export function glossaryLetter(term) {
+export function glossaryLetter(term: string): string {
   const first = term.trim().charAt(0).toUpperCase();
   return /^[A-Z]$/.test(first) ? first : '#';
 }
 
-/**
- * Split an entry's `explanation` into paragraphs on blank lines.
- *
- * @param {string} text
- * @returns {string[]}
- */
-export function glossaryParagraphs(text) {
+/** Split an entry's `explanation` into paragraphs on blank lines. */
+export function glossaryParagraphs(text: string): string[] {
   return text
     .split(/\n\s*\n/)
     .map((p) => p.trim())

@@ -2,7 +2,8 @@
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true
+    "noImplicitOverride": true,
+    "erasableSyntaxOnly": true
   },
   "include": [".astro/types.d.ts", "**/*"],
   "exclude": ["dist", "dist-fixtures"]

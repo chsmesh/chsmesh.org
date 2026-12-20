@@ -1,20 +1,15 @@
 /**
- * Internal-link canonicalization, kept in plain JS (not .ts) so `npm test` can
- * import it directly. It dates from when CI ran the tests on Node 20, which
- * cannot strip types; CI also runs them before `npm run build`, so asserting on `dist/` is not an
- * option either. `allowJs` in the Astro tsconfig lets the .ts callers import
- * this with the JSDoc types below.
+ * Internal-link canonicalization. CI runs the unit tests before
+ * `npm run build`, so they test this module directly instead of asserting on
+ * `dist/`.
  */
 
 /**
  * True for any href that points off-site or within the current page, and so
  * must never be rewritten: absolute URLs, protocol-relative URLs, non-HTTP
  * schemes such as `mailto:` and `tel:`, and bare fragments.
- *
- * @param {string} href
- * @returns {boolean}
  */
-const isExternalHref = (href) =>
+const isExternalHref = (href: string): boolean =>
   href.startsWith('#') || href.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(href);
 
 /**
@@ -33,11 +28,8 @@ const isExternalHref = (href) =>
  * becomes `/guides/#hardware`), and a path whose last segment looks like a file
  * (`/favicon.svg`, `/admin/config.yml`) is left alone - those are real files,
  * not directory-format pages.
- *
- * @param {string} href
- * @returns {string}
  */
-export const normalizeHref = (href) => {
+export const normalizeHref = (href: string): string => {
   if (!href || isExternalHref(href) || !href.startsWith('/')) return href;
 
   // Split the path off from ?query / #fragment so the slash lands before them.

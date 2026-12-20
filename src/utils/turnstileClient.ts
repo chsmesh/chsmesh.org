@@ -7,19 +7,16 @@
 // (security-headers.conf).
 export const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
-/** @type {Promise<void> | undefined} */
-let loading;
+let loading: Promise<void> | undefined;
 
 /**
  * Add the Turnstile script to the page once. Every caller gets the same
  * promise. A failed download (offline, blocked) clears it, so the next
- * interaction with a form tries again.
- *
- * @param {Document} [doc]
- * @returns {Promise<void>} resolves once `window.turnstile` is there
+ * interaction with a form tries again. Resolves once `window.turnstile` is
+ * there.
  */
-export function loadTurnstile(doc = document) {
-  loading ??= new Promise((resolve, reject) => {
+export function loadTurnstile(doc: Document = document): Promise<void> {
+  loading ??= new Promise<void>((resolve, reject) => {
     const script = doc.createElement('script');
     script.src = TURNSTILE_SRC;
     script.addEventListener('load', () => resolve());

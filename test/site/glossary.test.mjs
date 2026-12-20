@@ -78,7 +78,7 @@ test('should follow the link with its definition as a described-by tooltip', () 
   assert.deepEqual(anchor.properties.className, ['glossary-term']);
   // Screen readers get the definition through aria-describedby; a
   // CSS-generated tooltip gave them nothing.
-  assert.equal(anchor.properties.ariaDescribedBy, 'glossary-tip-example-lora');
+  assert.deepEqual(anchor.properties.ariaDescribedBy, ['glossary-tip-example-lora']);
   assert.equal(anchor.properties.dataDefinition, undefined);
 
   assert.equal(tip.tagName, 'span');
@@ -101,7 +101,8 @@ test('should give tooltips ids that stay unique when guides share a page', () =>
   ]);
   for (const tree of [one, two]) {
     for (const anchor of elements(tree).filter((node) => node.tagName === 'a')) {
-      assert.ok(ids.includes(anchor.properties.ariaDescribedBy));
+      assert.equal(anchor.properties.ariaDescribedBy.length, 1);
+      assert.ok(ids.includes(anchor.properties.ariaDescribedBy[0]));
     }
   }
 });
