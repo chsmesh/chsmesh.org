@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * Write dist/version.json: `{"commit":"<sha>"}`, the commit the site was
  * built from. The image build runs it after `astro build` (see Dockerfile),
@@ -23,6 +24,7 @@ export const UNKNOWN = 'unknown';
 /** A full SHA-1 or SHA-256 object name, lower case. */
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
+/** @param {string} file */
 const readOrNull = (file) => {
   try {
     return fs.readFileSync(file, 'utf8');
@@ -53,7 +55,7 @@ export function commitFromGitDir(gitDir) {
 
   for (const line of (readOrNull(path.join(gitDir, 'packed-refs')) ?? '').split('\n')) {
     const [sha, name] = line.trim().split(' ');
-    if (name === ref && COMMIT.test(sha)) return sha;
+    if (sha && name === ref && COMMIT.test(sha)) return sha;
   }
   return null;
 }
@@ -68,7 +70,11 @@ export function resolveCommit({ env = process.env, gitDir } = {}) {
   return (gitDir && commitFromGitDir(gitDir)) || UNKNOWN;
 }
 
-/** The text of version.json. */
+/**
+ * The text of version.json.
+ *
+ * @param {string} commit
+ */
 export const versionJson = (commit) => `${JSON.stringify({ commit })}\n`;
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

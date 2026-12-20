@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * Fail when an `npm install` changed what package-lock.json resolves to.
  *
@@ -31,10 +32,12 @@ export function lockfileChanges(before, after) {
   for (const key of [...new Set([...Object.keys(was), ...Object.keys(now)])].sort()) {
     if (key === '') continue;
     const name = key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length);
-    if (!(key in was)) changes.push(`${name}: ${now[key].version} was added`);
-    else if (!(key in now)) changes.push(`${name}: ${was[key].version} was removed`);
-    else if (FIELDS.some((field) => was[key][field] !== now[key][field])) {
-      changes.push(`${name}: ${was[key].version} became ${now[key].version}`);
+    const old = was[key];
+    const current = now[key];
+    if (!old) changes.push(`${name}: ${current?.version} was added`);
+    else if (!current) changes.push(`${name}: ${old.version} was removed`);
+    else if (FIELDS.some((field) => old[field] !== current[field])) {
+      changes.push(`${name}: ${old.version} became ${current.version}`);
     }
   }
   return changes;

@@ -1,3 +1,4 @@
+// @ts-check
 // Turns a lychee JSON report into a Markdown checklist of the external links
 // lychee skipped: the allowlist in lychee.toml, plus the few hosts lychee
 // never checks (example.com and the like). A person has to open those by hand. Used by `scripts/check-links.sh manual`.
@@ -6,7 +7,11 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// dist/resources/index.html -> /resources/
+/**
+ * dist/resources/index.html -> /resources/
+ *
+ * @param {string} input
+ */
 const pagePath = (input) =>
   '/' + input.replace(/^(.*\/)?dist\//, '').replace(/index\.html$/, '');
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * Stop early when node_modules does not match package-lock.json.
  *
@@ -23,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  * let a corrupt package-lock.json pass.
  *
  * @param {string} file
- * @returns {any}
+ * @returns {unknown}
  */
 export function readJson(file) {
   let text;
@@ -48,8 +49,8 @@ export function readJson(file) {
  */
 export function installProblems(root) {
   return staleInstall(
-    readJson(path.join(root, 'package-lock.json')),
-    readJson(path.join(root, 'node_modules', '.package-lock.json')),
+    /** @type {Parameters<typeof staleInstall>[0]} */ (readJson(path.join(root, 'package-lock.json'))),
+    /** @type {Parameters<typeof staleInstall>[1]} */ (readJson(path.join(root, 'node_modules', '.package-lock.json'))),
   );
 }
 
