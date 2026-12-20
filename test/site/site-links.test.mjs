@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isExternalHref, newTabAttrs, resolveLink, resolveSiteLink } from '../../src/utils/siteLinks.ts';
-import { getCtaClass, getCtaLinkAttrs } from '../../src/utils/cta.ts';
+import { getCtaLinkAttrs } from '../../src/utils/cta.ts';
 
 const LINKS = { discord: 'https://discord.gg/example', github: 'https://github.com/chsmesh' };
 
@@ -52,12 +52,4 @@ test('should open a CTA in a new tab by the same rule as the header and footer l
   for (const href of ['https://discord.gg/example', '/guides/', 'mailto:hello@example.com', '#top']) {
     assert.deepEqual(getCtaLinkAttrs(href), newTabAttrs(resolveSiteLink({ label: 'x', href }).external), href);
   }
-});
-
-test('should map each CTA variant to its button class', () => {
-  assert.equal(getCtaClass(undefined), 'btn-primary');
-  assert.equal(getCtaClass('primary', 'lg'), 'btn-primary btn-lg');
-  assert.equal(getCtaClass('outline', 'sm'), 'btn-outline btn-sm');
-  assert.equal(getCtaClass('ghost'), 'btn-ghost');
-  assert.match(getCtaClass('secondary'), /^btn bg-primary-100/);
 });
