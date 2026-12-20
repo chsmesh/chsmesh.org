@@ -23,6 +23,12 @@ export const DEFAULT_MAX_PACKET_BYTES = 1024 * 1024;
 const MAX_STRING_BYTES = 0xffff;
 // A connection that gets no CONNACK in this time is abandoned and retried.
 const CONNACK_TIMEOUT_MS = 20_000;
+// The keepalive is in seconds. A PINGREQ goes out every half keepalive, and a
+// broker silent for 1.5 keepalives is given up on: the same grace an MQTT
+// 3.1.1 broker gives a silent client.
+const MS_PER_SECOND = 1000;
+const PING_EVERY_KEEPALIVES = 0.5;
+const SILENCE_LIMIT_KEEPALIVES = 1.5;
 
 const CONNACK_ERRORS = {
   1: 'unacceptable protocol version',
@@ -327,15 +333,17 @@ export class MqttSubscriber extends EventEmitter {
   // broker goes silent, and giving up if the CONNACK never comes.
   #watch(socket, lastRx) {
     // PINGREQ at half the keepalive; give up if the broker goes silent.
+    const keepaliveMs = this.keepalive * MS_PER_SECOND;
+    const silenceLimitMs = keepaliveMs * SILENCE_LIMIT_KEEPALIVES;
     const ping = setInterval(() => {
       if (!this.connected) return;
-      if (Date.now() - lastRx() > this.keepalive * 1500) {
+      if (Date.now() - lastRx() > silenceLimitMs) {
         this.emit('error', new Error('broker stopped responding'));
         socket.destroy();
         return;
       }
       socket.write(Buffer.from([TYPE.PINGREQ << 4, 0]));
-    }, (this.keepalive * 1000) / 2);
+    }, keepaliveMs * PING_EVERY_KEEPALIVES);
     ping.unref?.();
     // A connection that never gets its CONNACK is abandoned too.
     const connectTimeout = setTimeout(() => {
