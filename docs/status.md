@@ -187,5 +187,10 @@ set `STATUS_MQTT_PASSWORD` in `.env` to connect.
 
 The service has no dependencies: `services/status/mqtt.mjs` is a minimal MQTT
 3.1.1 subscriber and `services/status/mesh.mjs` decodes just the Meshtastic
-protobuf messages it needs. `test/status/fixtures.json` holds real
+protobuf messages it needs. `store.mjs` keeps the rolling state and builds
+the snapshot from pure helpers: `sanitize.mjs` checks ids, names, positions
+and topics, `links.mjs` holds the gateway-link and relay-credit rules,
+`summary.mjs` builds the rows of the snapshot and `locations.mjs` checks
+the entries of `site-locations.json`. A new module must also be added to the `COPY` line in
+`services/status/Dockerfile`. `test/status/fixtures.json` holds real
 ServiceEnvelopes generated with `@meshtastic/protobufs` 2.8.0.

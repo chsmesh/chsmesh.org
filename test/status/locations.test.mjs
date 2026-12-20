@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cleanLocations, siteIcon, precisionOf, areaRadiusM, MAX_PRECISION } from '../../services/status/locations.mjs';
+import { cleanLocations, checkLocation, siteIcon, precisionOf, areaRadiusM, MAX_PRECISION } from '../../services/status/locations.mjs';
 import { decodeServiceEnvelope } from '../../services/status/mesh.mjs';
 import { createStore, DEFAULTS } from '../../services/status/store.mjs';
 import { loadLocations } from '../../services/status/server.mjs';
@@ -186,4 +186,16 @@ test('a rejected site-locations entry is reported through warn', () => {
     warn: (msg) => warnings.push(msg),
   });
   assert.deepEqual(warnings, ['site-locations.json: !fb5105a5 is outside the region; not shown.']);
+});
+
+test('one entry is checked for kind, coordinate and region, and rounded', () => {
+  const box = { south: 30.5, west: -83.5, north: 35.5, east: -77.5 };
+  assert.deepEqual(checkLocation({ kind: 'both', lat: 32.7812, lon: -79.9311 }, '!e20c4c89', box), { location: { id: '!e20c4c89', kind: 'both', precision: 2, pos: { lat: 32.78, lon: -79.93 } } });
+  assert.deepEqual(checkLocation({ kind: 'router', lat: 32.76, lon: -79.94, precision: 1 }, '!e20c4c89'), { location: { id: '!e20c4c89', kind: 'router', precision: 1, pos: { lat: 32.8, lon: -79.9 } } });
+  assert.match(checkLocation({ kind: 'tower', lat: 32.7, lon: -79.9 }, '!e20c4c89').problem, /kind "tower"; expected one of router, gateway, both/);
+  assert.match(checkLocation({ kind: 'router', lat: 91, lon: -79.9 }, '!e20c4c89').problem, /no valid lat\/lon/);
+  assert.match(checkLocation({ kind: 'router', lat: '32.7', lon: -79.9 }, '!e20c4c89').problem, /no valid lat\/lon/);
+  assert.match(checkLocation({ kind: 'router', lat: 40, lon: -79.9 }, '!e20c4c89', box).problem, /outside the region/);
+  // The region is checked after rounding: 35.504 rounds onto the edge.
+  assert.ok(checkLocation({ kind: 'router', lat: 35.504, lon: -79.9 }, '!e20c4c89', box).location);
 });
