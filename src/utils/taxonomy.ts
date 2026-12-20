@@ -18,8 +18,8 @@ export async function getTaxonomyData(): Promise<TaxonomyData> {
   return entry.data;
 }
 
-export function createLabelMap(items?: TaxonomyItem[]): LabelMap {
-  return (items ?? []).reduce<LabelMap>((acc, item) => {
+export function createLabelMap(items: TaxonomyItem[]): LabelMap {
+  return items.reduce<LabelMap>((acc, item) => {
     acc[item.key] = item.label;
     return acc;
   }, {});

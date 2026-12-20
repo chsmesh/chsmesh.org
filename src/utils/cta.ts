@@ -1,4 +1,11 @@
+import type { z } from 'astro/zod';
+import type { ctaSchema } from '../content.config.ts';
+import { isExternalHref, newTabAttrs } from './siteLinks.ts';
+
 export type CtaSize = 'sm' | 'lg';
+
+/** The button styles an editor can pick for a CTA, as `ctaSchema` allows them. */
+export type CtaVariant = NonNullable<z.infer<typeof ctaSchema>['variant']>;
 
 /**
  * Canonical CTA class builder, shared by every page that renders a `ctaSchema`
@@ -6,7 +13,7 @@ export type CtaSize = 'sm' | 'lg';
  *
  * `size` is optional: omit it to get the unsized base button class.
  */
-export const getCtaClass = (variant?: string, size?: CtaSize): string => {
+export const getCtaClass = (variant?: CtaVariant, size?: CtaSize): string => {
   const sizeClass = size ? ` btn-${size}` : '';
 
   if (variant === 'outline') return `btn-outline${sizeClass}`;
@@ -16,3 +23,10 @@ export const getCtaClass = (variant?: string, size?: CtaSize): string => {
   }
   return `btn-primary${sizeClass}`;
 };
+
+/**
+ * `target` and `rel` for a CTA's resolved href, by the same rule the header
+ * and footer links use (src/utils/siteLinks.ts): a link to another website
+ * opens in a new tab.
+ */
+export const getCtaLinkAttrs = (href: string) => newTabAttrs(isExternalHref(href));

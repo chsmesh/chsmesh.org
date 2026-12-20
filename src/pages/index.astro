@@ -39,7 +39,7 @@ const featuredGuides = allGuides
 // Builds a moderator marked as featured, newest first.
 const featuredBuilds = (await getBuilds()).filter((b) => b.data.featured).slice(0, 3);
 
-const stats = home.stats ?? [];
+const stats = home.stats;
 const features = home.features.map((feature) => ({
   ...feature,
   link: feature.link ? { ...feature.link, href: resolveHref(feature.link.href) } : undefined,

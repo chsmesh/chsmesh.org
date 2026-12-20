@@ -46,6 +46,19 @@ export interface AuthoredLink {
   external?: boolean;
 }
 
+const EXTERNAL_HREF = /^https?:\/\//i;
+
+/** Whether a resolved href points at another website. */
+export const isExternalHref = (href: string): boolean => EXTERNAL_HREF.test(href);
+
+/**
+ * The `target` and `rel` a link gets: an external link opens in a new tab,
+ * without handing the new page a reference back to this one. Spread it onto
+ * the anchor; an internal link gets neither attribute.
+ */
+export const newTabAttrs = (external: boolean): { target?: '_blank'; rel?: 'noopener noreferrer' } =>
+  external ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+
 /**
  * A navigation or footer link ready to render. `external` (opens in a new
  * tab, with the icon) is what the editor ticked; left unset, a link to
@@ -54,5 +67,5 @@ export interface AuthoredLink {
  */
 export const resolveSiteLink = <T extends AuthoredLink>(link: T, links?: SiteLinks): T & { external: boolean } => {
   const href = resolveLink(link.href, links);
-  return { ...link, href, external: link.external ?? /^https?:\/\//i.test(href) };
+  return { ...link, href, external: link.external ?? isExternalHref(href) };
 };

@@ -27,7 +27,6 @@ const TAXONOMY = {
 test('should turn a taxonomy list into a key to label map', () => {
   assert.deepEqual(createLabelMap(TAXONOMY.guideCategories), { hardware: 'Hardware', network: 'The network' });
   assert.deepEqual(createLabelMap([]), {});
-  assert.deepEqual(createLabelMap(undefined), {});
   // A key written twice keeps the later label, as the CMS shows it last.
   assert.deepEqual(createLabelMap([{ key: 'a', label: 'First' }, { key: 'a', label: 'Second' }]), { a: 'Second' });
 });

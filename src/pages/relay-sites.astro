@@ -5,17 +5,16 @@ import SubmissionForm from '../components/SubmissionForm.astro';
 import { hostFormConfig } from '../components/formConfigs';
 import { resolveLink } from '../utils/siteLinks';
 import { getGlobal } from '../utils/global';
-import { getCtaClass } from '../utils/cta';
+import { getCtaClass, getCtaLinkAttrs, type CtaVariant } from '../utils/cta';
 
 const page = await getGlobal('relay-sites', 'relay-sites');
 const site = await getGlobal('site', 'site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
-const resolveCtas = (ctas: { label: string; href: string; variant?: string }[]) =>
+const resolveCtas = (ctas: { label: string; href: string; variant?: CtaVariant }[]) =>
   ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
 
 const heroCtas = resolveCtas(page.hero.ctas);
 const contactCtas = resolveCtas(page.contactCta.ctas);
-const isExternal = (href: string) => href.startsWith('http');
 // Authored as a plain date, so format it in UTC to keep the day it was written as.
 const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
   timeZone: 'UTC',
@@ -129,7 +128,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
       <p class="text-neutral-600 mb-4">{page.contactCta.body}</p>
       <div class="flex flex-wrap justify-center gap-4">
         {contactCtas.map((cta) => (
-          <a href={cta.href} target={isExternal(cta.href) ? '_blank' : undefined} rel={isExternal(cta.href) ? 'noopener noreferrer' : undefined} class={getCtaClass(cta.variant)}>
+          <a href={cta.href} {...getCtaLinkAttrs(cta.href)} class={getCtaClass(cta.variant)}>
             {cta.label}
           </a>
         ))}
