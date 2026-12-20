@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle, stepTargets, validateFlow } from '../../src/utils/troubleshooting.ts';
+import { nextTrail, parseAnchor, previousStep, pathToRemember, stepAnchor, stepPageTitle, stepTargets, validateFlow } from '../../src/utils/troubleshooting.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const flowsDir = path.join(repoRoot, 'src/content/troubleshooting');
@@ -88,10 +88,10 @@ test('should bring back the earlier path when the visitor returns to a step on i
 });
 
 test('should remember the longest path until the visitor takes a different one', () => {
-  assert.deepEqual(rememberPath(['antenna', 'region', 'ask'], ['antenna']), ['antenna', 'region', 'ask']);
-  assert.deepEqual(rememberPath(['antenna', 'region'], ['antenna', 'region', 'ask']), ['antenna', 'region', 'ask']);
-  assert.deepEqual(rememberPath(['antenna', 'region', 'ask'], ['antenna', 'attach']), ['antenna', 'attach']);
-  assert.deepEqual(rememberPath([], ['antenna']), ['antenna']);
+  assert.deepEqual(pathToRemember(['antenna', 'region', 'ask'], ['antenna']), ['antenna', 'region', 'ask']);
+  assert.deepEqual(pathToRemember(['antenna', 'region'], ['antenna', 'region', 'ask']), ['antenna', 'region', 'ask']);
+  assert.deepEqual(pathToRemember(['antenna', 'region', 'ask'], ['antenna', 'attach']), ['antenna', 'attach']);
+  assert.deepEqual(pathToRemember([], ['antenna']), ['antenna']);
 });
 
 test('should check a long flow without walking every path through it', () => {

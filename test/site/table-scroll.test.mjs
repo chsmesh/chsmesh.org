@@ -1,9 +1,9 @@
 // Markdown tables must sit in a scroll box, or a wide one pushes the whole
-// page sideways on a phone - see src/utils/rehypeTableScroll.ts.
+// page sideways on a phone - see src/build/rehypeTableScroll.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.ts';
-import { siteRehypePlugins } from '../../src/utils/rehypePlugins.ts';
+import { rehypeTableScroll } from '../../src/build/rehypeTableScroll.ts';
+import { siteRehypePlugins } from '../../src/build/rehypePlugins.ts';
 import { readStyles } from './support/styles.mjs';
 
 const table = () => ({ type: 'element', tagName: 'table', properties: {}, children: [] });

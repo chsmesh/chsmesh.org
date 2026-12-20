@@ -1,6 +1,6 @@
-// Installed-app icons, built to /icons/<name>.png. See src/utils/appIcons.ts.
+// Installed-app icons, built to /icons/<name>.png. See src/build/appIcons.ts.
 import type { APIRoute, GetStaticPaths } from 'astro';
-import { APP_ICONS, isAppIconName, renderAppIcon } from '../../utils/appIcons.ts';
+import { APP_ICONS, isAppIconName, renderAppIcon } from '../../build/appIcons.ts';
 
 export const getStaticPaths = (() => Object.keys(APP_ICONS).map((name) => ({ params: { name } }))) satisfies GetStaticPaths;
 

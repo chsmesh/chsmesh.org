@@ -5,7 +5,7 @@
 // node, so what was typed into the other rows is never re-rendered, and submit
 // reads the values straight from the inputs. Rows are built with DOM calls,
 // never markup strings, so a label or option from the config is only ever text.
-import { CONTROL_CLASS, type FormField } from './formContract.ts';
+import { CONTROL_CLASS, type FormField } from '../../utils/formContract.ts';
 
 // min-h/min-w-11 = a 44px tap target; the negative margin keeps the word
 // lined up with the fields above it.

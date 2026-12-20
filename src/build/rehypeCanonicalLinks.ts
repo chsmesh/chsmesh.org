@@ -1,5 +1,5 @@
 import type { Root, RootContent } from 'hast';
-import { normalizeHref } from './href.ts';
+import { normalizeHref } from '../utils/href.ts';
 
 /**
  * Rehype plugin: canonicalize internal links written in markdown prose.

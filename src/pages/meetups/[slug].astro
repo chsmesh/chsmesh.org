@@ -4,7 +4,7 @@ import { getCollection, render } from 'astro:content';
 import { getTaxonomyLabels } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
 import { formatMeetupDate, formatMeetupEnd, formatMeetupTime, isAllDayMeetup, isPastMeetup, meetupEndsAt } from '../../utils/meetupDates.ts';
-import { meetupShareCard } from '../../utils/shareCards';
+import { meetupShareCard } from '../../build/shareCards';
 import { meetupEventData } from '../../utils/structuredData.ts';
 
 export async function getStaticPaths() {
@@ -25,7 +25,7 @@ const labels = await getTaxonomyLabels();
 const hasBody = (meetup.body ?? '').trim().length > 0;
 
 // Past or upcoming as of this build. Both states are in the markup, one of
-// them hidden, and src/utils/meetupStatusClient.ts switches them over in the
+// them hidden, and src/client/meetupStatus.ts switches them over in the
 // browser once `data-ends-at` has passed.
 const isPast = isPastMeetup(meetup.data);
 const formattedDate = formatMeetupDate(date);
@@ -193,7 +193,7 @@ const mapsUrl = coordinates
 </Layout>
 
 <script>
-  import { watchMeetups } from '../../utils/meetupStatusClient.ts';
+  import { setUpMeetupStatus } from '../../client/meetupStatus.ts';
 
-  watchMeetups();
+  setUpMeetupStatus();
 </script>

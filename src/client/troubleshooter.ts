@@ -5,7 +5,7 @@
 // The address stays in charge. An answer is still a plain link, so this only
 // reacts to the fragment changing, which keeps the back button, reload and a
 // copied link all working.
-import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle } from './troubleshooting.ts';
+import { nextTrail, parseAnchor, previousStep, pathToRemember, stepAnchor, stepPageTitle } from '../utils/troubleshooting.ts';
 
 const stepsOf = (flow: HTMLElement) => [...flow.querySelectorAll<HTMLElement>('[data-ts-step]')];
 const stepIn = (flow: HTMLElement, id: string) => stepsOf(flow).find((step) => step.dataset.tsStep === id) ?? null;
@@ -45,7 +45,7 @@ function pathMemory(win: Window) {
   }
 
   function remember(flow: HTMLElement, trail: string[]) {
-    const path = rememberPath(known(flow), trail);
+    const path = pathToRemember(known(flow), trail);
     paths.set(flow.id, path);
     try {
       win.sessionStorage.setItem(storageKey(flow.id), JSON.stringify(path));
@@ -116,7 +116,7 @@ function showEverything(root: HTMLElement, problems: HTMLElement, flows: HTMLEle
 }
 
 /** `root` is the element holding the problem list and the flows. */
-export function enhanceTroubleshooter(root: HTMLElement, win: Window = window) {
+export function setUpTroubleshooter({ root, win = window }: { root: HTMLElement; win?: Window }) {
   const doc = win.document;
   const problems = root.querySelector<HTMLElement>('[data-ts-problems]');
   const flows = [...root.querySelectorAll<HTMLElement>('[data-ts-flow]')];

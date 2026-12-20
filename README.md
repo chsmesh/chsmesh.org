@@ -89,8 +89,8 @@ phone's home screen. Nothing is committed for this; `npm run build` writes it:
 | --- | --- |
 | Service worker, `/sw.js` | Written into `dist/` when the build finishes by `src/integrations/offline.ts`, from the worker in `src/sw/service-worker.js` |
 | Web app manifest | `public/manifest.webmanifest` |
-| App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/utils/appIcons.ts`) |
-| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/utils/offlineClient.ts` |
+| App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/build/appIcons.ts`) |
+| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/client/offlineUi.ts` |
 | Page for a URL that was never saved | `src/pages/offline.astro`, copy in `src/content/global/offline.md` |
 
 How it behaves:
@@ -121,7 +121,7 @@ How it behaves:
   unavailable while the browser is offline. `/status/` shows an offline
   notice in place of its numbers and loads them once the connection is back;
   it never gets the "Available offline" badge (`LIVE_ONLY` in
-  `src/utils/offlineClient.ts`).
+  `src/client/offlineUi.ts`).
 
 A new page is saved automatically. To keep one out of the install download,
 add it to `NOT_PRECACHED` in `src/integrations/offline.ts`.
@@ -163,7 +163,7 @@ home page's `pageTitle` does, is used as written.
 Each guide and meetup gets its own share card, so a link pasted into Discord,
 Signal or Facebook shows the guide's title, difficulty and category, or the
 meetup's title, date and time (Charleston time) and venue. The cards are drawn
-at build time by `src/utils/ogImage.ts` (Satori for layout, the WebAssembly
+at build time by `src/build/ogImage.ts` (Satori for layout, the WebAssembly
 build of resvg for the PNG) with the Inter font from `@fontsource/inter`, all
 read from `node_modules`, so the build fetches nothing. Apps cache a share
 image by its URL, so each `og:image` URL ends in a `?v=` fingerprint of the
@@ -204,7 +204,10 @@ redeploy; changing the running container's environment has no effect.
 
 ```
 src/
-├── components/          # Reusable Astro components
+├── build/              # Build-time only: rehype plugins, share image, icon and QR rendering
+├── client/             # Runs in the browser: scripts behind each page's <script> blocks
+│   └── form/           # The submission form's browser modules
+├── components/         # Astro components
 ├── content.config.ts   # Zod schemas and loaders for every collection
 ├── content/
 │   ├── glossary/       # Glossary terms (JSON, one per term) — auto-linked from guides
@@ -220,7 +223,7 @@ src/
 ├── pages/              # Static and dynamic routes
 ├── styles/             # Global Tailwind CSS
 ├── sw/                 # Service worker source (see Offline mode)
-└── utils/              # Helper functions
+└── utils/              # Shared content and data helpers (pages, build and browser)
 services/
 ├── submissions/        # Form submissions and CMS sign-in (see docs/cms-and-submissions.md)
 └── status/             # Collector behind /status (see docs/status.md)
@@ -248,6 +251,73 @@ actually hear, and `/map` redirects there. Fixed infrastructure is listed in
 file of copy per page (`home.md`, `about.md`, `guides.md` and so on). Each
 one carries a `type` field that selects its branch of the discriminated-union
 schema in `src/content.config.ts`.
+
+### Where code lives
+
+`src/` modules are sorted by where they run. Ask which runtimes import a
+module, and put it in the folder for that answer:
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `src/client/` | Code that ships to the browser: modules an Astro `<script>` block imports, and their browser-only helpers. The submission form's modules sit together in `src/client/form/`. | `src/utils/` |
+| `src/build/` | Code that runs only while the site is built and never ships: the rehype plugins (`astro.config.mjs` loads `rehypePlugins.ts`), and the renderers for share images, app icons and QR codes (Satori, resvg, qrcode-generator). | `src/utils/` |
+| `src/utils/` | Everything shared: the content and data helpers that pages and components call while rendering, and any module that more than one runtime imports. | `src/utils/` only |
+
+Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
+imports neither, so a build-only dependency cannot reach the browser bundle
+by way of a shared helper. An Astro `<script>` block is browser code, so it
+may not import `src/build/` either; `test/site/module-layout.test.mjs` checks
+all of this. Astro components stay in `src/components/`, and
+`src/integrations/` keeps its name because Astro calls these hooks
+integrations.
+
+Edge cases:
+
+- **Used by the browser and the build.** A module goes to `src/utils/`.
+  `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
+  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and the
+  handbook page's `<script>`) and `formContract.ts` (`SubmissionForm.astro`
+  and `src/client/form/`) are examples.
+- **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
+  is read only by the pages that render a form, and `glossary.ts` reads its
+  JSON with `node:fs`. A `src/utils/` module with Node imports must never be
+  imported from `src/client/`.
+- **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
+  stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
+  `Layout.astro` can link an icon without loading the renderer.
+  `test/site/offline.test.mjs` fails if `Layout.astro` imports `appIcons` or
+  `ogImage`.
+
+Names in `src/client/`:
+
+- **No `Client` suffix.** The folder already says the module runs in the
+  browser.
+- **Same name as another folder's module.** Name the browser module after
+  what it does instead: `glossaryUi.ts` beside `utils/glossary.ts`,
+  `offlineUi.ts` beside `integrations/offline.ts`, and `statusPage.ts`,
+  `statusPolling.ts` and `statusSummary.ts` for the three parts of the status
+  page. A module may share its name with the one component it drives
+  (`modal.ts` and `Modal.astro`, `form/submissionForm.ts` and
+  `SubmissionForm.astro`).
+
+Browser entry points, the function an Astro `<script>` calls once to attach
+behaviour to the page's markup:
+
+- **Name.** `setUp<Feature>`, for example `setUpTroubleshooter` or
+  `setUpModals`.
+- **Arguments.** One options object. The page comes in through two keys with
+  the same name everywhere: `root`, the markup to work on (default
+  `document`), and `win` (default `window`). Settings and test doubles sit
+  in the same object: `setUpOffline({ enabled })`,
+  `setUpStatusPage({ L, win, fetchSummary })`. An entry point takes only the
+  keys it uses. When it needs one container element rather than the whole
+  page (`setUpTroubleshooter`, `setUpGlossarySearch`), `root` is required,
+  and the `<script>` finds the element and passes it.
+- **Other verbs.** `init*` is a factory that builds one widget and returns
+  its handle (`initPhotoField`, `initDynamicArrayFields`,
+  `initFormTurnstile`). `loadAnalytics` adds a third-party script and
+  `startPolling` is a timer helper. They attach nothing to the markup, so
+  they keep names that say what they do.
 
 ### TypeScript and plain JavaScript
 
@@ -328,7 +398,7 @@ submission form save) is read as exactly that moment. A date on its own
 }
 ```
 The first mention of each term or alias in a guide links to its entry
-automatically (`src/utils/rehypeGlossaryLinks.ts`), with the short definition
+automatically (`src/build/rehypeGlossaryLinks.ts`), with the short definition
 as a hover tooltip. Matching ignores case (except for an alias written in all capitals, which
 must match exactly) and accepts a plural "s"; headings, code and existing links
 are skipped. A file name starting with `_` is treated as a draft. Restart `npm run dev` after editing the
@@ -363,7 +433,7 @@ of the form `#<file name>` sends the visitor to another problem. The schema runs
 build fail when a step leads to an id that does not exist, a path loops, or a
 step cannot be reached. Without JavaScript the page lists every step in file
 order with the answers as links between them; the script in
-`src/utils/troubleshooterClient.ts` narrows that to one step at a time. The
+`src/client/troubleshooter.ts` narrows that to one step at a time. The
 labels around the steps are in `src/content/global/troubleshooting.md`.
 
 ## Deployment
@@ -442,7 +512,7 @@ Related behaviours worth knowing:
 
 ### Analytics
 
-`src/utils/analytics.ts` loads the cookieless Umami tracker from the layout.
+`src/client/analytics.ts` loads the cookieless Umami tracker from the layout.
 It loads only on `chsmesh.org` (so local dev and previews stay out of the
 stats), and is skipped entirely for visitors who send Do Not Track or Global
 Privacy Control. Besides page views it records three events:

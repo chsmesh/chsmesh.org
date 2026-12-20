@@ -1,10 +1,10 @@
-// The browser side of offline reading (src/utils/offlineClient.ts), run
+// The browser side of offline reading (src/client/offlineUi.ts), run
 // against fake `navigator`, `caches` and DOM: the "you are offline" banner,
 // the "saved on this device" badge, and service worker registration.
 // offline.test.mjs and service-worker.test.mjs cover the worker itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageKey, setUpOffline } from '../../src/utils/offlineClient.ts';
+import { pageKey, setUpOffline } from '../../src/client/offlineUi.ts';
 import { FakeDocument, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
 /** Let the promise chains setUpOffline() starts run to the end. */

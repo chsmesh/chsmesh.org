@@ -4,7 +4,7 @@
 // are passed in, so test/site/status-page-client.test.mjs can run it against
 // a fake DOM.
 import type * as Leaflet from 'leaflet';
-import { fetchSummary, renderEach, startPolling } from './statusClient.ts';
+import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
 
 export const SUMMARY_URL = '/api/status/summary';
@@ -38,14 +38,14 @@ const kindLabel = (kind: string) => SITE_KIND[kind] ?? String(kind);
 
 type Options = {
   L: typeof Leaflet;
-  window?: Window;
+  win?: Window;
   /** Resolves to the service's answer, unchecked. */
   fetchSummary?: (url: string) => Promise<unknown>;
   startPolling?: typeof startPolling;
 };
 
 /** Set up the status page and start asking the service. Throws if the page lacks a block it always renders. */
-export function initStatusPage({ L, window: win = window, fetchSummary: fetchAnswer = fetchSummary, startPolling: poll = startPolling }: Options) {
+export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = fetchSummary, startPolling: poll = startPolling }: Options) {
   const doc = win.document;
 
   const required = (selector: string): HTMLElement => {

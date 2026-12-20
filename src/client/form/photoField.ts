@@ -7,11 +7,11 @@
 // the device. The submissions service strips metadata again on its side; it is
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
-import { CONTROL_CLASS } from './formContract.ts';
+import { CONTROL_CLASS } from '../../utils/formContract.ts';
 
 // Longest edge of an uploaded photo, in pixels.
 const MAX_EDGE = 1600;
-// Keep in step with the `photos` field's maxBytes in services/submissions/lib.mjs
+// Keep in step with the `photos` field's maxBytes in SPECS, services/submissions/specs.mjs
 // (test/site/photo-field.test.mjs checks the two).
 export const MAX_BYTES = 1.5 * 1024 * 1024;
 // Tried in order until the encoded photo fits MAX_BYTES.

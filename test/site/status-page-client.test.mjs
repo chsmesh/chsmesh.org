@@ -1,16 +1,16 @@
-// The status page (src/utils/statusPageClient.ts) against a fake DOM, a
+// The status page (src/client/statusPage.ts) against a fake DOM, a
 // stand-in for Leaflet and a fake status service: what each section shows,
 // what happens when one cannot be shown, and the notice shown when the
-// service cannot be reached. Also the summary contract (src/utils/statusSummary.ts).
+// service cannot be reached. Also the summary contract (src/client/statusSummary.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
-import { startPolling } from '../../src/utils/statusClient.ts';
+import { startPolling } from '../../src/client/statusPolling.ts';
 
-const { initStatusPage, ago, RENDERER_NAMES } = await import('../../src/utils/statusPageClient.ts');
-const { isPaused, parseSummary } = await import('../../src/utils/statusSummary.ts');
+const { setUpStatusPage, ago, RENDERER_NAMES } = await import('../../src/client/statusPage.ts');
+const { isPaused, parseSummary } = await import('../../src/client/statusSummary.ts');
 
 const NOW = Date.now();
 const MIN = 60_000;
@@ -160,9 +160,9 @@ function statusPage(t, { replies = [], elsewhere = true, leave = [] } = {}) {
   t.mock.method(console, 'error', (...args) => errors.push(args));
   const asked = [];
   const leaflet = fakeLeaflet();
-  const page = initStatusPage({
+  const page = setUpStatusPage({
     L: leaflet.L,
-    window: win,
+    win,
     fetchSummary: async (url) => {
       asked.push(url);
       const reply = replies.shift();

@@ -3,7 +3,7 @@ import { defineConfig, passthroughImageService } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { unified } from '@astrojs/markdown-remark';
-import { siteRehypePlugins } from './src/utils/rehypePlugins.ts';
+import { siteRehypePlugins } from './src/build/rehypePlugins.ts';
 import { loadGlossaryTerms } from './src/utils/glossary.ts';
 import { HANDBOOK_PATH } from './src/utils/downloads.ts';
 import offline, { OFFLINE_PATH } from './src/integrations/offline.ts';
@@ -35,7 +35,7 @@ export default defineConfig({
     // The rehype plugins below need the unified (remark/rehype) processor, not
     // Astro's default one.
     processor: unified({
-      // See src/utils/rehypePlugins.ts for the list and its order.
+      // See src/build/rehypePlugins.ts for the list and its order.
       rehypePlugins: siteRehypePlugins({ glossaryTerms }),
     }),
     // The default theme (github-dark) draws comments at 3.05:1, below WCAG AA.

@@ -1,7 +1,7 @@
 import type { CollectionEntry } from 'astro:content';
-import { formatMeetupDateTime } from './meetupDates.ts';
+import { formatMeetupDateTime } from '../utils/meetupDates.ts';
 import { shareCardVersion, type ShareCard } from './ogImage.ts';
-import type { TaxonomyLabels } from './taxonomy';
+import type { TaxonomyLabels } from '../utils/taxonomy';
 
 /**
  * What a page and its share image endpoint both need: the image's URL path

@@ -341,7 +341,7 @@ export const resourceFormConfig: FormConfig = {
 };
 
 // The form on /builds/, and the one that uploads files. Photos are re-encoded
-// in the browser (src/components/photoField.ts) and stripped of metadata again
+// in the browser (src/client/form/photoField.ts) and stripped of metadata again
 // by the service, so a photo's embedded GPS position is never published.
 export const buildFormConfig: FormConfig = {
   id: 'build-form',

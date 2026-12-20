@@ -180,7 +180,7 @@ test('components and pages do not hard-code colours', () => {
     // Toolbar colours: a <meta> cannot read a CSS variable.
     ['src/layouts/Layout.astro', /<meta name="theme-color"/],
     // The white a transparent photo is flattened onto before it is uploaded.
-    ['src/components/photoField.ts', /context\.fillStyle = '#ffffff'/],
+    ['src/client/form/photoField.ts', /context\.fillStyle = '#ffffff'/],
   ];
   const files = [];
   const walk = (dir) => {
@@ -190,7 +190,7 @@ test('components and pages do not hard-code colours', () => {
       else if (/\.(astro|ts|mjs)$/.test(entry.name)) files.push(relative(root, path).replaceAll('\\', '/'));
     }
   };
-  for (const dir of ['src/components', 'src/layouts', 'src/pages']) walk(join(root, dir));
+  for (const dir of ['src/client', 'src/components', 'src/layouts', 'src/pages']) walk(join(root, dir));
 
   const found = [];
   for (const file of files) {
@@ -211,8 +211,8 @@ test('components and pages do not hard-code colours', () => {
 });
 
 test('the status map markers and the Turnstile widget follow the theme', () => {
-  const status = read('src/utils/statusPageClient.ts');
+  const status = read('src/client/statusPage.ts');
   assert.match(status, /className: n\.infrastructure \? 'map-marker map-marker-infra' : 'map-marker'/);
   assert.match(css, /\.map-marker \{\s*stroke: var\(--color-map-marker-ring\);\s*fill: var\(--color-map-marker\);/);
-  assert.match(read('src/components/formTurnstile.ts'), /theme: 'auto'/);
+  assert.match(read('src/client/form/turnstileWidget.ts'), /theme: 'auto'/);
 });

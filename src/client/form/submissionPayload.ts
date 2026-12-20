@@ -1,8 +1,8 @@
 // What SubmissionForm.astro sends: the form's values, reshaped by the rules in
-// its config (src/components/formConfigs.ts). Pure functions, no DOM, so the
+// its config (src/utils/formConfigs.ts). Pure functions, no DOM, so the
 // reshaping can be tested on its own.
 
-import type { DynamicValue, FormField, PayloadRules, TransformRule, TransformType } from './formContract.ts';
+import type { DynamicValue, FormField, PayloadRules, TransformRule, TransformType } from '../../utils/formContract.ts';
 
 type Data = Record<string, unknown>;
 

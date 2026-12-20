@@ -1,11 +1,11 @@
-// Opening and closing a dialog (src/utils/modalClient.ts, behind Modal.astro)
+// Opening and closing a dialog (src/client/modal.ts, behind Modal.astro)
 // against a fake DOM: the `modal:open` event, focus moving in and staying in,
 // Escape and the close controls, the inert page behind, and focus going back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, h, setGlobals } from './support/fake-dom.mjs';
 
-const { initModals, FOCUS_DELAY_MS } = await import('../../src/utils/modalClient.ts');
+const { setUpModals, FOCUS_DELAY_MS } = await import('../../src/client/modal.ts');
 
 /** A page with a header, an opener button and a modal holding a form, as Modal.astro renders it. */
 function page(t, { withForm = true } = {}) {
@@ -39,7 +39,7 @@ function page(t, { withForm = true } = {}) {
     window: { umami: { track: (name, data) => tracked.push([name, data]) } },
     HTMLElement: FakeElement,
   });
-  initModals();
+  setUpModals();
 
   const isOpen = () => !modal.classList.contains('hidden');
   const settle = () => t.mock.timers.tick(FOCUS_DELAY_MS);

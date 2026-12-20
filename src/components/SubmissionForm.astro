@@ -1,7 +1,7 @@
 ---
 import { getGlobal } from '../utils/global';
 import { getTaxonomyData } from '../utils/taxonomy';
-import { CONTROL_CLASS, type FormConfig, type FormField } from './formContract.ts';
+import { CONTROL_CLASS, type FormConfig, type FormField } from '../utils/formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -47,7 +47,7 @@ for (const field of config.fields) {
 const hasRequired = config.fields.some((field) => field.required || field.subFields?.some((sub) => sub.required));
 
 // The trap field's name. Keep in step with HONEYPOT_FIELD in
-// services/submissions/lib.mjs (test/build/forms.test.mjs checks the two).
+// services/submissions/specs.mjs (test/build/forms.test.mjs checks the two).
 // It must not look like anything autofill knows: the service drops a
 // submission that fills it, and tells the sender it went through.
 const honeypotField = 'extra_details';
@@ -351,8 +351,8 @@ const formConfigJson = JSON.stringify({
 <script>
   // Hoisted and bundled by Astro, so it is served as an external file and
   // satisfies `script-src 'self'`.
-  import { initSubmissionForms } from './submissionFormClient.ts';
+  import { setUpSubmissionForms } from '../client/form/submissionForm.ts';
   // Module scripts run deferred, once the document has been parsed, so the
   // forms are already there.
-  initSubmissionForms();
+  setUpSubmissionForms();
 </script>

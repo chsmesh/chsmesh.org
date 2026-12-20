@@ -1,10 +1,10 @@
 // Browser side of SubmissionForm.astro. The component's script is emitted once
-// per page however many forms it renders, so initSubmissionForms() walks
+// per page however many forms it renders, so setUpSubmissionForms() walks
 // every `<script type="application/json" data-form-config>` data block and
 // sets up the form each one describes.
-import { track } from '../utils/analytics.ts';
+import { track } from '../analytics.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
-import { initFormTurnstile, TOKEN_FIELD } from './formTurnstile.ts';
+import { initFormTurnstile, TOKEN_FIELD } from './turnstileWidget.ts';
 import { initPhotoField, type PhotoField } from './photoField.ts';
 import {
   applyPayloadRules,
@@ -15,7 +15,7 @@ import {
   UNEXPECTED_MESSAGE,
   UNREACHABLE_MESSAGE,
 } from './submissionPayload.ts';
-import type { FormConfig } from './formContract.ts';
+import type { FormConfig } from '../../utils/formContract.ts';
 
 // A failure with a message written for the person submitting. `discord`
 // adds a link to the Discord server: for failures that trying again will
@@ -235,7 +235,7 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
 }
 
 /** Set up every submission form on the page from its JSON data block. */
-export function initSubmissionForms(): void {
+export function setUpSubmissionForms(): void {
   document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     let parsed;
     try {

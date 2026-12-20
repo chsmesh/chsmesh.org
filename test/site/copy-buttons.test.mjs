@@ -1,8 +1,8 @@
-// The copy buttons on the mesh settings card (src/utils/copyClient.ts).
+// The copy buttons on the mesh settings card (src/client/copyButtons.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setUpCopyButtons } from '../../src/utils/copyClient.ts';
+import { setUpCopyButtons } from '../../src/client/copyButtons.ts';
 import { readStyles } from './support/styles.mjs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -22,7 +22,7 @@ function fakeCard(dataset) {
 
 test('should leave the buttons hidden where the browser cannot copy', () => {
   const { button, root } = fakeCard({ copy: 'AQ==' });
-  assert.equal(setUpCopyButtons(root, { clipboard: {} }), 0);
+  assert.equal(setUpCopyButtons({ root, clipboard: {} }), 0);
   assert.equal(button.hidden, true);
 });
 
@@ -31,7 +31,7 @@ test('should copy the value, say so, then put the label back', async () => {
   const copied = [];
   const timers = [];
   const clipboard = { writeText: async (text) => void copied.push(text) };
-  assert.equal(setUpCopyButtons(root, { clipboard, setTimeout: (callback) => timers.push(callback) }), 1);
+  assert.equal(setUpCopyButtons({ root, clipboard, setTimeout: (callback) => timers.push(callback) }), 1);
   assert.equal(button.hidden, false);
 
   await button.click();
@@ -51,7 +51,7 @@ test('should say when the browser refuses to copy', async () => {
       throw new Error('denied');
     },
   };
-  setUpCopyButtons(root, { clipboard, setTimeout: () => {} });
+  setUpCopyButtons({ root, clipboard, setTimeout: () => {} });
   await button.click();
   assert.equal(button.textContent, 'Could not copy');
   assert.equal(status.textContent, 'Could not copy');

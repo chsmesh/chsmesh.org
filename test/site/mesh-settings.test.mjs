@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
-import { qrPath } from '../../src/utils/qr.ts';
+import { qrPath } from '../../src/build/qr.ts';
 
 // The same YAML parser the site's build reads the file with.
 const { frontmatter } = parseFrontmatter(readFileSync(new URL('../../src/content/global/mesh.md', import.meta.url), 'utf8'));

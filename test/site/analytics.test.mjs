@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { ANALYTICS_SRC, shouldLoadAnalytics, trackingOptedOut } from '../../src/utils/analytics.ts';
+import { ANALYTICS_SRC, shouldLoadAnalytics, trackingOptedOut } from '../../src/client/analytics.ts';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 
@@ -69,7 +69,7 @@ async function page(t, { hostname = 'chsmesh.org', nav = {} } = {}) {
     t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
   }
   page.copies = (page.copies ?? 0) + 1;
-  const module = await import(`../../src/utils/analytics.ts?copy=${page.copies}`);
+  const module = await import(`../../src/client/analytics.ts?copy=${page.copies}`);
   return { ...module, appended, window: fakes.window };
 }
 

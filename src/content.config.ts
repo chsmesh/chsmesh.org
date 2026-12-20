@@ -678,7 +678,7 @@ const global = defineCollection({
       indexLabel: z.string(),
       // The link at the end of the A-Z bar.
       backToTopLabel: z.string(),
-      // The search box above the list (src/utils/glossaryClient.ts).
+      // The search box above the list (src/client/glossaryUi.ts).
       search: z.object({
         label: z.string(),
         placeholder: z.string(),

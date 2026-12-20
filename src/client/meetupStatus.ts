@@ -123,7 +123,7 @@ const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
  * Reclassify now, again as each meetup on the page ends, and whenever the
  * page comes back from the background or the back/forward cache.
  */
-export function watchMeetups(win: Window = window) {
+export function setUpMeetupStatus({ win = window }: { win?: Window } = {}) {
   const doc = win.document;
   // window.setTimeout returns a number in the browser, not Node's Timeout.
   let timer: number | undefined;
