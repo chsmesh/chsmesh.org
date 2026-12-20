@@ -6,14 +6,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { glossaryLetter, glossarySearchText, loadGlossaryTerms } from '../../src/utils/glossary.mjs';
-import { glossaryMatches } from '../../src/utils/glossaryClient.mjs';
+import { glossaryLetter, glossarySearchText, loadGlossaryTerms } from '../../src/utils/glossary.ts';
+import { glossaryMatches } from '../../src/utils/glossaryClient.ts';
 import rehypeRaw from 'rehype-raw';
-import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
-import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.mjs';
-import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.mjs';
-import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.mjs';
-import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
+import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.ts';
+import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.ts';
+import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.ts';
+import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.ts';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.ts';
 import { readStyles } from './support/styles.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -78,7 +78,7 @@ test('should follow the link with its definition as a described-by tooltip', () 
   assert.deepEqual(anchor.properties.className, ['glossary-term']);
   // Screen readers get the definition through aria-describedby; a
   // CSS-generated tooltip gave them nothing.
-  assert.equal(anchor.properties.ariaDescribedBy, 'glossary-tip-example-lora');
+  assert.deepEqual(anchor.properties.ariaDescribedBy, ['glossary-tip-example-lora']);
   assert.equal(anchor.properties.dataDefinition, undefined);
 
   assert.equal(tip.tagName, 'span');
@@ -101,7 +101,8 @@ test('should give tooltips ids that stay unique when guides share a page', () =>
   ]);
   for (const tree of [one, two]) {
     for (const anchor of elements(tree).filter((node) => node.tagName === 'a')) {
-      assert.ok(ids.includes(anchor.properties.ariaDescribedBy));
+      assert.equal(anchor.properties.ariaDescribedBy.length, 1);
+      assert.ok(ids.includes(anchor.properties.ariaDescribedBy[0]));
     }
   }
 });

@@ -1,7 +1,7 @@
 // The reading order behind a guide's previous / next links and its related list.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { guideNeighbours, relatedGuides, sortGuides } from '../../src/utils/guideOrder.mjs';
+import { guideNeighbours, relatedGuides, sortGuides } from '../../src/utils/guideOrder.ts';
 
 const guide = (id, category, order) => ({ id, data: { category, order } });
 const CATEGORIES = ['getting-started', 'hardware', 'network'];

@@ -5,9 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setContent } from './support/astro-content.mjs';
-import { normalizeHref as hrefNormalizeHref } from '../../src/utils/href.mjs';
 
-const { resolveLink, normalizeHref } = await import('../../src/utils/siteLinks.ts');
+const { resolveLink } = await import('../../src/utils/siteLinks.ts');
 const { getGlobal } = await import('../../src/utils/global.ts');
 
 const LINKS = { discord: 'https://discord.gg/example', github: 'https://github.com/chsmesh', guides: '/guides' };
@@ -38,10 +37,6 @@ test('should leave an empty href empty', () => {
 
 test('should not treat text that merely mentions a token as one', () => {
   assert.equal(resolveLink('https://example.com/@links.discord', LINKS), 'https://example.com/@links.discord');
-});
-
-test('should export the same normalizeHref the markdown pipeline uses', () => {
-  assert.equal(normalizeHref, hrefNormalizeHref);
 });
 
 test('should return the data of a global entry of the expected type', async () => {

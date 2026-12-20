@@ -5,11 +5,11 @@ import MeshSettings from '../../components/MeshSettings.astro';
 import GlossaryTooltips from '../../components/GlossaryTooltips.astro';
 import { getCollection, render } from 'astro:content';
 import { getTaxonomyData, getTaxonomyLabels } from '../../utils/taxonomy';
-import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../utils/guideOrder.mjs';
+import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../utils/guideOrder.ts';
 import { getGlobal } from '../../utils/global';
 import { guideShareCard } from '../../utils/shareCards';
-import { guidePdfHref } from '../../utils/downloads.mjs';
-import { guideArticleData } from '../../utils/structuredData.mjs';
+import { guidePdfHref } from '../../utils/downloads.ts';
+import { guideArticleData } from '../../utils/structuredData.ts';
 
 export async function getStaticPaths() {
   const guides = await getCollection('guides');

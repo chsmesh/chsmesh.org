@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle, stepTargets, validateFlow } from '../../src/utils/troubleshooting.mjs';
+import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle, stepTargets, validateFlow } from '../../src/utils/troubleshooting.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const flowsDir = path.join(repoRoot, 'src/content/troubleshooting');

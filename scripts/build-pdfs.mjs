@@ -22,7 +22,7 @@ import {
   HANDBOOK_PATH,
   HANDBOOK_PDF_NAME,
   guidePdfName,
-} from '../src/utils/downloads.mjs';
+} from '../src/utils/downloads.ts';
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',

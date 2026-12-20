@@ -93,7 +93,7 @@
   margin: 1rem 0;
 }
 
-/* Every markdown table is wrapped in this box by rehypeTableScroll.mjs. A
+/* Every markdown table is wrapped in this box by rehypeTableScroll.ts. A
    table cannot get narrower than its longest words, so on a phone it scrolls
    sideways here instead of widening the whole page. */
 .prose .table-scroll {

@@ -8,10 +8,10 @@ import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
 import { resolveLink } from '../utils/siteLinks';
 import { getCtaClass } from '../utils/cta';
-import { isUpcomingMeetup } from '../utils/meetups';
+import { isUpcomingMeetup } from '../utils/meetupDates.ts';
 import { getBuilds } from '../utils/builds';
-import { appIconHref } from '../utils/appIconPaths.mjs';
-import { organizationData } from '../utils/structuredData.mjs';
+import { appIconHref } from '../utils/appIconPaths.ts';
+import { organizationData } from '../utils/structuredData.ts';
 
 // Get content collections
 const allMeetups = await getCollection('meetups');
@@ -23,12 +23,12 @@ const siteUrl = Astro.site ?? Astro.url.origin;
 
 // Sort and filter. The next three upcoming meetups are shown. Three more are
 // rendered hidden as spares: the page is only rebuilt on a merge, so
-// src/utils/meetupStatusClient.mjs hides a meetup once it has ended and
+// src/utils/meetupStatusClient.ts hides a meetup once it has ended and
 // brings the next one in.
 const MEETUP_SLOTS = 3;
-const now = new Date();
+const nowMs = Date.now();
 const upcomingMeetups = allMeetups
-  .filter((m) => isUpcomingMeetup(m.data, now))
+  .filter((m) => isUpcomingMeetup(m.data, nowMs))
   .sort((a, b) => a.data.date.getTime() - b.data.date.getTime() || a.id.localeCompare(b.id))
   .slice(0, MEETUP_SLOTS * 2);
 

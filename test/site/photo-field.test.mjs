@@ -4,10 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, h, setGlobals } from './support/fake-dom.mjs';
+import { SPECS } from '../../services/submissions/lib.mjs';
 
-const { initPhotoField } = await import('../../src/components/photoField.ts');
-
-const MAX_BYTES = 1.5 * 1024 * 1024;
+const { initPhotoField, MAX_BYTES } = await import('../../src/components/photoField.ts');
 
 /** A stand-in for a File: only what the fake decoder below reads. */
 const file = (name, { width = 4000, height = 3000, bytes = 200_000, broken = false } = {}) => ({ name, width, height, bytes, broken });
@@ -237,4 +236,16 @@ test('should let the visitor remove a photo or make another one the cover', asyn
   assert.equal(ui.list.children.length, 2);
   // The thumbnails are the photos that will be sent, not the originals.
   assert.deepEqual(ui.list.querySelectorAll('img').map((image) => image.src.slice(image.src.indexOf(',') + 1)), [c, b]);
+});
+
+test('should shrink photos to the size limit the submissions service enforces', () => {
+  // The site cannot import services/submissions/lib.mjs (see "Code shared
+  // with the services" in the README), so photoField.ts keeps a copy.
+  const limits = Object.values(SPECS).flatMap((spec) =>
+    Object.values(spec.fields ?? {})
+      .filter((field) => field.type === 'photos')
+      .map((field) => field.maxBytes)
+  );
+  assert.ok(limits.length > 0);
+  for (const limit of limits) assert.equal(MAX_BYTES, limit);
 });

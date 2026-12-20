@@ -9,7 +9,7 @@ import { getCollection } from 'astro:content';
 import { resolveLink } from '../../utils/siteLinks';
 import { getGlobal } from '../../utils/global';
 import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
-import { isPastMeetup } from '../../utils/meetups';
+import { isPastMeetup } from '../../utils/meetupDates.ts';
 
 const allMeetups = await getCollection('meetups');
 const meetupsPage = await getGlobal('meetups', 'meetups');
@@ -23,16 +23,16 @@ const hostCta = {
   ...meetupsPage.host.cta,
   href: resolveHref(meetupsPage.host.cta.href),
 };
-const now = new Date();
+const nowMs = Date.now();
 
 // Separate upcoming and past meetups. A meetup only moves to "past" once its
 // end time has elapsed, so all-day / multi-hour events stay listed while running.
 const upcomingMeetups = allMeetups
-  .filter((m) => !isPastMeetup(m.data, now))
+  .filter((m) => !isPastMeetup(m.data, nowMs))
   .sort((a, b) => a.data.date.getTime() - b.data.date.getTime() || a.id.localeCompare(b.id));
 
 const pastMeetups = allMeetups
-  .filter((m) => isPastMeetup(m.data, now))
+  .filter((m) => isPastMeetup(m.data, nowMs))
   .sort((a, b) => b.data.date.getTime() - a.data.date.getTime() || a.id.localeCompare(b.id));
 ---
 
@@ -48,7 +48,7 @@ const pastMeetups = allMeetups
     </div>
   </Hero>
 
-  <!-- The lists are as of this build; src/utils/meetupStatusClient.mjs moves
+  <!-- The lists are as of this build; src/utils/meetupStatusClient.ts moves
        a meetup from upcoming to past in the browser once it has ended. -->
   <section class="section">
     {/* The gap, not a margin on each block: a block that is hidden, or the

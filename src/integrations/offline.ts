@@ -3,8 +3,9 @@
 // the pages and their hashed /_astro/ files exist to be listed.
 //
 // The worker itself is src/sw/service-worker.js; this module decides what it
-// saves at install and stamps that list with a fingerprint. Plain .mjs with
-// no Astro imports so test/site/offline.test.mjs can run it.
+// saves at install and stamps that list with a fingerprint. No Astro imports
+// beyond a type, so test/site/offline.test.mjs can run it.
+import type { AstroIntegration } from 'astro';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,7 @@ const TEMPLATE = fileURLToPath(new URL('../sw/service-worker.js', import.meta.ur
 const RETIRED_TEMPLATE = fileURLToPath(new URL('../sw/retired-service-worker.js', import.meta.url));
 
 /** Every file under `dir`, as paths relative to it with forward slashes. */
-function walk(dir, prefix = '') {
+function walk(dir: string, prefix = ''): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const relative = prefix + entry.name;
     return entry.isDirectory() ? walk(path.join(dir, entry.name), `${relative}/`) : [relative];
@@ -35,12 +36,10 @@ function walk(dir, prefix = '') {
 /**
  * URLs of the built pages to save at install: every directory with an
  * index.html, minus NOT_PRECACHED. 404.html is not a directory page, so it is
- * left out; an unknown URL offline gets the offline page instead.
- *
- * @param {string[]} files dist-relative paths
- * @returns {string[]}
+ * left out; an unknown URL offline gets the offline page instead. `files` are
+ * dist-relative paths.
  */
-export function precachePages(files) {
+export function precachePages(files: string[]): string[] {
   return files
     .filter((file) => file === 'index.html' || file.endsWith('/index.html'))
     .map((file) => `/${file.slice(0, -'index.html'.length)}`)
@@ -54,7 +53,7 @@ export function precachePages(files) {
 const REVISION_LENGTH = 16;
 
 /** dist-relative path of a URL: "%20" in a link is a space in the file name. */
-const toDistPath = (url) => {
+const toDistPath = (url: string): string => {
   try {
     return decodeURI(url);
   } catch {
@@ -73,16 +72,13 @@ const CONTENT_PHOTO = /^\/_astro\/.*\.(?:png|jpe?g|gif|webp|avif)$/i;
  * hashed /_astro/ scripts and stylesheets, and images and icons from public/.
  * Links to other pages and to PDFs are not followed, and neither are content
  * photos (CONTENT_PHOTO).
- *
- * @param {string} html
- * @returns {string[]}
  */
-export function referencedFiles(html) {
-  const found = new Set();
+export function referencedFiles(html: string): string[] {
+  const found = new Set<string>();
   // Astro writes attributes in double quotes today; single quotes and no
   // quotes are read too, so a change there cannot empty the list unnoticed.
   for (const [, double, single, bare] of html.matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
-    const [, url] = /^(\/[^/?#][^?#]*)/.exec(double ?? single ?? bare) ?? [];
+    const [, url] = /^(\/[^/?#][^?#]*)/.exec(double ?? single ?? bare ?? '') ?? [];
     if (!url) continue;
     if (CONTENT_PHOTO.test(url)) continue;
     if (url.startsWith('/_astro/') || /\.(?:png|jpe?g|gif|svg|webp|avif|ico|webmanifest)$/i.test(url)) {
@@ -93,21 +89,25 @@ export function referencedFiles(html) {
   return [...found];
 }
 
+export interface PrecacheList {
+  urls: string[];
+  revisions: Record<string, string>;
+  version: string;
+  bytes: number;
+}
+
 /**
  * Everything the worker saves at install, the fingerprint of it all, and a
  * revision for each file whose name does not already say what is in it. The
  * version is what tells a browser there is something new; the revisions are
  * what let the worker download only the files that changed.
- *
- * @param {string} distDir
- * @returns {{ urls: string[], revisions: Record<string, string>, version: string, bytes: number }}
  */
-export function precacheList(distDir) {
+export function precacheList(distDir: string): PrecacheList {
   const files = walk(distDir);
   const inDist = new Set(files.map((file) => `/${file}`));
   // URLs stay as the pages write them ("/images/t-beam%20case.png"), since
   // that is what the browser will ask the worker for; files are found decoded.
-  const read = (url) => {
+  const read = (url: string) => {
     const file = toDistPath(url);
     return fs.readFileSync(path.join(distDir, file.endsWith('/') ? `${file}index.html` : file));
   };
@@ -117,9 +117,9 @@ export function precacheList(distDir) {
     throw new Error(`The build has no ${OFFLINE_PATH} page, which the service worker falls back to.`);
   }
 
-  const assets = new Set();
-  const queue = [];
-  const add = (url, from) => {
+  const assets = new Set<string>();
+  const queue: string[] = [];
+  const add = (url: string, from: string) => {
     if (assets.has(url)) return;
     if (!inDist.has(toDistPath(url))) throw new Error(`${from} uses ${url}, which is not in the build.`);
     assets.add(url);
@@ -131,13 +131,14 @@ export function precacheList(distDir) {
   }
   // The manifest is linked from every page; its icons are only named inside it.
   if (assets.has(MANIFEST_PATH)) {
-    for (const icon of JSON.parse(read(MANIFEST_PATH).toString('utf8')).icons ?? []) add(icon.src, MANIFEST_PATH);
+    const manifest: { icons?: { src: string }[] } = JSON.parse(read(MANIFEST_PATH).toString('utf8'));
+    for (const icon of manifest.icons ?? []) add(icon.src, MANIFEST_PATH);
   }
   // Scripts import other chunks and stylesheets pull in images, by file name.
   // Follow those too, or a saved page would load without them.
   const hashed = files.filter((file) => file.startsWith('_astro/')).map((file) => `/${file}`);
   while (queue.length > 0) {
-    const url = queue.pop();
+    const url = queue.pop()!;
     if (!/\.(?:js|css)$/.test(url)) continue;
     const text = read(url).toString('utf8');
     for (const other of hashed) {
@@ -150,8 +151,7 @@ export function precacheList(distDir) {
   // builds a cache of its own instead of writing into the one the worker it
   // replaces is still serving from.
   const hash = createHash('sha256').update(fs.readFileSync(TEMPLATE)).update('\0');
-  /** @type {Record<string, string>} */
-  const revisions = {};
+  const revisions: Record<string, string> = {};
   let bytes = 0;
   for (const url of urls) {
     const body = read(url);
@@ -162,13 +162,11 @@ export function precacheList(distDir) {
   return { urls, revisions, version: hash.digest('hex').slice(0, 12), bytes };
 }
 
-/**
- * The text of sw.js: the injected constants, then the worker.
- *
- * @param {{ urls: string[], version: string, revisions?: Record<string, string> }} precache
- * @param {string} [template]
- */
-export function serviceWorkerSource({ urls, version, revisions = {} }, template = fs.readFileSync(TEMPLATE, 'utf8')) {
+/** The text of sw.js: the injected constants, then the worker. */
+export function serviceWorkerSource(
+  { urls, version, revisions = {} }: Pick<PrecacheList, 'urls' | 'version'> & { revisions?: Record<string, string> },
+  template: string = fs.readFileSync(TEMPLATE, 'utf8')
+): string {
   return [
     `const VERSION = ${JSON.stringify(version)};`,
     `const PRECACHE = ${JSON.stringify(urls)};`,
@@ -180,18 +178,17 @@ export function serviceWorkerSource({ urls, version, revisions = {} }, template 
 }
 
 /** The text of the sw.js that removes the worker from visitors' devices. */
-export const retiredServiceWorkerSource = () => fs.readFileSync(RETIRED_TEMPLATE, 'utf8');
+export const retiredServiceWorkerSource = (): string => fs.readFileSync(RETIRED_TEMPLATE, 'utf8');
 
 /**
- * @param {{ retired?: boolean }} [options] `retired: true` is how offline
- *   reading is switched off. Removing this integration is not enough: the
- *   worker already on a visitor's device would go on serving its saved pages
- *   whenever they are offline, with nothing left to update it. With `retired`
- *   the build writes a sw.js that deletes the saved files and unregisters the
- *   worker (src/sw/retired-service-worker.js). Leave it in place from then on.
- * @returns {import('astro').AstroIntegration}
+ * `retired: true` is how offline reading is switched off. Removing this
+ * integration is not enough: the worker already on a visitor's device would go
+ * on serving its saved pages whenever they are offline, with nothing left to
+ * update it. With `retired` the build writes a sw.js that deletes the saved
+ * files and unregisters the worker (src/sw/retired-service-worker.js). Leave it
+ * in place from then on.
  */
-export default function offline({ retired = false } = {}) {
+export default function offline({ retired = false }: { retired?: boolean } = {}): AstroIntegration {
   return {
     name: 'chsmesh-offline',
     hooks: {

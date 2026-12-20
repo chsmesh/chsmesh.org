@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.ts';
 
 const TERMS = [
   { slug: 'node', term: 'Node', definition: 'One radio.', aliases: [] },

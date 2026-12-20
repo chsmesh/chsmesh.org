@@ -1,21 +1,20 @@
 // The reading order of the guides, and what a guide's page links to from it.
-// Plain JS, with nothing from Astro, so `npm test` can import it directly.
+// Nothing from Astro, so `npm test` can import it directly.
 //
 // The order is the one the guides index and the handbook show: by category as
 // the taxonomy lists them, then by each guide's `order`.
 
-/**
- * @typedef {{ id: string, data: { category: string, order: number } }} GuideLike
- */
+export interface GuideLike {
+  id: string;
+  data: { category: string; order: number };
+}
 
 /**
- * @template {GuideLike} T
- * @param {T[]} guides
- * @param {string[]} categoryOrder Category keys, in the order the taxonomy lists them.
- * @returns {T[]} a sorted copy
+ * A sorted copy of `guides`. `categoryOrder` is the category keys, in the
+ * order the taxonomy lists them.
  */
-export function sortGuides(guides, categoryOrder) {
-  const rank = (/** @type {string} */ key) => {
+export function sortGuides<T extends GuideLike>(guides: T[], categoryOrder: string[]): T[] {
+  const rank = (key: string) => {
     const index = categoryOrder.indexOf(key);
     return index === -1 ? categoryOrder.length : index;
   };
@@ -26,14 +25,12 @@ export function sortGuides(guides, categoryOrder) {
 
 /**
  * The guides before and after one in the reading order. The first guide has no
- * previous one and the last has no next.
- *
- * @template {GuideLike} T
- * @param {T[]} sorted From `sortGuides`.
- * @param {string} id
- * @returns {{ previous: T | undefined, next: T | undefined }}
+ * previous one and the last has no next. `sorted` comes from `sortGuides`.
  */
-export function guideNeighbours(sorted, id) {
+export function guideNeighbours<T extends GuideLike>(
+  sorted: T[],
+  id: string
+): { previous: T | undefined; next: T | undefined } {
   const at = sorted.findIndex((guide) => guide.id === id);
   if (at === -1) return { previous: undefined, next: undefined };
   return { previous: sorted[at - 1], next: sorted[at + 1] };
@@ -42,15 +39,9 @@ export function guideNeighbours(sorted, id) {
 /**
  * Other guides in the same category, starting with the ones that come after
  * this guide. The previous and next guides are left out: the page already
- * links to those.
- *
- * @template {GuideLike} T
- * @param {T[]} sorted From `sortGuides`.
- * @param {string} id
- * @param {number} [limit]
- * @returns {T[]}
+ * links to those. `sorted` comes from `sortGuides`.
  */
-export function relatedGuides(sorted, id, limit = 3) {
+export function relatedGuides<T extends GuideLike>(sorted: T[], id: string, limit = 3): T[] {
   const guide = sorted.find((candidate) => candidate.id === id);
   if (!guide) return [];
   const { previous, next } = guideNeighbours(sorted, id);

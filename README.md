@@ -77,7 +77,7 @@ instead of the downloaded one.
 
 The PDFs use the site's print stylesheet (`src/styles/print.css`), which also makes the browser's own "Print / Save
 as PDF" clean on every page. Add the `no-print` class to anything that should
-stay off paper. File names and URLs live in `src/utils/downloads.mjs`.
+stay off paper. File names and URLs live in `src/utils/downloads.ts`.
 
 ### Offline mode
 
@@ -87,10 +87,10 @@ phone's home screen. Nothing is committed for this; `npm run build` writes it:
 
 | Piece | Where |
 | --- | --- |
-| Service worker, `/sw.js` | Written into `dist/` when the build finishes by `src/integrations/offline.mjs`, from the worker in `src/sw/service-worker.js` |
+| Service worker, `/sw.js` | Written into `dist/` when the build finishes by `src/integrations/offline.ts`, from the worker in `src/sw/service-worker.js` |
 | Web app manifest | `public/manifest.webmanifest` |
-| App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/utils/appIcons.mjs`) |
-| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/utils/offlineClient.mjs` |
+| App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/utils/appIcons.ts`) |
+| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/utils/offlineClient.ts` |
 | Page for a URL that was never saved | `src/pages/offline.astro`, copy in `src/content/global/offline.md` |
 
 How it behaves:
@@ -121,10 +121,10 @@ How it behaves:
   unavailable while the browser is offline. `/status/` shows an offline
   notice in place of its numbers and loads them once the connection is back;
   it never gets the "Available offline" badge (`LIVE_ONLY` in
-  `src/utils/offlineClient.mjs`).
+  `src/utils/offlineClient.ts`).
 
 A new page is saved automatically. To keep one out of the install download,
-add it to `NOT_PRECACHED` in `src/integrations/offline.mjs`.
+add it to `NOT_PRECACHED` in `src/integrations/offline.ts`.
 
 **Removing offline mode.** Deleting the integration is not enough: a worker
 already on a visitor's device keeps serving its saved pages whenever they are
@@ -145,7 +145,7 @@ origin. `public/robots.txt` allows all crawlers and points at that index.
 
 Search engines also get schema.org data (JSON-LD) in the page `<head>`: the
 organization on the home page, an `Event` on each meetup and an `Article` on
-each guide. `src/utils/structuredData.mjs` builds it from the same content
+each guide. `src/utils/structuredData.ts` builds it from the same content
 the page shows. A page's `<title>` is its own title followed by the site name
 from `src/content/global/site.md`; a title that already names the site, as the
 home page's `pageTitle` does, is used as written.
@@ -163,7 +163,7 @@ home page's `pageTitle` does, is used as written.
 Each guide and meetup gets its own share card, so a link pasted into Discord,
 Signal or Facebook shows the guide's title, difficulty and category, or the
 meetup's title, date and time (Charleston time) and venue. The cards are drawn
-at build time by `src/utils/ogImage.mjs` (Satori for layout, the WebAssembly
+at build time by `src/utils/ogImage.ts` (Satori for layout, the WebAssembly
 build of resvg for the PNG) with the Inter font from `@fontsource/inter`, all
 read from `node_modules`, so the build fetches nothing. Apps cache a share
 image by its URL, so each `og:image` URL ends in a `?v=` fingerprint of the
@@ -249,6 +249,34 @@ file of copy per page (`home.md`, `about.md`, `guides.md` and so on). Each
 one carries a `type` field that selects its branch of the discriminated-union
 schema in `src/content.config.ts`.
 
+### TypeScript and plain JavaScript
+
+Modules under `src/` are TypeScript (`.ts`). Node strips the types when it
+loads them, so the unit tests, `astro.config.mjs` and `scripts/*.mjs` import
+them directly with no build step. That only works for erasable syntax: no
+`enum`, `namespace` or constructor parameter properties (`tsconfig.json` sets
+`erasableSyntaxOnly`, so `npm run check` rejects them). Import another module
+with its `.ts` extension.
+
+Plain `.mjs` is kept for files Node runs as entry points, or that are copied
+on their own: `astro.config.mjs`, `scripts/*.mjs` (the Dockerfile copies
+`check-lockfile.mjs` before `npm install`), the tests, and the services under
+`services/`, which are separate Node programs with their own Docker images.
+The service worker (`src/sw/*.js`) is plain JavaScript, because the build
+copies it into `dist/sw.js` as it is.
+
+### Code shared with the services
+
+The site imports one file from `services/`:
+`services/submissions/time-zone.mjs`, the meetup time zone and its date
+helpers, through `src/utils/meetupDates.ts` only. Any other site module
+that needs a zone helper gets it from `meetupDates.ts`. `.dockerignore`
+lets that one file into the site's image build and keeps the rest of
+`services/` out, so a site import of any other service file breaks the
+Docker build. A value the site needs from another service file (the form
+honeypot name, the photo size limit) is copied, with a "keep in step"
+comment and a test that compares the two copies.
+
 ### Adding Content
 
 **Guides**: Create a `.md` file in `src/content/guides/` with frontmatter:
@@ -300,7 +328,7 @@ submission form save) is read as exactly that moment. A date on its own
 }
 ```
 The first mention of each term or alias in a guide links to its entry
-automatically (`src/utils/rehypeGlossaryLinks.mjs`), with the short definition
+automatically (`src/utils/rehypeGlossaryLinks.ts`), with the short definition
 as a hover tooltip. Matching ignores case (except for an alias written in all capitals, which
 must match exactly) and accepts a plural "s"; headings, code and existing links
 are skipped. A file name starting with `_` is treated as a draft. Restart `npm run dev` after editing the
@@ -331,11 +359,11 @@ A `question` leads to one step for yes and another for no. A `fix` is something
 to try; `next` is the check to go on to if it did not help, and a fix without it
 ends the path. An `ask` ends the path with what to put in a Discord post. A link
 of the form `#<file name>` sends the visitor to another problem. The schema runs
-`validateFlow` (`src/utils/troubleshooting.mjs`), so `npm run check` and the
+`validateFlow` (`src/utils/troubleshooting.ts`), so `npm run check` and the
 build fail when a step leads to an id that does not exist, a path loops, or a
 step cannot be reached. Without JavaScript the page lists every step in file
 order with the answers as links between them; the script in
-`src/utils/troubleshooterClient.mjs` narrows that to one step at a time. The
+`src/utils/troubleshooterClient.ts` narrows that to one step at a time. The
 labels around the steps are in `src/content/global/troubleshooting.md`.
 
 ## Deployment
@@ -414,7 +442,7 @@ Related behaviours worth knowing:
 
 ### Analytics
 
-`src/utils/analytics.mjs` loads the cookieless Umami tracker from the layout.
+`src/utils/analytics.ts` loads the cookieless Umami tracker from the layout.
 It loads only on `chsmesh.org` (so local dev and previews stay out of the
 stats), and is skipped entirely for visitors who send Do Not Track or Global
 Privacy Control. Besides page views it records three events:

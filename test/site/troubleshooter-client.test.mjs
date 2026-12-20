@@ -1,11 +1,11 @@
-// The browser side of /troubleshooting/ (src/utils/troubleshooterClient.mjs),
+// The browser side of /troubleshooting/ (src/utils/troubleshooterClient.ts),
 // run against a small fake DOM shaped like the page's markup: a problem list,
 // and per flow its steps, the list of answers so far and nothing else.
 // troubleshooting.test.mjs covers the trail logic the script builds on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enhanceTroubleshooter } from '../../src/utils/troubleshooterClient.mjs';
-import { stepAnchor } from '../../src/utils/troubleshooting.mjs';
+import { enhanceTroubleshooter } from '../../src/utils/troubleshooterClient.ts';
+import { stepAnchor } from '../../src/utils/troubleshooting.ts';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
 
 // radio: power? -yes-> region? -yes-> ask

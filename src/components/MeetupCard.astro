@@ -1,7 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content';
 import { getTaxonomyLabels } from '../utils/taxonomy';
-import { formatMeetupStart, isPastMeetup, meetupEndsAt } from '../utils/meetups';
+import { formatMeetupStart, isPastMeetup, meetupEndsAt } from '../utils/meetupDates.ts';
 
 interface Props {
   meetup: CollectionEntry<'meetups'>;
@@ -14,7 +14,7 @@ const { meetup, featured = false, hidden = false } = Astro.props;
 const { title, date, location, description, rsvpLink, address } = meetup.data;
 
 // Past or upcoming as of this build. Both states are in the markup, one of
-// them hidden, and src/utils/meetupStatusClient.mjs switches them over in the
+// them hidden, and src/utils/meetupStatusClient.ts switches them over in the
 // browser once `data-ends-at` has passed, so a page built before the meetup
 // does not go on calling it upcoming.
 const isPast = isPastMeetup(meetup.data);
@@ -89,7 +89,7 @@ const meetupHref = `/meetups/${meetup.id}/`;
 </article>
 
 <script>
-  import { watchMeetups } from '../utils/meetupStatusClient.mjs';
+  import { watchMeetups } from '../utils/meetupStatusClient.ts';
 
   watchMeetups();
 </script>

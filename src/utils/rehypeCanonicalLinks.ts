@@ -1,4 +1,5 @@
-import { normalizeHref } from './href.mjs';
+import type { Root, RootContent } from 'hast';
+import { normalizeHref } from './href.ts';
 
 /**
  * Rehype plugin: canonicalize internal links written in markdown prose.
@@ -14,16 +15,15 @@ import { normalizeHref } from './href.mjs';
  * markdown pipeline today.
  */
 export function rehypeCanonicalLinks() {
-  /** @param {any} node */
-  const walk = (node) => {
+  const walk = (node: Root | RootContent) => {
     if (node.type === 'element' && node.tagName === 'a') {
-      const href = node.properties?.href;
+      const href = node.properties.href;
       if (typeof href === 'string') {
         node.properties.href = normalizeHref(href);
       }
     }
 
-    for (const child of node.children ?? []) walk(child);
+    if ('children' in node) for (const child of node.children) walk(child);
   };
 
   return walk;

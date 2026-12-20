@@ -26,7 +26,7 @@ function fakeDocument() {
 
 // The module keeps one promise for the page, so each test loads its own copy.
 let copy = 0;
-const load = async () => import(`../../src/utils/turnstileClient.mjs?copy=${copy++}`);
+const load = async () => import(`../../src/utils/turnstileClient.ts?copy=${copy++}`);
 
 test('should add the Turnstile script once, however many forms ask', async () => {
   const { loadTurnstile, TURNSTILE_SRC } = await load();

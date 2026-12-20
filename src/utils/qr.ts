@@ -11,7 +11,7 @@ const QUIET_ZONE = 4;
  * Returns the side length of the symbol in modules, quiet zone included, and
  * the path data for its dark modules on that grid.
  */
-export function qrPath(text) {
+export function qrPath(text: string): { size: number; d: string } {
   // Type 0 picks the smallest symbol that fits. Level M survives a scuffed
   // print or a dim screen without making the code much denser.
   const qr = qrcode(0, 'M');

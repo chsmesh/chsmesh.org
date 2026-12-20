@@ -11,8 +11,8 @@ import GlossaryTooltips from '../components/GlossaryTooltips.astro';
 import { getCollection, render } from 'astro:content';
 import { getGlobal } from '../utils/global';
 import { getTaxonomyData } from '../utils/taxonomy';
-import { glossaryParagraphs } from '../utils/glossary.mjs';
-import { handbookGlossaryId, handbookGuideId, handbookPdfHref } from '../utils/downloads.mjs';
+import { glossaryParagraphs } from '../utils/glossary.ts';
+import { handbookGlossaryId, handbookGuideId, handbookPdfHref } from '../utils/downloads.ts';
 
 const handbook = await getGlobal('handbook', 'handbook');
 const guidesDetail = await getGlobal('guides-detail', 'guides-detail');
@@ -161,7 +161,7 @@ const generated = new Date().toLocaleDateString('en-US', {
   // Where that content is also in this handbook, point the link at the copy
   // here, so it still works offline and inside the PDF. Links to anything the
   // handbook does not contain are left alone.
-  import { handbookAnchor } from '../utils/downloads.mjs';
+  import { handbookAnchor } from '../utils/downloads.ts';
 
   // Every guide brings its own heading ids, and several share "overview" or
   // "next-steps". Prefix them with the chapter's id so each is unique, and

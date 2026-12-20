@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
-import { ANALYTICS_SRC } from '../../src/utils/analytics.mjs';
+import { ANALYTICS_SRC } from '../../src/utils/analytics.ts';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
 const skip = process.env.REQUIRE_DIST ? false : 'checks dist/ - run `npm run build && npm run test:build`';

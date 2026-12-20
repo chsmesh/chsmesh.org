@@ -3,7 +3,7 @@
 // case the build never renders a meetup card, so one is rendered here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, cardText, renderShareCard, shareCardVersion } from '../../src/utils/ogImage.mjs';
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, cardText, renderShareCard, shareCardVersion } from '../../src/utils/ogImage.ts';
 import { pngSize } from '../png.mjs';
 
 const cards = {

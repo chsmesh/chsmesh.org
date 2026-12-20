@@ -11,7 +11,7 @@ import {
   guidePdfHref,
   handbookAnchor,
   handbookPdfHref,
-} from '../../src/utils/downloads.mjs';
+} from '../../src/utils/downloads.ts';
 import { listGuideSlugs, pdfJobs, resolveRequestPath, serveDist } from '../../scripts/build-pdfs.mjs';
 
 function makeDist(t, files) {

@@ -11,8 +11,9 @@ import { CONTROL_CLASS } from './formContract.ts';
 
 // Longest edge of an uploaded photo, in pixels.
 const MAX_EDGE = 1600;
-// Keep in step with the `photos` field's maxBytes in services/submissions/lib.mjs.
-const MAX_BYTES = 1.5 * 1024 * 1024;
+// Keep in step with the `photos` field's maxBytes in services/submissions/lib.mjs
+// (test/site/photo-field.test.mjs checks the two).
+export const MAX_BYTES = 1.5 * 1024 * 1024;
 // Tried in order until the encoded photo fits MAX_BYTES.
 const JPEG_QUALITIES = [0.85, 0.7, 0.55];
 const ALT_MAX = 160;

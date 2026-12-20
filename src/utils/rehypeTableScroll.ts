@@ -1,3 +1,5 @@
+import type { Root, RootContent } from 'hast';
+
 /**
  * Rehype plugin: put every markdown table in its own horizontal scroll box.
  *
@@ -11,15 +13,15 @@
  * less markup, but it strips the table semantics in some screen readers.
  *
  * The tree is walked directly rather than with `unist-util-visit`, for the
- * reason given in rehypeCanonicalLinks.mjs.
+ * reason given in rehypeCanonicalLinks.ts.
  */
 export function rehypeTableScroll() {
-  /** @param {any} node */
-  const walk = (node) => {
-    const children = node.children ?? [];
+  const walk = (node: Root | RootContent) => {
+    if (!('children' in node)) return;
+    const children: RootContent[] = node.children;
 
     for (let i = 0; i < children.length; i += 1) {
-      const child = children[i];
+      const child = children[i]!;
 
       if (child.type === 'element' && child.tagName === 'table') {
         children[i] = {

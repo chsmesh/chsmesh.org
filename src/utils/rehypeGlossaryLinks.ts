@@ -1,4 +1,5 @@
-import { glossaryHref } from './glossary.mjs';
+import type { ElementContent, Properties, Root, RootContent, Text } from 'hast';
+import { glossaryHref, type GlossaryTerm } from './glossary.ts';
 
 /**
  * Rehype plugin: link the first mention of each glossary term in a guide to its
@@ -24,23 +25,21 @@ import { glossaryHref } from './glossary.mjs';
  * Each link is followed by a `<span role="tooltip">` holding the short
  * definition, and names it in `aria-describedby`, so a screen reader announces
  * the definition with the link. src/styles/glossary.css keeps the span
- * hidden until the link is hovered or focused; src/utils/glossaryClient.mjs
+ * hidden until the link is hovered or focused; src/utils/glossaryClient.ts
  * adds Escape to dismiss and a first-tap preview on touch screens. The span's
  * id carries the guide's file name, because the handbook puts several guides
  * on one page.
  *
  * Like rehypeCanonicalLinks, this walks the tree by hand rather than depend on
  * `unist-util-visit`, which is only a transitive dependency.
- *
- * @param {object} [options]
- * @param {import('./glossary.mjs').GlossaryTerm[]} [options.terms]
- * @param {(filePath: string) => boolean} [options.include]
  */
-export function rehypeGlossaryLinks(options = {}) {
+export function rehypeGlossaryLinks(
+  options: { terms?: GlossaryTerm[]; include?: (filePath: string) => boolean } = {}
+) {
   const { terms = [], include = isGuideFile } = options;
 
   /** Lower-cased name -> { name as authored, entry }. A term's own name wins over another entry's alias. */
-  const byName = new Map();
+  const byName = new Map<string, NamedEntry>();
   for (const entry of terms) {
     const name = cleanName(entry.term);
     if (name) byName.set(name.toLowerCase(), { name, entry });
@@ -54,25 +53,22 @@ export function rehypeGlossaryLinks(options = {}) {
 
   const matcher = buildMatcher([...byName.values()]);
 
-  /**
-   * @param {any} tree
-   * @param {any} [file]
-   */
-  return (tree, file) => {
+  return (tree: Root, file?: { path?: string; history?: string[] }) => {
     if (!matcher) return;
     const filePath = file?.path ?? file?.history?.[0] ?? '';
     if (!include(String(filePath))) return;
 
     /** Slugs already linked in this document. */
-    const linked = new Set();
-    const tipPrefix = `glossary-tip-${idPart(guideName(String(filePath)))}-`;
+    const linked = new Set<string>();
+    const tipPrefix = `glossary-tip-${idPart(fileStem(String(filePath)))}-`;
 
-    /** @param {any} node */
-    const walk = (node) => {
-      if (!Array.isArray(node.children)) return;
+    const walk = (node: Root | RootContent) => {
+      if (!('children' in node)) return;
 
-      const next = [];
-      for (const child of node.children) {
+      // Every node the walk reaches is the root or an element, whose children
+      // are all ElementContent apart from the root's doctype, which is kept as is.
+      const next: ElementContent[] = [];
+      for (const child of node.children as ElementContent[]) {
         if (child.type === 'text') {
           next.push(...linkText(child, matcher, linked, tipPrefix));
         } else {
@@ -109,23 +105,22 @@ const SKIPPED_TAGS = new Set([
   'button',
 ]);
 
-/** @param {string} filePath */
-function isGuideFile(filePath) {
+function isGuideFile(filePath: string): boolean {
   return filePath.replaceAll('\\', '/').includes('/src/content/guides/');
 }
 
-/** The guide's file name without its folder or extension. @param {string} filePath */
-function guideName(filePath) {
-  return (filePath.replaceAll('\\', '/').split('/').pop() ?? '').replace(/\.[^.]*$/, '');
+/** File name without its folder or extension. */
+function fileStem(filePath: string): string {
+  const name = filePath.replaceAll('\\', '/').split('/').pop() ?? '';
+  return name.replace(/\.[^.]+$/, '');
 }
 
-/** Make a string safe to use inside an element id. @param {string} value */
-function idPart(value) {
+/** Make a string safe to use inside an element id. */
+function idPart(value: string): string {
   return value.replace(/[^A-Za-z0-9_-]+/g, '-') || 'guide';
 }
 
-/** @param {string} name */
-function cleanName(name) {
+function cleanName(name: string): string {
   return String(name).trim().replace(/\s+/g, ' ');
 }
 
@@ -137,20 +132,26 @@ function cleanName(name) {
 const BEFORE = '(?<![\\p{L}\\p{N}_@])(?<![\\p{L}\\p{N}_][.-])';
 const AFTER = '(?![\\p{L}\\p{N}_@])(?![.-][\\p{L}\\p{N}_])';
 
-/**
- * @typedef {object} NameMatcher
- * @property {import('./glossary.mjs').GlossaryTerm} entry
- * @property {RegExp} at  Sticky: matches this one name at `lastIndex` only.
- */
+interface NamedEntry {
+  name: string;
+  entry: GlossaryTerm;
+}
 
-/**
- * @param {{ name: string, entry: import('./glossary.mjs').GlossaryTerm }[]} names
- * @returns {{ candidates: RegExp, names: NameMatcher[] } | null}
- */
-function buildMatcher(names) {
+interface NameMatcher {
+  entry: GlossaryTerm;
+  /** Sticky: matches this one name at `lastIndex` only. */
+  at: RegExp;
+}
+
+interface Matcher {
+  candidates: RegExp;
+  names: NameMatcher[];
+}
+
+function buildMatcher(names: NamedEntry[]): Matcher | null {
   if (names.length === 0) return null;
 
-  const pattern = (/** @type {string} */ name) =>
+  const pattern = (name: string) =>
     name
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       // Markdown wraps lines, so a two-word term may span a newline.
@@ -172,23 +173,17 @@ function buildMatcher(names) {
   };
 }
 
-/** @param {string} name */
-function isAcronym(name) {
+function isAcronym(name: string): boolean {
   return /\p{Lu}/u.test(name) && !/\p{Ll}/u.test(name);
 }
 
 /**
  * Split one text node around the glossary names in it that are not linked yet.
- *
- * @param {{ type: 'text', value: string }} node
- * @param {{ candidates: RegExp, names: NameMatcher[] }} matcher
- * @param {Set<string>} linked
- * @param {string} tipPrefix  Start of the tooltip ids in this document.
- * @returns {any[]}
+ * `tipPrefix` is the start of the tooltip ids in this document.
  */
-function linkText(node, matcher, linked, tipPrefix) {
+function linkText(node: Text, matcher: Matcher, linked: Set<string>, tipPrefix: string): ElementContent[] {
   const text = node.value;
-  const out = [];
+  const out: ElementContent[] = [];
   let cursor = 0;
 
   matcher.candidates.lastIndex = 0;
@@ -196,7 +191,7 @@ function linkText(node, matcher, linked, tipPrefix) {
     const start = found.index;
 
     // The longest name whose entry is still unlinked wins this position.
-    let matched = null;
+    let matched: { entry: GlossaryTerm; value: string } | null = null;
     for (const { entry, at } of matcher.names) {
       if (linked.has(entry.slug)) continue;
       at.lastIndex = start;
@@ -215,14 +210,13 @@ function linkText(node, matcher, linked, tipPrefix) {
     linked.add(matched.entry.slug);
     if (start > cursor) out.push({ type: 'text', value: text.slice(cursor, start) });
     const tipId = matched.entry.definition ? tipPrefix + idPart(matched.entry.slug) : '';
+    const properties: Properties = { href: glossaryHref(matched.entry.slug), className: ['glossary-term'] };
+    // hast holds a space-separated attribute as a list, as rehype-raw parses one.
+    if (tipId) properties.ariaDescribedBy = [tipId];
     out.push({
       type: 'element',
       tagName: 'a',
-      properties: {
-        href: glossaryHref(matched.entry.slug),
-        className: ['glossary-term'],
-        ...(tipId ? { ariaDescribedBy: tipId } : {}),
-      },
+      properties,
       children: [{ type: 'text', value: matched.value }],
     });
     if (tipId) {

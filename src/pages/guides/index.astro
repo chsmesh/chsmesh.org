@@ -10,7 +10,7 @@ import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
 import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
 import { resolveLink } from '../../utils/siteLinks';
-import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.mjs';
+import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.ts';
 
 const allGuides = await getCollection('guides');
 const guidesPage = await getGlobal('guides', 'guides');

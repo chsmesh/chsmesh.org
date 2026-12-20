@@ -1,8 +1,8 @@
 // What the header and footer mark as current, and the page title
-// (src/utils/pageNav.mjs, used by src/layouts/Layout.astro).
+// (src/utils/pageNav.ts, used by src/layouts/Layout.astro).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ariaCurrentFor, fullPageTitle, HEADER_SECTION_FOR } from '../../src/utils/pageNav.mjs';
+import { ariaCurrentFor, fullPageTitle, HEADER_SECTION_FOR } from '../../src/utils/pageNav.ts';
 
 test('the page being viewed is "page" in every menu', () => {
   assert.equal(ariaCurrentFor('/guides/', '/guides/'), 'page');

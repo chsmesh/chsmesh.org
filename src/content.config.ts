@@ -3,8 +3,8 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { readFileSync } from 'node:fs';
 import type { Loader } from 'astro/loaders';
-import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.mjs';
-import { validateFlow } from './utils/troubleshooting.mjs';
+import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
+import { validateFlow } from './utils/troubleshooting.ts';
 
 // Every collection is a folder under src/content/. A markdown entry's id is its
 // file name without the extension, slugified (lower-cased, punctuation
@@ -18,7 +18,7 @@ const markdown = (folder: string, base = './src/content') => glob({ pattern: '**
 const FIXTURES_BASE = './test/fixtures/content';
 const withFixtures = (folder: string) => markdown(folder, process.env.CONTENT_FIXTURES === '1' ? FIXTURES_BASE : undefined);
 // A JSON entry's id is its file name exactly, minus the extension: it is the
-// entry's anchor on its page, and src/utils/glossary.mjs builds links from the
+// entry's anchor on its page, and src/utils/glossary.ts builds links from the
 // file name without slugifying it.
 const json = (folder: string) =>
   glob({
@@ -213,7 +213,7 @@ const builds = defineCollection({
 
 // Glossary collection - plain-language definitions of mesh jargon. One JSON
 // file per term; the file name is the entry's anchor on /glossary/. JSON (not
-// markdown) so src/utils/glossary.mjs can read the terms for the auto-linking
+// markdown) so src/utils/glossary.ts can read the terms for the auto-linking
 // rehype plugin without a YAML parser.
 const glossary = defineCollection({
   loader: json('glossary'),
@@ -258,7 +258,7 @@ const linkSchema = z.object({
 // Troubleshooting collection - the decision trees behind /troubleshooting/.
 // One JSON file per starting problem; the file name is the flow's anchor on
 // the page. Steps point at each other by id. The shape is checked here field
-// by field, and validateFlow (src/utils/troubleshooting.mjs) checks that the
+// by field, and validateFlow (src/utils/troubleshooting.ts) checks that the
 // steps join up, so a broken tree fails `npm run check` and the build.
 const stepId = z
   .string()
@@ -678,7 +678,7 @@ const global = defineCollection({
       indexLabel: z.string(),
       // The link at the end of the A-Z bar.
       backToTopLabel: z.string(),
-      // The search box above the list (src/utils/glossaryClient.mjs).
+      // The search box above the list (src/utils/glossaryClient.ts).
       search: z.object({
         label: z.string(),
         placeholder: z.string(),

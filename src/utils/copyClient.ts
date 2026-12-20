@@ -9,18 +9,19 @@
 /** How long a button keeps its "Copied" label. */
 export const COPIED_MS = 2000;
 
-/**
- * @param {ParentNode} [root]
- * @param {{ clipboard?: { writeText?: (text: string) => Promise<void> }, setTimeout?: typeof setTimeout }} [options]
- * @returns {number} how many buttons were set up
- */
-export function setUpCopyButtons(root = document, options = {}) {
+export interface CopyButtonOptions {
+  clipboard?: { writeText?: (text: string) => Promise<void> };
+  setTimeout?: (callback: () => void, ms: number) => unknown;
+}
+
+/** Returns how many buttons were set up. */
+export function setUpCopyButtons(root: ParentNode = document, options: CopyButtonOptions = {}): number {
   const clipboard = options.clipboard ?? globalThis.navigator?.clipboard;
   const later = options.setTimeout ?? setTimeout;
-  if (typeof clipboard?.writeText !== 'function') return 0;
+  const writeText = clipboard?.writeText?.bind(clipboard);
+  if (typeof writeText !== 'function') return 0;
 
-  /** @type {HTMLButtonElement[]} */
-  const buttons = [...root.querySelectorAll('button[data-copy]')];
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('button[data-copy]')];
   for (const button of buttons) {
     const label = button.textContent;
     button.hidden = false;
@@ -28,7 +29,7 @@ export function setUpCopyButtons(root = document, options = {}) {
       const status = button.closest('[data-copy-scope]')?.querySelector('[data-copy-status]');
       let message = button.dataset.copiedLabel ?? '';
       try {
-        await clipboard.writeText(button.dataset.copy ?? '');
+        await writeText(button.dataset.copy ?? '');
       } catch {
         // Refused (permissions, or the page lost focus): say so instead.
         message = button.dataset.copyFailedLabel ?? '';

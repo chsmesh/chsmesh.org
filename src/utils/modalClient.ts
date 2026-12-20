@@ -3,7 +3,7 @@
 // to whatever opened it. Each open fires `modal:open` on the dialog (and each
 // close `modal:close`) for what it holds: SubmissionForm clears its messages
 // and mounts its Turnstile check on `modal:open`.
-import { track } from './analytics.mjs';
+import { track } from './analytics.ts';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',

@@ -6,12 +6,9 @@
 /**
  * Whether an entry matches what was typed. Every word of the query has to
  * appear somewhere in the entry's search text; an empty query matches all.
- *
- * @param {string} searchText Lower-cased, from glossarySearchText().
- * @param {string} query As typed.
- * @returns {boolean}
+ * `searchText` is lower-cased, from glossarySearchText(); `query` is as typed.
  */
-export function glossaryMatches(searchText, query) {
+export function glossaryMatches(searchText: string, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((word) => searchText.includes(word));
 }
@@ -31,10 +28,8 @@ export function glossaryMatches(searchText, query) {
  * The state lives in `data-tip` on the link ("open" or "closed"), which
  * src/styles/glossary.css reads. Listeners are delegated, so links added or changed later
  * (the handbook rewrites their hrefs) need nothing extra.
- *
- * @param {Document} [doc]
  */
-export function enhanceGlossaryTooltips(doc = document) {
+export function enhanceGlossaryTooltips(doc: Document = document) {
   doc.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') dismissShowing(doc);
   });
@@ -54,28 +49,25 @@ export function enhanceGlossaryTooltips(doc = document) {
 
 const TERM = 'a.glossary-term[aria-describedby]';
 
-/** @param {EventTarget | null} target @returns {HTMLAnchorElement | null} */
-const termAt = (target) => (target instanceof Element ? /** @type {HTMLAnchorElement | null} */ (target.closest(TERM)) : null);
+const termAt = (target: EventTarget | null) =>
+  target instanceof Element ? target.closest<HTMLAnchorElement>(TERM) : null;
 
-/** @param {Element} term */
-function tipOf(term) {
+function tipOf(term: Element): HTMLElement | null {
   const tip = term.nextElementSibling;
-  return tip?.classList.contains('glossary-tip') ? tip : null;
+  // The tooltip is the <span> rehypeGlossaryLinks.ts puts after the term.
+  return tip?.classList.contains('glossary-tip') ? (tip as HTMLElement) : null;
 }
 
-/** @param {Element} term */
-const isShowing = (term) =>
+const isShowing = (term: Element) =>
   term.getAttribute('data-tip') !== 'closed' &&
   (term.matches(':hover, :focus-visible, [data-tip="open"]') || Boolean(tipOf(term)?.matches(':hover')));
 
 /**
  * Line the tooltip up under the end of its term, kept inside the box it is
  * positioned in. Only works while it is showing: it has no size before.
- *
- * @param {Element} term
  */
-function place(term) {
-  const tip = /** @type {HTMLElement | null} */ (tipOf(term));
+function place(term: Element) {
+  const tip = tipOf(term);
   const frame = tip?.offsetParent;
   if (!tip || !frame || tip.offsetWidth === 0) return;
   // The tooltip sits on the line the term ends on, so measure that part of
@@ -87,29 +79,28 @@ function place(term) {
   tip.style.left = `${Math.max(0, Math.min(wanted, room))}px`;
 }
 
-/** Close tooltips opened by a tap. @param {Document} doc @param {Element | null} [except] */
-function closeTapped(doc, except = null) {
+/** Close tooltips opened by a tap. */
+function closeTapped(doc: Document, except: Element | null = null) {
   for (const term of doc.querySelectorAll(`${TERM}[data-tip="open"]`)) {
     if (term !== except) term.removeAttribute('data-tip');
   }
 }
 
-/** Escape: hide whichever tooltip is showing. @param {Document} doc */
-function dismissShowing(doc) {
+/** Escape: hide whichever tooltip is showing. */
+function dismissShowing(doc: Document) {
   for (const term of doc.querySelectorAll(TERM)) {
     if (isShowing(term)) term.setAttribute('data-tip', 'closed');
   }
 }
 
-/** A term pointed at, focused or left: forget a dismissal. @param {EventTarget | null} target @param {boolean} showing */
-function rearm(target, showing) {
+/** A term pointed at, focused or left: forget a dismissal. */
+function rearm(target: EventTarget | null, showing: boolean) {
   if (!(target instanceof Element) || !target.matches(TERM)) return;
   if (target.getAttribute('data-tip') === 'closed') target.removeAttribute('data-tip');
   if (showing) place(target);
 }
 
-/** @param {Document} doc @param {MouseEvent} event @param {string} pointerType */
-function onClick(doc, event, pointerType) {
+function onClick(doc: Document, event: MouseEvent, pointerType: string) {
   const term = termAt(event.target);
   if (!term) {
     const inTip = event.target instanceof Element && event.target.closest('.glossary-tip');
@@ -129,23 +120,16 @@ function onClick(doc, event, pointerType) {
  * The search box on /glossary/. Hides the entries that do not match, the
  * letter headings left with nothing under them, and dims those letters in the
  * A-Z bar. A link to an entry that the search has hidden clears the search
- * first, so "Related" links and links from guides always arrive.
- *
- * @param {HTMLElement} root The element holding the search box and the list.
- * @param {Window} [win]
+ * first, so "Related" links and links from guides always arrive. `root` is
+ * the element holding the search box and the list.
  */
-export function enhanceGlossarySearch(root, win = window) {
+export function enhanceGlossarySearch(root: HTMLElement, win: Window = window) {
   const doc = win.document;
-  /** @type {HTMLElement | null} */
-  const box = root.querySelector('[data-glossary-search]');
-  /** @type {HTMLInputElement | null} */
-  const input = root.querySelector('[data-glossary-input]');
-  /** @type {HTMLElement | null} */
-  const status = root.querySelector('[data-glossary-status]');
-  /** @type {HTMLElement[]} */
-  const entries = [...root.querySelectorAll('[data-glossary-entry]')];
-  /** @type {HTMLElement[]} */
-  const sections = [...root.querySelectorAll('[data-glossary-section]')];
+  const box = root.querySelector<HTMLElement>('[data-glossary-search]');
+  const input = root.querySelector<HTMLInputElement>('[data-glossary-input]');
+  const status = root.querySelector<HTMLElement>('[data-glossary-status]');
+  const entries = [...root.querySelectorAll<HTMLElement>('[data-glossary-entry]')];
+  const sections = [...root.querySelectorAll<HTMLElement>('[data-glossary-section]')];
   if (!box || !input || entries.length === 0) return;
 
   const countText = box.dataset.count ?? '';

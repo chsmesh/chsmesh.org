@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createHash, webcrypto } from 'node:crypto';
-import { retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.mjs';
+import { retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.ts';
 
 const ORIGIN = 'https://chsmesh.org';
 const PRECACHE = ['/', '/guides/', '/guides/initial-setup/', '/offline/', '/_astro/site.abc123.css'];

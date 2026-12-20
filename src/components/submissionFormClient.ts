@@ -2,7 +2,7 @@
 // per page however many forms it renders, so initSubmissionForms() walks
 // every `<script type="application/json" data-form-config>` data block and
 // sets up the form each one describes.
-import { track } from '../utils/analytics.mjs';
+import { track } from '../utils/analytics.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
 import { initFormTurnstile, TOKEN_FIELD } from './formTurnstile.ts';
 import { initPhotoField, type PhotoField } from './photoField.ts';

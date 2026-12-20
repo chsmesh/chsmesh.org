@@ -1,10 +1,10 @@
 // When the status page asks the status service, and what one bad section or
-// a dead connection does to it - see src/utils/statusClient.mjs. Also which
-// pages get the "available offline" badge (src/utils/offlineClient.mjs).
+// a dead connection does to it - see src/utils/statusClient.ts. Also which
+// pages get the "available offline" badge (src/utils/offlineClient.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchSummary, renderEach, startPolling } from '../../src/utils/statusClient.mjs';
-import { readableOffline } from '../../src/utils/offlineClient.mjs';
+import { fetchSummary, renderEach, startPolling } from '../../src/utils/statusClient.ts';
+import { readableOffline } from '../../src/utils/offlineClient.ts';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
