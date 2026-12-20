@@ -7,6 +7,7 @@
 // the device. The submissions service strips metadata again on its side; it is
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
+import { CONTROL_CLASS } from './formContract.ts';
 
 // Longest edge of an uploaded photo, in pixels.
 const MAX_EDGE = 1600;
@@ -63,7 +64,12 @@ async function decode(file: File): Promise<Decoded> {
   return { source: image, width: image.naturalWidth, height: image.naturalHeight, release: () => {} };
 }
 
-async function prepare(file: File): Promise<string> {
+// The one failure that is not about the file's format: a photo so detailed
+// that even the lowest quality tried does not fit MAX_BYTES.
+class TooLargeError extends Error {}
+
+/** `file` scaled to fit MAX_EDGE and re-encoded as a JPEG data URL under MAX_BYTES. */
+async function downscaleToJpeg(file: File): Promise<string> {
   const { source, width, height, release } = await decode(file);
   try {
     if (!width || !height) throw new Error('empty image');
@@ -82,10 +88,16 @@ async function prepare(file: File): Promise<string> {
       const base64Length = dataUrl.length - dataUrl.indexOf(',') - 1;
       if (dataUrl.startsWith('data:image/jpeg') && (base64Length * 3) / 4 <= MAX_BYTES) return dataUrl;
     }
-    throw new Error('too large');
+    throw new TooLargeError('too large');
   } finally {
     release();
   }
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  return node;
 }
 
 export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField | null {
@@ -94,88 +106,91 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
   const list = root.querySelector<HTMLElement>('[data-photo-list]');
   const status = root.querySelector<HTMLElement>('[data-photo-status]');
   if (!name || !input || !list || !status) return null;
+  // Typed again so the functions below see them as found.
+  const fileInput: HTMLInputElement = input;
+  const photoList: HTMLElement = list;
+  const statusLine: HTMLElement = status;
 
   const max = Number(root.dataset.max) || 6;
   const required = root.dataset.required !== undefined;
   const photos: Photo[] = [];
   let preparing = 0;
 
-  function button(label: string, onClick: () => void): HTMLButtonElement {
-    const node = document.createElement('button');
+  function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
+    const node = element('button', `text-xs font-medium ${className}`);
     node.type = 'button';
     node.textContent = label;
-    node.className = 'text-xs font-medium text-primary-600 hover:text-primary-700';
     node.addEventListener('click', onClick);
     return node;
   }
 
-  function render() {
-    list!.replaceChildren(
-      ...photos.map((photo, index) => {
-        const item = document.createElement('li');
-        item.className = 'flex items-start gap-3 bg-neutral-50 border border-neutral-200 rounded-md p-2';
-
-        const thumb = document.createElement('img');
-        thumb.src = photo.dataUrl;
-        thumb.alt = '';
-        thumb.className = 'w-20 h-20 object-cover rounded shrink-0 bg-neutral-200';
-
-        const body = document.createElement('div');
-        body.className = 'flex-grow min-w-0';
-
-        const altId = `${idPrefix}-${name}-${index}-alt`;
-        const label = document.createElement('label');
-        label.htmlFor = altId;
-        label.className = 'block text-xs font-medium text-neutral-700 mb-1';
-        label.textContent = index === 0 ? 'Photo 1 (cover): what does it show?' : `Photo ${index + 1}: what does it show?`;
-
-        const alt = document.createElement('input');
-        alt.type = 'text';
-        alt.id = altId;
-        alt.value = photo.alt;
-        alt.maxLength = ALT_MAX;
-        alt.placeholder = 'e.g., Solar node on a fence post (optional)';
-        // text-base: anything smaller makes iOS Safari zoom in on focus.
-        alt.className = 'w-full px-3 py-2 text-base border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500';
-        alt.addEventListener('input', () => {
-          photo.alt = alt.value;
-        });
-
-        const actions = document.createElement('div');
-        actions.className = 'flex gap-4 mt-2';
-        if (index > 0) {
-          actions.append(
-            button('Make cover', () => {
-              photos.unshift(...photos.splice(index, 1));
-              render();
-            })
-          );
-        }
-        const remove = button('Remove', () => {
-          photos.splice(index, 1);
-          status!.textContent = '';
-          render();
-        });
-        remove.className = 'text-xs font-medium text-red-600 hover:text-red-700';
-        remove.setAttribute('aria-label', `Remove photo ${index + 1}`);
-        actions.append(remove);
-
-        body.append(label, alt, actions);
-        item.append(thumb, body);
-        return item;
-      })
-    );
-    // Also while a batch is being prepared: a second pick would count its room
-    // before the first batch had landed, and both would fit.
-    input!.disabled = preparing > 0 || photos.length >= max;
-    // The input is emptied after every pick, so on its own `required` would
-    // never be satisfied. It is required only until a photo is held.
-    input!.required = required && photos.length === 0;
+  function thumbnail(photo: Photo): HTMLImageElement {
+    const thumb = element('img', 'w-20 h-20 object-cover rounded shrink-0 bg-neutral-200');
+    thumb.src = photo.dataUrl;
+    thumb.alt = '';
+    return thumb;
   }
 
-  input.addEventListener('change', async () => {
-    const files = Array.from(input.files ?? []);
-    input.value = ''; // so choosing the same file again fires `change`
+  // The box for what the photo shows: sent as its alt text.
+  function description(photo: Photo, index: number): HTMLElement[] {
+    const id = `${idPrefix}-${name}-${index}-alt`;
+    const label = element('label', 'block text-xs font-medium text-neutral-700 mb-1');
+    label.htmlFor = id;
+    label.textContent = index === 0 ? 'Photo 1 (cover): what does it show?' : `Photo ${index + 1}: what does it show?`;
+
+    const box = element('input', CONTROL_CLASS);
+    box.type = 'text';
+    box.id = id;
+    box.value = photo.alt;
+    box.maxLength = ALT_MAX;
+    box.placeholder = 'e.g., Solar node on a fence post (optional)';
+    box.addEventListener('input', () => {
+      photo.alt = box.value;
+    });
+    return [label, box];
+  }
+
+  function actions(index: number): HTMLElement {
+    const row = element('div', 'flex gap-4 mt-2');
+    if (index > 0) {
+      row.append(
+        button('Make cover', 'text-primary-600 hover:text-primary-700', () => {
+          photos.unshift(...photos.splice(index, 1));
+          render();
+        })
+      );
+    }
+    const remove = button('Remove', 'text-red-600 hover:text-red-700', () => {
+      photos.splice(index, 1);
+      statusLine.textContent = '';
+      render();
+    });
+    remove.setAttribute('aria-label', `Remove photo ${index + 1}`);
+    row.append(remove);
+    return row;
+  }
+
+  function listItem(photo: Photo, index: number): HTMLLIElement {
+    const item = element('li', 'flex items-start gap-3 bg-neutral-50 border border-neutral-200 rounded-md p-2');
+    const body = element('div', 'flex-grow min-w-0');
+    body.append(...description(photo, index), actions(index));
+    item.append(thumbnail(photo), body);
+    return item;
+  }
+
+  function render() {
+    photoList.replaceChildren(...photos.map(listItem));
+    // Also while a batch is being prepared: a second pick would count its room
+    // before the first batch had landed, and both would fit.
+    fileInput.disabled = preparing > 0 || photos.length >= max;
+    // The input is emptied after every pick, so on its own `required` would
+    // never be satisfied. It is required only until a photo is held.
+    fileInput.required = required && photos.length === 0;
+  }
+
+  fileInput.addEventListener('change', async () => {
+    const files = Array.from(fileInput.files ?? []);
+    fileInput.value = ''; // so choosing the same file again fires `change`
     if (!files.length) return;
 
     const room = max - photos.length;
@@ -185,23 +200,24 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
 
     preparing += 1;
     render();
-    status.textContent = accepted.length === 1 ? 'Preparing photo...' : `Preparing ${accepted.length} photos...`;
+    statusLine.textContent = accepted.length === 1 ? 'Preparing photo...' : `Preparing ${accepted.length} photos...`;
     try {
       for (const file of accepted) {
         try {
-          const dataUrl = await prepare(file);
-          // The list may have filled while this photo was being prepared.
-          if (photos.length >= max) break;
-          photos.push({ dataUrl, alt: '' });
+          photos.push({ dataUrl: await downscaleToJpeg(file), alt: '' });
         } catch (error) {
           console.error('Could not prepare photo', file.name, error);
-          problems.push(`Could not use "${file.name}". Try a JPEG, PNG or WebP photo.`);
+          problems.push(
+            error instanceof TooLargeError
+              ? `"${file.name}" is still too large to send after resizing. Try a different photo.`
+              : `Could not use "${file.name}". Try a JPEG, PNG or WebP photo.`
+          );
         }
         render();
       }
     } finally {
       preparing -= 1;
-      status.textContent = problems.join(' ');
+      statusLine.textContent = problems.join(' ');
       render();
     }
   });
@@ -221,7 +237,7 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
     },
     reset() {
       photos.length = 0;
-      status.textContent = '';
+      statusLine.textContent = '';
       render();
     },
   };
