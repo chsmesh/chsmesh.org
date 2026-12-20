@@ -1,4 +1,5 @@
 import type { Root, RootContent } from 'hast';
+import { fileStem, isInCollection, markdownFilePath, type MarkdownFile } from './markdownFile.ts';
 
 /**
  * Rehype plugin: fit a resource's markdown body to the card it is shown in.
@@ -21,7 +22,7 @@ export function rehypeResourceBody(options: { include?: (filePath: string) => bo
   const { include = isResourceFile } = options;
 
   return (tree: Root, file?: MarkdownFile) => {
-    const filePath = String(file?.path ?? file?.history?.[0] ?? '');
+    const filePath = markdownFilePath(file);
     if (!include(filePath)) return;
 
     const prefix = slugify(fileStem(filePath)) || 'resource';
@@ -47,20 +48,8 @@ export function rehypeResourceBody(options: { include?: (filePath: string) => bo
   };
 }
 
-/** The parts of unified's VFile that the plugin reads. */
-interface MarkdownFile {
-  path?: string;
-  history?: string[];
-}
-
 function isResourceFile(filePath: string): boolean {
-  return filePath.replaceAll('\\', '/').includes('/src/content/resources/');
-}
-
-/** File name without its folder or extension. */
-function fileStem(filePath: string): string {
-  const name = filePath.replaceAll('\\', '/').split('/').pop() ?? '';
-  return name.replace(/\.[^.]+$/, '');
+  return isInCollection(filePath, 'resources');
 }
 
 function textOf(node: Root | RootContent): string {

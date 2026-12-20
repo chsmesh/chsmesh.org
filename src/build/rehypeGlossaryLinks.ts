@@ -1,5 +1,6 @@
 import type { ElementContent, Properties, Root, RootContent, Text } from 'hast';
 import { glossaryHref, type GlossaryTerm } from '../utils/glossary.ts';
+import { fileStem, isInCollection, markdownFilePath, type MarkdownFile } from './markdownFile.ts';
 
 /**
  * Rehype plugin: link the first mention of each glossary term in a guide to its
@@ -53,14 +54,14 @@ export function rehypeGlossaryLinks(
 
   const matcher = buildMatcher([...byName.values()]);
 
-  return (tree: Root, file?: { path?: string; history?: string[] }) => {
+  return (tree: Root, file?: MarkdownFile) => {
     if (!matcher) return;
-    const filePath = file?.path ?? file?.history?.[0] ?? '';
-    if (!include(String(filePath))) return;
+    const filePath = markdownFilePath(file);
+    if (!include(filePath)) return;
 
     /** Slugs already linked in this document. */
     const linked = new Set<string>();
-    const tipPrefix = `glossary-tip-${idPart(fileStem(String(filePath)))}-`;
+    const tipPrefix = `glossary-tip-${idPart(fileStem(filePath))}-`;
 
     const walk = (node: Root | RootContent) => {
       if (!('children' in node)) return;
@@ -106,13 +107,7 @@ const SKIPPED_TAGS = new Set([
 ]);
 
 function isGuideFile(filePath: string): boolean {
-  return filePath.replaceAll('\\', '/').includes('/src/content/guides/');
-}
-
-/** File name without its folder or extension. */
-function fileStem(filePath: string): string {
-  const name = filePath.replaceAll('\\', '/').split('/').pop() ?? '';
-  return name.replace(/\.[^.]+$/, '');
+  return isInCollection(filePath, 'guides');
 }
 
 /** Make a string safe to use inside an element id. */
@@ -121,7 +116,7 @@ function idPart(value: string): string {
 }
 
 function cleanName(name: string): string {
-  return String(name).trim().replace(/\s+/g, ' ');
+  return name.trim().replace(/\s+/g, ' ');
 }
 
 // A match must not be glued to a longer word or identifier. Letters, digits
