@@ -281,7 +281,8 @@ Edge cases:
 - **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
   is read only by the pages that render a form, and `glossary.ts` reads its
   JSON with `node:fs`. A `src/utils/` module with Node imports must never be
-  imported from `src/client/`.
+  imported from `src/client/` or an Astro `<script>` block, directly or
+  through another module; `test/site/module-layout.test.mjs` checks this too.
 - **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
   stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
   `Layout.astro` can link an icon without loading the renderer.
