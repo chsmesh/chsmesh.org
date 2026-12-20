@@ -354,7 +354,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     }
   }
 
-  const poller = poll({ refresh, document: doc, window: win });
+  const poller = poll({ refresh, win });
 
   const retryLabel = retry.textContent ?? '';
   retry.addEventListener('click', async () => {

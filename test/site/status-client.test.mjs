@@ -66,7 +66,6 @@ function fakePage() {
     clock: 0,
     tick: null,
     document: { hidden: false, addEventListener: on },
-    window: { addEventListener: on },
     fire: (type) => listeners[type](),
     /** Lets a started refresh finish. */
     settle: () => new Promise((resolve) => setImmediate(resolve)),
@@ -74,8 +73,7 @@ function fakePage() {
   page.poller = startPolling({
     refresh: async () => void page.calls++,
     intervalMs: 60_000,
-    document: page.document,
-    window: page.window,
+    win: { addEventListener: on, document: page.document },
     setInterval: (fn) => void (page.tick = fn),
     now: () => page.clock,
   });
@@ -139,8 +137,10 @@ test('should run one refresh at a time and survive one that throws', async () =>
       calls++;
       return new Promise((resolve, reject) => (release = calls === 1 ? reject : resolve));
     },
-    document: { hidden: false, addEventListener: () => {} },
-    window: { addEventListener: (type, listener) => void (listeners[type] = listener) },
+    win: {
+      addEventListener: (type, listener) => void (listeners[type] = listener),
+      document: { hidden: false, addEventListener: () => {} },
+    },
     setInterval: () => {},
   });
   await new Promise((resolve) => setImmediate(resolve));

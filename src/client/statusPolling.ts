@@ -54,8 +54,8 @@ export function renderEach<T>(
 export interface PollingOptions {
   refresh: () => Promise<unknown>;
   intervalMs?: number;
-  document?: Pick<Document, 'hidden' | 'addEventListener'>;
-  window?: Pick<Window, 'addEventListener'>;
+  /** The page: whether it is visible, and the connection events. */
+  win?: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'hidden' | 'addEventListener'> };
   setInterval?: (callback: () => void, ms: number) => unknown;
   now?: () => number;
 }
@@ -69,11 +69,11 @@ export interface PollingOptions {
 export function startPolling({
   refresh,
   intervalMs = 60_000,
-  document: doc = globalThis.document,
-  window: win = globalThis.window,
+  win = window,
   setInterval: every = globalThis.setInterval,
   now = Date.now,
 }: PollingOptions): { refreshNow: () => Promise<unknown> } {
+  const doc = win.document;
   let running: Promise<unknown> | null = null;
   let lastRun = -Infinity;
 
