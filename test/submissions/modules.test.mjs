@@ -1,6 +1,6 @@
-// The service's focused modules, tested directly: what lib.mjs re-exports,
-// what the image ships, and the parts http.test.mjs only reaches through a
-// whole request (the HTTP helpers, the upstream clients, the route pieces).
+// The service's focused modules, tested directly: what the image ships, and
+// the parts http.test.mjs only reaches through a whole request (the HTTP
+// helpers, the upstream clients, the route pieces).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,16 +9,10 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-import * as lib from '../../services/submissions/lib.mjs';
-import * as timeZone from '../../services/submissions/time-zone.mjs';
 import * as util from '../../services/submissions/util.mjs';
-import * as specs from '../../services/submissions/specs.mjs';
 import * as validation from '../../services/submissions/validate.mjs';
-import * as contentFile from '../../services/submissions/content-file.mjs';
-import * as pullRequest from '../../services/submissions/pull-request.mjs';
 import * as discord from '../../services/submissions/discord.mjs';
 import * as turnstile from '../../services/submissions/turnstile.mjs';
-import * as request from '../../services/submissions/request.mjs';
 import { send, readJson, clientIp, UPSTREAM_TIMEOUT_MS } from '../../services/submissions/http.mjs';
 import { createGitHub, GITHUB_API } from '../../services/submissions/github.mjs';
 import { createOAuthHandlers, parseCookies, CALLBACK_JS } from '../../services/submissions/oauth.mjs';
@@ -50,24 +44,7 @@ function fakeResponse() {
   };
 }
 
-test('lib.mjs re-exports every helper from the module that owns it', () => {
-  const owners = [timeZone, util, specs, validation, contentFile, pullRequest, discord, turnstile, request];
-  const expected = [
-    'SITE_TIME_ZONE', 'zonedDate', 'zonedDateTime', 'inTimeZone', 'zoneOffsetMinutes',
-    'isPlainObject', 'SPECS', 'KINDS', 'CONTACT_KINDS', 'HONEYPOT_FIELD', 'trippedHoneypot', 'validate',
-    'slugify', 'yamlLines', 'renderMarkdown', 'buildFile',
-    'CMS_LABEL_PREFIX', 'SUBMISSION_STATUS', 'workflowBranch', 'pullRequestLabels', 'summarise', 'pullRequestBody',
-    'submissionNotice', 'contactNotice', 'turnstileVerdict', 'parseRequestTarget', 'rateLimitKey', 'createRateLimiter',
-  ];
-  assert.deepEqual(Object.keys(lib).sort(), [...expected].sort());
-  for (const name of expected) {
-    const owner = owners.find((module) => Object.hasOwn(module, name));
-    assert.ok(owner, `${name} has an owning module`);
-    assert.equal(lib[name], owner[name], `lib.${name} is the owning module's export`);
-  }
-});
-
-test('the image copies every module server.mjs loads, and the runtime never loads lib.mjs', () => {
+test('the image copies every module server.mjs loads', () => {
   const loaded = new Set();
   const visit = (file) => {
     if (loaded.has(file)) return;
@@ -82,7 +59,6 @@ test('the image copies every module server.mjs loads, and the runtime never load
   const copied = new Set(copy[1].split(/\s+/));
   for (const file of loaded) assert.ok(copied.has(file), `the Dockerfile must COPY ${file}`);
   for (const file of copied) assert.ok(fs.existsSync(path.join(SERVICE, file)), `the Dockerfile copies ${file}, which does not exist`);
-  assert.ok(!loaded.has('lib.mjs'), 'lib.mjs is the tests\' import surface; the service imports the focused modules');
   assert.ok(loaded.has('time-zone.mjs') && loaded.has('images.mjs'));
 });
 

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, h, setGlobals } from './support/fake-dom.mjs';
-import { SPECS } from '../../services/submissions/lib.mjs';
+import { SPECS } from '../../services/submissions/specs.mjs';
 
 const { initPhotoField, MAX_BYTES } = await import('../../src/client/form/photoField.ts');
 
@@ -239,7 +239,7 @@ test('should let the visitor remove a photo or make another one the cover', asyn
 });
 
 test('should shrink photos to the size limit the submissions service enforces', () => {
-  // The site cannot import services/submissions/lib.mjs (see "Code shared
+  // The site cannot import services/submissions/specs.mjs (see "Code shared
   // with the services" in the README), so photoField.ts keeps a copy.
   const limits = Object.values(SPECS).flatMap((spec) =>
     Object.values(spec.fields ?? {})

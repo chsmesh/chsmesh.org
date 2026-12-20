@@ -7,8 +7,8 @@
 import crypto from 'node:crypto';
 import { send, UPSTREAM_TIMEOUT_MS } from './http.mjs';
 
-export const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
-export const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
+const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
+const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const STATE_COOKIE = 'chsmesh_oauth_state';
 // How long a sign-in may take between /api/auth and the callback.
 const STATE_MAX_AGE_SECONDS = 600;

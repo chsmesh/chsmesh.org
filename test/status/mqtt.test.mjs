@@ -397,3 +397,53 @@ test('a topic filter longer than an MQTT string can carry is refused', () => {
   assert.equal(isValidTopicFilter('a'.repeat(0xffff)), true);
   assert.equal(isValidTopicFilter('a'.repeat(0x10000)), false);
 });
+
+// The timeout turns a regression into a failure: if the subscriber gave up
+// early, the next awaited PINGREQ would never arrive and the test would hang.
+test('it pings every half keepalive and gives up on a broker silent for 1.5 keepalives', { timeout: 5_000 }, async (t) => {
+  // A broker that accepts the login, then never answers a PINGREQ.
+  let pings = 0;
+  let pinged = () => {};
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.on('data', (chunk) => {
+      const type = chunk[0] >> 4;
+      if (type === 1) sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00]));
+      else if (type === 12) {
+        pings++;
+        pinged();
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${server.address().port}`, allowPlaintext: true, topic: 't/#', keepalive: 10 });
+  t.after(() => sub.stop());
+  const errors = [];
+  sub.on('error', (e) => errors.push(e.message));
+  const connected = new Promise((resolve) => sub.once('connect', resolve));
+  sub.start();
+  await connected;
+
+  const ping = async (ms) => {
+    const arrived = new Promise((resolve) => (pinged = resolve));
+    t.mock.timers.tick(ms);
+    await arrived;
+  };
+  t.mock.timers.tick(4_999);
+  assert.equal(pings, 0, 'nothing before half the keepalive');
+  await ping(1);
+  assert.equal(pings, 1, 'a PINGREQ at 5 s');
+  await ping(5_000);
+  await ping(5_000);
+  assert.equal(pings, 3, 'still pinging at 15 s: exactly 1.5 keepalives of silence is allowed');
+  assert.deepEqual(errors, []);
+
+  const closed = new Promise((resolve) => sub.once('close', resolve));
+  t.mock.timers.tick(5_000);
+  await closed;
+  assert.deepEqual(errors, ['broker stopped responding']);
+  assert.equal(pings, 3, 'no PINGREQ once it gives up');
+});
