@@ -16,8 +16,8 @@
 
 services:
   # Same-origin form submissions and CMS sign-in (services/submissions).
-  # Not published on a host port: nginx proxies /api/ to it on the compose
-  # network as http://submissions:3000.
+  # Not published on a host port: nginx proxies /api/submit/ and /api/auth
+  # to it on the compose network as http://submissions:3000.
   submissions:
     build:
       context: ./services/submissions

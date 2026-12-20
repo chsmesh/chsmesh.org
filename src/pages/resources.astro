@@ -20,7 +20,7 @@ const emptyCta = {
   href: resolveHref(resourcesPage.empty.cta.href),
 };
 const taxonomy = await getTaxonomyData();
-const resourceCategoryTaxonomy = taxonomy?.resourceCategories ?? [];
+const resourceCategoryTaxonomy = taxonomy.resourceCategories;
 const resourceCategoryLabels = createLabelMap(resourceCategoryTaxonomy);
 
 // Group resources by category

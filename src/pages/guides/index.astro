@@ -8,7 +8,7 @@ import { guideFormConfig } from '../../components/formConfigs';
 import { getCollection } from 'astro:content';
 import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy';
 import { getGlobal } from '../../utils/global';
-import { getCtaClass } from '../../utils/cta';
+import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
 import { resolveLink } from '../../utils/siteLinks';
 import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.mjs';
 
@@ -18,7 +18,7 @@ const handbook = await getGlobal('handbook', 'handbook');
 const site = await getGlobal('site', 'site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const taxonomy = await getTaxonomyData();
-const guideCategoryTaxonomy = taxonomy?.guideCategories ?? [];
+const guideCategoryTaxonomy = taxonomy.guideCategories;
 const guideCategoryLabels = createLabelMap(guideCategoryTaxonomy);
 
 const emptyCta = {
@@ -180,8 +180,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
       <p class="text-neutral-600 mb-6">{guidesPage.contribute.body}</p>
       <a
         href={contributeCta.href}
-        target={contributeCta.href.startsWith('http') ? '_blank' : undefined}
-        rel={contributeCta.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+        {...getCtaLinkAttrs(contributeCta.href)}
         class={getCtaClass(contributeCta.variant)}
       >
         {contributeCta.label}

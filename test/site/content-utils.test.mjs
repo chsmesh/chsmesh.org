@@ -27,7 +27,6 @@ const TAXONOMY = {
 test('should turn a taxonomy list into a key to label map', () => {
   assert.deepEqual(createLabelMap(TAXONOMY.guideCategories), { hardware: 'Hardware', network: 'The network' });
   assert.deepEqual(createLabelMap([]), {});
-  assert.deepEqual(createLabelMap(undefined), {});
   // A key written twice keeps the later label, as the CMS shows it last.
   assert.deepEqual(createLabelMap([{ key: 'a', label: 'First' }, { key: 'a', label: 'Second' }]), { a: 'Second' });
 });
@@ -44,13 +43,16 @@ test('should read every label map from the default taxonomy entry', async () => 
   });
 });
 
-test('should fail on a missing taxonomy entry, and give an empty map for a missing list', async () => {
+test('should fail on a missing taxonomy entry, and give an empty map for an empty list', async () => {
   const empty = { guideCategories: {}, guideDifficulties: {}, resourceCategories: {}, meetupStatuses: {}, meetupBadges: {} };
   setContent({});
   await assert.rejects(getTaxonomyData(), /Missing taxonomy entry "default"/);
   await assert.rejects(getTaxonomyLabels(), /Missing taxonomy entry "default"/);
 
-  setContent({ taxonomies: { default: { guideCategories: TAXONOMY.guideCategories } } });
+  // The schema defaults a list the file leaves out to [] (the stand-in for
+  // astro:content does not apply it, so the entry spells that out).
+  const lists = { guideCategories: [], guideDifficulties: [], resourceCategories: [], meetupStatuses: [], meetupBadges: [] };
+  setContent({ taxonomies: { default: { ...lists, guideCategories: TAXONOMY.guideCategories } } });
   assert.deepEqual(await getTaxonomyLabels(), { ...empty, guideCategories: { hardware: 'Hardware', network: 'The network' } });
 });
 
@@ -121,5 +123,6 @@ test('should pick button classes for a call to action by variant and size', () =
   assert.equal(getCtaClass('outline', 'sm'), 'btn-outline btn-sm');
   assert.equal(getCtaClass('ghost'), 'btn-ghost');
   assert.match(getCtaClass('secondary', 'lg'), /^btn btn-lg /);
+  // Not a variant ctaSchema allows (getCtaClass's type refuses it), but a bad value at run time is still a button.
   assert.equal(getCtaClass('something-new'), 'btn-primary', 'an unknown variant is still a button');
 });

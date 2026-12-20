@@ -52,11 +52,10 @@ test('status image is digest pinned and copies every module it imports', () => {
   }
 });
 
-test('nginx routes /api/status/ to the status service, read-only, ahead of /api/', () => {
+test('nginx routes /api/status/ to the status service, read-only', () => {
   const nginx = read('nginx.conf');
   const statusAt = nginx.indexOf('location ^~ /api/status/ {');
-  const apiAt = nginx.indexOf('location ^~ /api/ {');
-  assert.ok(statusAt !== -1 && apiAt !== -1);
+  assert.ok(statusAt !== -1);
   const block = nginx.slice(statusAt, nginx.indexOf('\n        }\n', statusAt));
   assert.match(block, /set \$status_upstream http:\/\/status:3001;/);
   assert.match(block, /proxy_pass \$status_upstream;/);

@@ -8,7 +8,7 @@ import { meetupFormConfig } from '../../components/formConfigs';
 import { getCollection } from 'astro:content';
 import { resolveLink } from '../../utils/siteLinks';
 import { getGlobal } from '../../utils/global';
-import { getCtaClass } from '../../utils/cta';
+import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
 import { isPastMeetup } from '../../utils/meetups';
 
 const allMeetups = await getCollection('meetups');
@@ -103,8 +103,7 @@ const pastMeetups = allMeetups
       <p class="text-neutral-600 mb-6">{meetupsPage.host.body}</p>
       <a
         href={hostCta.href}
-        target={hostCta.href.startsWith('http') ? '_blank' : undefined}
-        rel={hostCta.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+        {...getCtaLinkAttrs(hostCta.href)}
         class={getCtaClass(hostCta.variant)}
       >
         {hostCta.label}

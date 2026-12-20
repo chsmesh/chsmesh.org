@@ -320,10 +320,21 @@ const troubleshooting = defineCollection({
     }),
 });
 
-const ctaSchema = z.object({
+export const ctaSchema = z.object({
   label: z.string(),
   href: siteHref,
   variant: z.enum(['primary', 'secondary', 'outline', 'ghost']).optional(),
+});
+
+// The banner at the top of a page (src/components/Hero.astro). Only the home
+// and relay-sites pages put buttons in theirs.
+const heroSchema = z.object({
+  title: z.string(),
+  subtitle: z.string(),
+  size: z.enum(['small', 'large']).optional(),
+});
+const heroWithCtasSchema = heroSchema.extend({
+  ctas: z.array(ctaSchema).default([]),
 });
 
 // Global content - site metadata, navigation, and page copy
@@ -345,12 +356,7 @@ const global = defineCollection({
       type: z.literal('home'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-        ctas: z.array(ctaSchema).default([]),
-      }),
+      hero: heroWithCtasSchema,
       stats: z
         .array(
           z.object({
@@ -398,11 +404,7 @@ const global = defineCollection({
       type: z.literal('about'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       mission: z.object({
         heading: z.string(),
         intro: z.string(),
@@ -463,12 +465,7 @@ const global = defineCollection({
       type: z.literal('relay-sites'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-        ctas: z.array(ctaSchema).default([]),
-      }),
+      hero: heroWithCtasSchema,
       intro: z.object({
         heading: z.string(),
         body: z.string(),
@@ -539,11 +536,7 @@ const global = defineCollection({
       type: z.literal('status'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       scope: z.string(),
       stats: z
         .array(
@@ -637,11 +630,7 @@ const global = defineCollection({
       type: z.literal('guides'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       empty: z.object({
         heading: z.string(),
         body: z.string(),
@@ -657,11 +646,7 @@ const global = defineCollection({
       type: z.literal('builds'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       submitLabel: z.string(),
       empty: z.object({
         heading: z.string(),
@@ -686,11 +671,7 @@ const global = defineCollection({
       type: z.literal('glossary'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       alsoKnownAsLabel: z.string(),
       relatedLabel: z.string(),
       // Accessible name of the A-Z bar.
@@ -717,11 +698,7 @@ const global = defineCollection({
       type: z.literal('troubleshooting'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       intro: z.string(),
       problemsHeading: z.string(),
       yesLabel: z.string(),
@@ -776,11 +753,7 @@ const global = defineCollection({
       type: z.literal('handbook'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       intro: z.string(),
       downloadLabel: z.string(),
       // Followed by the build date, e.g. "Generated November 22, 2026".
@@ -801,11 +774,7 @@ const global = defineCollection({
       type: z.literal('offline'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       savedHeading: z.string(),
       savedBody: z.string(),
       guidesLabel: z.string(),
@@ -823,11 +792,7 @@ const global = defineCollection({
       type: z.literal('meetups'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       upcomingHeading: z.string(),
       pastHeading: z.string(),
       empty: z.object({
@@ -858,11 +823,7 @@ const global = defineCollection({
       type: z.literal('resources'),
       pageTitle: z.string(),
       pageDescription: z.string(),
-      hero: z.object({
-        title: z.string(),
-        subtitle: z.string(),
-        size: z.enum(['small', 'large']).optional(),
-      }),
+      hero: heroSchema,
       empty: z.object({
         heading: z.string(),
         body: z.string(),

@@ -1,5 +1,5 @@
 // Browser side of offline reading: registers the service worker (dist/sw.js,
-// written by src/integrations/offline.mjs) and drives the two bits of UI in
+// written by src/integrations/offline.mjs) and drives the three bits of UI in
 // Layout.astro and OfflineIndicator.astro:
 //
 //   [data-offline-indicator]  shown once this page is saved on the device
@@ -7,7 +7,7 @@
 //   [data-fallback-banner]    shown when the device is online but the worker
 //                             had to answer with a saved copy or the offline page
 //
-// Both start `hidden`, so a browser without service workers shows neither.
+// All three start `hidden`, so a browser without service workers shows none of them.
 
 const show = (selector, visible) => {
   for (const element of document.querySelectorAll(selector)) element.hidden = !visible;

@@ -68,7 +68,7 @@ const cacheable = (response) => response.ok && response.type === 'basic' && !res
 const after = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
 
 /** The saved copy under `key`, or undefined - also when storage is unusable. */
-async function saved(key) {
+async function matchSaved(key) {
   try {
     return (await caches.match(key, { cacheName: CACHE })) || (await caches.match(key, { cacheName: RUNTIME_CACHE }));
   } catch {
@@ -244,15 +244,19 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range')) return;
 
   let answer;
-  if (request.mode === 'navigate') answer = navigation(event, url);
+  if (request.mode === 'navigate') answer = servePage(event, url);
   else if (url.pathname.startsWith('/_astro/')) answer = cacheFirst(event, fileKey(url));
   else answer = networkFirst(event, fileKey(url));
   event.respondWith(answer);
 });
 
-async function navigation(event, url) {
+/**
+ * Answer a page navigation: the network, unless it is too slow or failing and
+ * there is a saved copy (or, for a page never saved, the offline page).
+ */
+async function servePage(event, url) {
   const key = pageKey(url.pathname);
-  const cached = await saved(key);
+  const cached = await matchSaved(key);
   // A link to a file, such as a PDF download. Offline it must fail rather
   // than hand over the offline page under the file's name. A saved page wins
   // over the look of the URL: "/guides/setup.md" and "/guides/firmware-2.5"
@@ -279,7 +283,7 @@ async function navigation(event, url) {
   };
   const fallback = async () => {
     note(cached ? 'saved' : 'offline-page');
-    return cached || (await saved(OFFLINE_URL)) || Response.error();
+    return cached || (await matchSaved(OFFLINE_URL)) || Response.error();
   };
   try {
     const response = await Promise.race([network, after(cached ? SAVED_TIMEOUT_MS : UNSAVED_TIMEOUT_MS)]);
@@ -304,7 +308,7 @@ self.addEventListener('message', (event) => {
 });
 
 async function cacheFirst(event, key) {
-  const cached = await saved(key);
+  const cached = await matchSaved(key);
   if (cached) return cached;
   const response = await fetch(event.request);
   save(event, key, response);
@@ -317,7 +321,7 @@ async function networkFirst(event, key) {
     save(event, key, response);
     return response;
   } catch (error) {
-    const cached = await saved(key);
+    const cached = await matchSaved(key);
     if (cached) return cached;
     throw error;
   }

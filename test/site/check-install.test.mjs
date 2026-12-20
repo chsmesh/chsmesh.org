@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { staleInstall } from '../../scripts/check-install.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { installProblems, readJson, staleInstall } from '../../scripts/check-install.mjs';
 
 const locked = {
   packages: {
@@ -53,6 +55,24 @@ test('should name a direct dependency that is not installed', () => {
 test('should report a missing node_modules, and stay quiet without a lockfile', () => {
   assert.equal(staleInstall(locked, null).length, 1);
   assert.deepEqual(staleInstall(null, null), []);
+});
+
+test('should fail on a malformed lockfile instead of passing it', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-install-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'node_modules'));
+  fs.writeFileSync(path.join(root, 'node_modules', '.package-lock.json'), JSON.stringify(installed()));
+
+  // No lockfile at all: nothing to compare against.
+  assert.equal(readJson(path.join(root, 'package-lock.json')), null);
+  assert.deepEqual(installProblems(root), []);
+
+  // A lockfile that does not parse (a botched merge) must stop the run.
+  fs.writeFileSync(path.join(root, 'package-lock.json'), '{\n<<<<<<< HEAD\n');
+  assert.throws(() => installProblems(root), /package-lock\.json is not valid JSON/);
+
+  fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify(locked));
+  assert.deepEqual(installProblems(root), []);
 });
 
 test('should run before dev, build, check and the tests that need node_modules', () => {

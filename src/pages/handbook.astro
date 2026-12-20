@@ -20,7 +20,7 @@ const glossaryPage = await getGlobal('glossary', 'glossary');
 
 // Same order as the guides index: by category as the taxonomy lists them, then
 // by each guide's `order`.
-const categoryOrder = ((await getTaxonomyData())?.guideCategories ?? []).map((category) => category.key);
+const categoryOrder = (await getTaxonomyData()).guideCategories.map((category) => category.key);
 const categoryRank = (key: string) => {
   const index = categoryOrder.indexOf(key);
   return index === -1 ? categoryOrder.length : index;

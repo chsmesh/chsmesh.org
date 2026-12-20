@@ -23,6 +23,9 @@ COPY scripts/check-lockfile.mjs scripts/
 # package.json and package-lock.json disagree. The image has no git, so keep a
 # copy of the lockfile and fail the build if the install changed which
 # packages it names (scripts/check-lockfile.mjs).
+#
+# Keep devDependencies in this install (no --omit=dev, no NODE_ENV=production):
+# the build below needs them, playwright-core for `npm run build:pdf` among them.
 RUN cp package-lock.json /tmp/package-lock.json && \
     NODE_OPTIONS="--max-old-space-size=512" npm install --prefer-offline && \
     node scripts/check-lockfile.mjs /tmp/package-lock.json package-lock.json && \

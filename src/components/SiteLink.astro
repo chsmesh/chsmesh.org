@@ -1,0 +1,32 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { newTabAttrs } from '../utils/siteLinks';
+
+/**
+ * A header or footer link as resolveSiteLink (src/utils/siteLinks.ts) returns
+ * it. An external one opens in a new tab and carries the icon and the
+ * screen-reader note that says so. Any other attribute (class, aria-current)
+ * passes through to the anchor.
+ */
+interface Props extends Omit<HTMLAttributes<'a'>, 'href' | 'target' | 'rel'> {
+  href: string;
+  label: string;
+  external: boolean;
+}
+
+const { href, label, external, ...attrs } = Astro.props;
+const NEW_TAB_TEXT = '(opens in a new tab)';
+const EXTERNAL_ICON_PATH = 'M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14';
+---
+
+<a href={href} {...attrs} {...newTabAttrs(external)}>
+  {label}
+  {external && (
+    <>
+      <svg class="w-3 h-3 ml-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={EXTERNAL_ICON_PATH} />
+      </svg>
+      <span class="sr-only">{NEW_TAB_TEXT}</span>
+    </>
+  )}
+</a>

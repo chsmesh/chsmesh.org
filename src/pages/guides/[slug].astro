@@ -37,7 +37,7 @@ const difficultyColors = {
 // The guides in reading order, the same order the guides index and the
 // handbook show. Previous and next follow it, across categories, so the five
 // "Step n of 5" guides lead from one to the next and then into the rest.
-const categoryOrder = ((await getTaxonomyData())?.guideCategories ?? []).map((item) => item.key);
+const categoryOrder = (await getTaxonomyData()).guideCategories.map((item) => item.key);
 const orderedGuides = sortGuides(await getCollection('guides'), categoryOrder);
 const { previous, next } = guideNeighbours(orderedGuides, guide.id);
 // Others in this category, not counting the two linked as previous and next.

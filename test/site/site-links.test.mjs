@@ -3,7 +3,8 @@
 // build instead.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveLink, resolveSiteLink } from '../../src/utils/siteLinks.ts';
+import { isExternalHref, newTabAttrs, resolveLink, resolveSiteLink } from '../../src/utils/siteLinks.ts';
+import { getCtaLinkAttrs } from '../../src/utils/cta.ts';
 
 const LINKS = { discord: 'https://discord.gg/example', github: 'https://github.com/chsmesh' };
 
@@ -34,4 +35,21 @@ test('should open a link to another website in a new tab unless the editor said 
   assert.equal(external({ href: '/handbook/', external: true }), true);
 
   assert.deepEqual(resolveSiteLink({ label: 'Guides', href: '/guides' }, LINKS), { label: 'Guides', href: '/guides/', external: false });
+});
+
+test('should give a new-tab target and rel to an external link only', () => {
+  assert.equal(isExternalHref('https://example.com'), true);
+  assert.equal(isExternalHref('HTTP://example.com'), true);
+  assert.equal(isExternalHref('/guides/'), false);
+  assert.equal(isExternalHref('mailto:hello@example.com'), false);
+  assert.equal(isExternalHref('httpdocs/'), false);
+
+  assert.deepEqual(newTabAttrs(true), { target: '_blank', rel: 'noopener noreferrer' });
+  assert.deepEqual(newTabAttrs(false), {});
+});
+
+test('should open a CTA in a new tab by the same rule as the header and footer links', () => {
+  for (const href of ['https://discord.gg/example', '/guides/', 'mailto:hello@example.com', '#top']) {
+    assert.deepEqual(getCtaLinkAttrs(href), newTabAttrs(resolveSiteLink({ label: 'x', href }).external), href);
+  }
 });

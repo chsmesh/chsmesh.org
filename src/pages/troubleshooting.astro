@@ -4,7 +4,7 @@ import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
 import { getCtaClass } from '../utils/cta';
-import { resolveLink } from '../utils/siteLinks';
+import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks';
 import { parseAnchor, stepAnchor } from '../utils/troubleshooting.mjs';
 
 const page = await getGlobal('troubleshooting', 'troubleshooting');
@@ -45,7 +45,6 @@ for (const flow of flows) {
   }
 }
 
-const isExternal = (href: string) => /^https?:/.test(href);
 // Shown by the script only, once there is a step to go back to.
 const BACK_LABEL = 'Back one step';
 ---
@@ -135,14 +134,10 @@ const BACK_LABEL = 'Back one step';
                           {step.links.length > 0 && (
                             <ul class="ts-links">
                               {step.links.map((link) => {
-                                const href = resolveLink(link.href, site.links);
+                                const { href, external } = resolveSiteLink(link, site.links);
                                 return (
                                   <li>
-                                    <a
-                                      href={href}
-                                      target={isExternal(href) ? '_blank' : undefined}
-                                      rel={isExternal(href) ? 'noopener noreferrer' : undefined}
-                                    >
+                                    <a href={href} {...newTabAttrs(external)}>
                                       {link.label}
                                     </a>
                                   </li>

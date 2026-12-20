@@ -324,10 +324,11 @@ ever on a public address, add it with `set_real_ip_from` in `nginx.conf`.
 
 ### What nginx does
 
-- `location ^~ /api/` proxies to the service with the client address and
-  protocol forwarded, limits request bodies to 64 KB, and applies the
-  submission rate limit to `/api/submit/` only. Sign-in requests are not
-  throttled.
+- `location ^~ /api/submit/` and `location ^~ /api/auth` proxy to the
+  service with the client address and protocol forwarded and limit request
+  bodies to 64 KB. Each has its own per-client rate limit, so form spam
+  cannot lock editors out of signing in. No other `/api/` path reaches the
+  service (`/api/status/` goes to the status service).
 - `location ^~ /api/submit/build` is the same proxy with a 13 MB body limit
   and a 60 second timeout, because build submissions carry their photos
   base64-encoded in the JSON body. The service enforces the same limit
