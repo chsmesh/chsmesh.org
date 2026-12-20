@@ -2,17 +2,18 @@
 // client scripts. It has only what those scripts use: elements with
 // attributes, `dataset`, `classList`, `hidden`, `style`, children and text, event
 // listeners, matches/closest/contains, and querySelector(All) for simple
-// selectors (tag, .class, #id, [attr], [attr="v"], [attr^="v"], descendant
-// combinations of those, and comma-separated lists of them).
+// selectors (tag, .class, #id, [attr], [attr="v"], [attr^="v"], :not() of
+// those, descendant combinations of those, and comma-separated lists of them).
 
 const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 function parseCompound(text) {
-  const parts = [...text.matchAll(/([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)(?:(\^?=)"([^"]*)")?\]/gi)];
+  const parts = [...text.matchAll(/([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)(?:(\^?=)"([^"]*)")?\]|:not\(([^()]+)\)/gi)];
   if (parts.map((part) => part[0]).join('') !== text) throw new Error(`fake DOM: unsupported selector "${text}"`);
   return (element) =>
-    parts.every(([, tag, className, id, attribute, operator, value]) => {
+    parts.every(([, tag, className, id, attribute, operator, value, negated]) => {
+      if (negated) return !parseCompound(negated)(element);
       if (tag) return element.tagName === tag.toUpperCase();
       if (className) return element.className.split(/\s+/).includes(className);
       if (id) return element.id === id;
@@ -216,6 +217,28 @@ export class FakeElement {
   }
   click() {
     return this.dispatch('click');
+  }
+
+  /** Call the listeners for `event.type` with the event itself (a CustomEvent, say). */
+  dispatchEvent(event) {
+    for (const listener of this.listeners.get(event.type) ?? []) listener(event);
+    return !event.defaultPrevented;
+  }
+
+  /** True while the element is in its document's head or body. */
+  get isConnected() {
+    let node = this;
+    while (node.parentElement) node = node.parentElement;
+    return node === this.ownerDocument.body || node === this.ownerDocument.head;
+  }
+  /**
+   * One box while the element would be rendered, none when it or an ancestor
+   * is hidden (the `hidden` attribute or class) or it is not in the document.
+   */
+  getClientRects() {
+    if (!this.isConnected) return [];
+    for (let node = this; node; node = node.parentElement) if (node.hidden || node.classList.contains('hidden')) return [];
+    return [{}];
   }
 
   focus() {

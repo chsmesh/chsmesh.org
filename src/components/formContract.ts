@@ -1,0 +1,87 @@
+// The shape of a submission form config (src/components/formConfigs.ts): what
+// SubmissionForm.astro renders from and, after it reaches the browser as JSON,
+// what submissionFormClient.ts and its helpers read. Declared once here so the
+// build side and the browser side cannot drift apart.
+import type { TaxonomyData } from '../utils/taxonomy.ts';
+
+export type FieldType = 'text' | 'email' | 'textarea' | 'number' | 'select' | 'datetime-local' | 'url' | 'dynamic-array' | 'photos';
+
+/** Submissions service route and Turnstile action. */
+export type FormKind = 'guide' | 'meetup' | 'resource' | 'build' | 'host';
+
+/** How a transform rule turns a typed string into what the service expects. */
+export type TransformType = 'number' | 'splitLines' | 'splitCommas';
+
+/** A value computed at submission time. */
+export type DynamicValue = 'currentDate' | 'currentDateTime';
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * Select options taken from a list in src/content/taxonomies/default.md, so
+ * the form offers exactly the categories the site shows. SubmissionForm.astro
+ * fills them in at build time. `withDescription` adds each item's description
+ * to its label ("Beginner - No prior experience needed").
+ */
+export interface TaxonomyOptions {
+  taxonomy: keyof TaxonomyData;
+  withDescription?: boolean;
+}
+
+export interface FormField {
+  name: string;
+  label: string;
+  type: FieldType;
+  required?: boolean;
+  placeholder?: string;
+  helpText?: string;
+  rows?: number;
+  maxLength?: number; // Keep in step with the service's limit for the field
+  min?: number;
+  max?: number; // For photos fields: the most photos accepted
+  step?: number | string;
+  options?: SelectOption[];
+  optionsFrom?: TaxonomyOptions; // Instead of `options`
+  gridCol?: 1 | 2; // 2 = half width from the `sm` breakpoint up, beside its neighbours
+  className?: string; // Extra classes for the control itself
+  autocomplete?: string; // Autofill hint; email fields default to "email"
+  subFields?: FormField[]; // For dynamic-array fields
+}
+
+export interface TransformRule {
+  field: string;
+  type: TransformType;
+  optional?: boolean; // Drop the field when it is empty
+}
+
+export interface PayloadRules {
+  add?: Record<string, unknown>; // Static fields to add to the payload
+  addDynamic?: { field: string; value: DynamicValue }[];
+  nest?: { sourceFields: string[]; targetField: string }[]; // Fields to nest into one object
+  // Array fields to drop empty entries from: a link needs both label and url,
+  // any other object one non-empty property.
+  filterArrayFields?: string[];
+}
+
+export interface FormConfig {
+  id: string;
+  kind: FormKind;
+  title: string;
+  description: string;
+  fields: FormField[];
+  transformRules?: TransformRule[];
+  payloadRules?: PayloadRules;
+  successMessage: string;
+  disclaimerText: string;
+}
+
+/**
+ * Classes for a text input, textarea or select, in SubmissionForm.astro's
+ * markup and in the rows and boxes the client modules add. text-base (16px)
+ * on every control: iOS Safari zooms the page when a smaller one takes focus.
+ */
+export const CONTROL_CLASS =
+  'w-full px-3 py-2 text-base border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent';

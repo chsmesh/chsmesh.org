@@ -107,6 +107,37 @@ test('should tie help text, length limits and autofill hints to their fields', {
   }
 });
 
+test('should offer the categories and difficulties the taxonomy lists', { skip }, () => {
+  /** The [value, label] pairs of a select in a form, placeholder left out. */
+  const options = (html, formId, name) => {
+    const start = html.indexOf(`<select id="${formId}-${name}"`);
+    assert.notEqual(start, -1, `${formId} has no ${name} select`);
+    const select = html.slice(start, html.indexOf('</select>', start));
+    return [...select.matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
+  };
+  const guides = form(read('guides/index.html'), 'guide-form');
+  assert.deepEqual(options(guides, 'guide-form', 'category'), [
+    ['getting-started', 'Getting Started'],
+    ['preparedness', 'Preparedness'],
+    ['hardware', 'Hardware'],
+    ['software', 'Software'],
+    ['network', 'Network'],
+    ['troubleshooting', 'Troubleshooting'],
+  ]);
+  assert.deepEqual(options(guides, 'guide-form', 'difficulty'), [
+    ['beginner', 'Beginner - No prior experience needed'],
+    ['intermediate', 'Intermediate - Some experience required'],
+    ['advanced', 'Advanced - Technical knowledge required'],
+  ]);
+  assert.deepEqual(options(form(read('resources/index.html'), 'resource-form'), 'resource-form', 'category'), [
+    ['devices', 'Devices'],
+    ['accessories', 'Accessories'],
+    ['software', 'Software'],
+    ['firmware', 'Firmware'],
+    ['community', 'Community'],
+  ]);
+});
+
 test('should give each form a heading the dialog can be named after', { skip }, () => {
   for (const [path, ids] of Object.entries(PAGES)) {
     if (path === 'relay-sites/index.html') continue;

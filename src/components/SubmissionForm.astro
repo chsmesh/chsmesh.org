@@ -1,5 +1,7 @@
 ---
 import { getGlobal } from '../utils/global';
+import { getTaxonomyData } from '../utils/taxonomy';
+import { CONTROL_CLASS, type FormConfig, type FormField } from './formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -8,56 +10,28 @@ interface Props {
   headingLevel?: 2 | 3;
 }
 
-export interface FormField {
-  name: string;
-  label: string;
-  type: 'text' | 'email' | 'textarea' | 'number' | 'select' | 'datetime-local' | 'url' | 'dynamic-array' | 'photos';
-  required?: boolean;
-  placeholder?: string;
-  helpText?: string;
-  rows?: number;
-  maxLength?: number; // Keep in step with the service's limit for the field
-  min?: number;
-  max?: number; // For photos fields: the most photos accepted
-  step?: number | string;
-  options?: { value: string; label: string }[];
-  gridCol?: 1 | 2; // 2 = half width from the `sm` breakpoint up, beside its neighbours
-  className?: string; // Extra classes for the control itself
-  autocomplete?: string; // Autofill hint; email fields default to "email"
-  subFields?: FormField[]; // For dynamic-array fields
-}
-
-// Transformation rules that can be serialized to JSON
-export interface TransformRule {
-  field: string;
-  type: 'number' | 'splitLines' | 'splitCommas';
-  optional?: boolean;
-}
-
-export interface PayloadRule {
-  add?: Record<string, unknown>; // Static fields to add to payload
-  addDynamic?: { field: string; value: 'currentDate' | 'currentDateTime' }[]; // Dynamic fields computed at submission time
-  nest?: { sourceFields: string[]; targetField: string }[]; // Fields to nest into objects
-  filterArrayFields?: string[]; // Array fields to filter out empty/invalid entries (for objects with label/url like links, or any objects with at least one non-empty property)
-}
-
-export interface FormConfig {
-  id: string;
-  kind: 'guide' | 'meetup' | 'resource' | 'build' | 'host'; // Submissions service route and Turnstile action
-  title: string;
-  description: string;
-  fields: FormField[];
-  transformRules?: TransformRule[]; // Serializable transformation rules
-  payloadRules?: PayloadRule; // Serializable payload building rules
-  successMessage: string;
-  disclaimerText: string;
-}
-
-const { config, headingLevel = 2 } = Astro.props;
-const { kind } = config;
+const { config: authored, headingLevel = 2 } = Astro.props;
+const { kind } = authored;
 const TitleTag = `h${headingLevel}` as 'h2' | 'h3';
 const GroupTitleTag = `h${headingLevel + 1}` as 'h3' | 'h4';
 const site = await getGlobal('site', 'site');
+const taxonomy = await getTaxonomyData();
+
+// A field with `optionsFrom` gets its select options from the taxonomy, so the
+// form offers exactly the categories the site lists.
+function withTaxonomyOptions({ optionsFrom, ...field }: FormField): FormField {
+  const resolved: FormField = { ...field, subFields: field.subFields?.map(withTaxonomyOptions) };
+  if (!optionsFrom) return resolved;
+  const { taxonomy: list, withDescription } = optionsFrom;
+  const items = taxonomy[list];
+  if (items.length === 0) throw new Error(`Form field "${field.name}" takes its options from the empty taxonomy list "${list}".`);
+  const options = items.map((item) => ({
+    value: item.key,
+    label: withDescription && item.description ? `${item.label} - ${item.description}` : item.label,
+  }));
+  return { ...resolved, options };
+}
+const config: FormConfig = { ...authored, fields: authored.fields.map(withTaxonomyOptions) };
 
 // Fields render in config order. Neighbouring `gridCol: 2` fields share one
 // row from the `sm` breakpoint up; below it they stack, because two
@@ -71,11 +45,6 @@ for (const field of config.fields) {
   else fieldGroups.push({ grid, fields: [field] });
 }
 const hasRequired = config.fields.some((field) => field.required || field.subFields?.some((sub) => sub.required));
-
-// text-base (16px) on every control: iOS Safari zooms the page when a smaller
-// one takes focus.
-const controlClass =
-  'w-full px-3 py-2 text-base border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent';
 
 // The trap field's name. Keep in step with HONEYPOT_FIELD in
 // services/submissions/lib.mjs (test/build/forms.test.mjs checks the two).
@@ -191,7 +160,7 @@ const formConfigJson = JSON.stringify({
               name: field.name,
               required: field.required,
               'aria-describedby': helpId,
-              class: [controlClass, field.className].filter(Boolean).join(' '),
+              class: [CONTROL_CLASS, field.className].filter(Boolean).join(' '),
             };
             const autocomplete = field.autocomplete ?? (field.type === 'email' ? 'email' : undefined);
 
@@ -283,13 +252,9 @@ const formConfigJson = JSON.stringify({
       />
     </div>
 
+    {/* The widget's site key and action reach the script in the JSON block above. */}
     {turnstileSiteKey && (
-      <div
-        class="turnstile-slot"
-        data-turnstile
-        data-sitekey={turnstileSiteKey}
-        data-action={turnstileAction}
-      ></div>
+      <div class="turnstile-slot" data-turnstile></div>
     )}
 
     <!-- Error Message. Focusable so a failed submit can move focus to it. -->
@@ -387,10 +352,7 @@ const formConfigJson = JSON.stringify({
   // Hoisted and bundled by Astro, so it is served as an external file and
   // satisfies `script-src 'self'`.
   import { initSubmissionForms } from './submissionFormClient.ts';
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initSubmissionForms());
-  } else {
-    initSubmissionForms();
-  }
+  // Module scripts run deferred, once the document has been parsed, so the
+  // forms are already there.
+  initSubmissionForms();
 </script>

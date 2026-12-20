@@ -1,0 +1,282 @@
+# Reviews pull requests with Claude, following .github/claude-review/REVIEW.md.
+#
+# Needs the Claude GitHub App on the repository and a CLAUDE_CODE_OAUTH_TOKEN
+# secret from `claude setup-token`.
+name: Code Review
+
+on:
+  pull_request:
+    # No `synchronize`: review once when a PR is opened / marked ready, not on every push.
+    # Re-review on demand with an `@claude review` comment (below), or the
+    # `review:deep` label (remove and re-add to run again), which forces deep.
+    types: [opened, ready_for_review, reopened, labeled]
+    # No path filter: content is reviewed too (facts, schema, privacy). Only
+    # the lockfile and binary assets are left out (see "Scope the review").
+  # `@claude review` on a PR runs this same review (`@claude review deep` forces
+  # the deep tier).
+  issue_comment:
+    types: [created]
+
+jobs:
+  claude-review:
+    # One review per PR at a time; a second request waits rather than racing the
+    # first one's comments. Declared on the job, not the workflow, so a run only
+    # joins the group after the `if` below passes: otherwise any unrelated
+    # comment or label event would replace a waiting review request in the
+    # group, then skip itself.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
+    # Automatic reviews skip:
+    # - bot-authored PRs (Dependabot). The action rejects non-human actors
+    #   itself ("Workflow initiated by non-human actor"), which would fail a
+    #   run on every Dependabot PR; this skips the job before a runner starts.
+    # - PRs from forks. A `pull_request` run from a fork gets no secrets and no
+    #   OIDC token, so the review could only fail. A maintainer can still ask
+    #   with `@claude review`, which runs in this repository's context.
+    # - `cms/` branches: CMS drafts, saved half-finished and changed until they
+    #   are published, and the submissions service's pull requests, whose text
+    #   comes from anonymous visitors (docs/cms-and-submissions.md). Neither is
+    #   reviewed unasked; `@claude review` still works on both.
+    # Comment requests: PR comments only, from people with repo access.
+    if: >-
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.user.type != 'Bot' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.event.pull_request.head.ref, 'cms/') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'review:deep')) ||
+      (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '@claude review') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+
+    runs-on: ubuntu-latest
+    # The review's last step posts its findings with `gh pr comment`, and the
+    # inline-comment MCP server writes review comments — both need WRITE. With
+    # pull-requests: read this job could not post anything.
+    #
+    # `checks: read` is for `gh pr view`: its GraphQL query pulls
+    # `statusCheckRollup` whether or not you asked for it, and without this the
+    # whole call fails with "Resource not accessible by integration" rather
+    # than degrading.
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      issues: write
+      id-token: write
+
+    # A review that hangs must not quietly eat the month's Actions minutes.
+    # The review step carries the per-tier budget; this is the outer backstop.
+    timeout-minutes: 50
+
+    steps:
+      # Depth 2 on the merge commit makes HEAD^1 the base tip, so the review can
+      # `git diff HEAD^1 HEAD`, Read whole files and Grep for callers instead of
+      # reading diff slices through `gh`.
+      # A comment event checks out the default branch unless told otherwise, so
+      # name the PR's merge ref explicitly; the pull_request event's default is
+      # the same ref. Nothing from the checkout is executed: the review only
+      # reads it.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number }}/merge
+          fetch-depth: 2
+
+      # The lockfile and binary assets are out of scope; tests, content and
+      # documents are in. `deep` fans the review out over subagents: a big
+      # diff, a non-trivial change on a risky path (the two services, nginx and
+      # its headers, the images and compose files, the workflows, the service
+      # worker, the CMS and submission form, the content schema, the Astro
+      # config), or the `review:deep` label.
+      - name: Scope the review
+        id: scope
+        env:
+          FORCE_DEEP: ${{ github.event.action == 'labeled' || startsWith(github.event.comment.body, '@claude review deep') }}
+        run: |
+          git diff --numstat --no-renames HEAD^1 HEAD \
+            | grep -vE $'\tpackage-lock\\.json$' \
+            | grep -vE '\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|pdf)$' \
+            | awk -F'\t' '$1 != "-"' > "$RUNNER_TEMP/scope.tsv" || true
+
+          total=$(awk -F'\t' '{s += $1 + $2} END {print s + 0}' "$RUNNER_TEMP/scope.tsv")
+          risky=$(awk -F'\t' '$3 ~ /^(services\/|nginx\.conf$|security-headers\.conf$|Dockerfile$|\.dockerignore$|docker-compose[^\/]*\.yml$|\.github\/workflows\/|scripts\/server-update\.sh$|src\/sw\/|public\/admin\/|src\/pages\/admin\/|src\/content\.config\.ts$|astro\.config\.mjs$|src\/components\/(SubmissionForm\.astro|submission|formTurnstile|photoField|formConfigs))/ {s += $1 + $2} END {print s + 0}' "$RUNNER_TEMP/scope.tsv")
+
+          tier=standard
+          if [ "$FORCE_DEEP" = true ] || [ "$total" -ge 400 ] || [ "$risky" -ge 40 ]; then tier=deep; fi
+          if [ "$tier" = deep ]; then minutes=40; else minutes=20; fi
+
+          echo "In scope: $(wc -l < "$RUNNER_TEMP/scope.tsv") files, $total changed lines ($risky on risky paths) -> $tier"
+          {
+            echo "tier=$tier"
+            echo "minutes=$minutes"
+            echo "files<<EOF_FILES"
+            cut -f3 "$RUNNER_TEMP/scope.tsv"
+            echo "EOF_FILES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run Claude Code Review
+        id: claude-review
+        timeout-minutes: ${{ fromJSON(steps.scope.outputs.minutes) }}
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The review procedure lives in .github/claude-review/REVIEW.md, owned
+          # here rather than a generic marketplace plugin: in LeagueHausV2 and
+          # plenum.town the plugin's review skimmed big changes in seconds and
+          # said "No issues found". The trailing contract is not decoration —
+          # see the note above the `Verify the review actually ran` step below.
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number || github.event.issue.number }} in ${{ github.repository }}
+            ("${{ github.event.pull_request.title || github.event.issue.title }}").
+
+            Tier: ${{ steps.scope.outputs.tier }}
+            Requested: ${{ github.event_name == 'issue_comment' && 'manual' || 'automatic' }}
+
+            Read .github/claude-review/REVIEW.md now and follow it exactly. It
+            is the whole review procedure: what to read, what to look for, how
+            to verify, how to post, and how to report.
+
+            In-scope files (every one must be read and listed in REVIEWED_FILES):
+            ${{ steps.scope.outputs.files }}
+
+            ---
+            EXECUTION CONTRACT — this is a non-interactive, one-shot CI run.
+
+            There is no user, no interactive loop, and no task-notification
+            delivery. When your turn ends the process exits immediately, so any
+            work you were waiting on is lost and the review silently never
+            happens.
+
+            Therefore:
+            - Never end your turn to wait for a background or async agent.
+            - Never call ScheduleWakeup, and never say you will "wait for the
+              notification".
+            - If a tool result tells you an agent was launched in the background
+              rather than returning its answer inline, do not wait for it: carry
+              out that step's work yourself, inline, and move on.
+            - Launch Task subagents with `run_in_background: false`, all in
+              one message, so their results come back inline.
+            - Run the review through to its final step in this single turn.
+
+            Finish with the REVIEWED_FILES block and REVIEW_RESULT line that
+            REVIEW.md section 6 describes.
+
+            ---
+            SHELL CONSTRAINTS — read before your first Bash call.
+
+            This runner's sandbox denies writing files from Bash. That includes
+            `>`, `>>`, `tee`, and `rm`, and it applies everywhere — /tmp and the
+            checkout both. There is no approver to grant it, so a blocked
+            command is simply a lost turn.
+
+            So: never save command output to a file. Pipe it instead. Pipes,
+            `&&`, `;` and `|` are all fine on their own — it is the redirect
+            that gets the whole command rejected.
+
+              NO   gh pr diff 64 > /tmp/pr.diff && wc -l /tmp/pr.diff
+              YES  gh pr diff 64 | wc -l
+              YES  gh pr diff 64 | sed -n '1,400p'
+              YES  gh pr diff 64 | grep -n '^diff --git'
+
+            Read a big diff in slices with `sed -n 'A,Bp'`, after `grep -n
+            '^diff --git'` tells you where each file starts. `gh api
+            .../contents/<path>?ref=<sha> --jq .content | base64 --decode`
+            reads a file at the PR head without a checkout.
+
+            Use `gh pr view <n> --json comments` rather than `--comments`; the
+            `--comments` form drags in fields this job has no scope for.
+          # The MCP tool must stay named: the action only starts the
+          # inline-comment server when --allowedTools lists it. Task runs the
+          # deep tier's subagents; git is read-only history/diff access.
+          claude_args: >-
+            --model claude-opus-5-5
+            --allowedTools "Task,TodoWrite,Read,Grep,Glob,Bash(gh:*),Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git blame:*),mcp__github_inline_comment__create_inline_comment"
+          show_full_output: true
+          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
+          # or https://code.claude.com/docs/en/cli-reference for available options
+
+      # Why this exists: the action exits 0 whenever Claude's turn ends cleanly,
+      # *including* when it ended without reviewing anything, such as when it
+      # ends its turn to wait for a background agent that a one-shot run never
+      # hears back from. LeagueHausV2 merged five PRs on a green check from a
+      # review that never ran before it added this step.
+      #
+      # The sentinel in the prompt above is the only evidence that the review
+      # reached its end. No sentinel, no pass — a broken review must be red, not
+      # quietly green.
+      - name: Verify the review actually ran
+        if: success()
+        env:
+          EXECUTION_FILE: ${{ steps.claude-review.outputs.execution_file }}
+          IN_SCOPE: ${{ steps.scope.outputs.files }}
+        run: |
+          python3 - <<'CHECK'
+          import json, os, re, sys
+
+          path = os.environ.get("EXECUTION_FILE") or ""
+          if not path or not os.path.isfile(path):
+              print("::error::No execution file from the review step - cannot confirm the review ran.")
+              sys.exit(1)
+
+          raw = open(path, encoding="utf-8", errors="replace").read().strip()
+
+          # The action may write a JSON array or one JSON object per line.
+          try:
+              entries = json.loads(raw)
+              if not isinstance(entries, list):
+                  entries = [entries]
+          except json.JSONDecodeError:
+              entries = []
+              for line in raw.splitlines():
+                  line = line.strip()
+                  if not line:
+                      continue
+                  try:
+                      entries.append(json.loads(line))
+                  except json.JSONDecodeError:
+                      pass
+
+          # Assistant text only. The sentinel's own definition is in the prompt,
+          # which is in this file as a `user` entry - a plain grep over the whole
+          # transcript would match that and pass every time, including on the
+          # exact failure this step exists to catch.
+          said = []
+          for entry in entries:
+              if entry.get("type") != "assistant":
+                  continue
+              for block in entry.get("message", {}).get("content", []) or []:
+                  if block.get("type") == "text":
+                      said.append(block.get("text", ""))
+
+          text = "\n".join(said)
+          found = re.findall(r"REVIEW_RESULT: (posted|no-issues|ineligible)", text)
+          if not found:
+              print("::error::The review ended without reporting a result. It most "
+                    "likely ended its turn early (e.g. waiting on a background agent) "
+                    "and reviewed nothing. See the step log above.")
+              sys.exit(1)
+          result = found[-1]
+          print("REVIEW_RESULT:", result)
+
+          # Coverage: a "no issues" that never looked at half the diff is the
+          # failure this workflow exists to prevent. Every in-scope file must be
+          # in the REVIEWED_FILES block the review reports.
+          if result == "ineligible":
+              sys.exit(0)
+          in_scope = {f.strip() for f in os.environ.get("IN_SCOPE", "").splitlines() if f.strip()}
+          block = text.rsplit("REVIEWED_FILES:", 1)
+          reviewed = set()
+          if len(block) == 2:
+              for line in block[1].splitlines():
+                  line = line.strip().lstrip("-* ").strip().strip("`").strip()
+                  if line.startswith("REVIEW_RESULT:"):
+                      break
+                  if line:
+                      reviewed.add(line)
+          missing = sorted(in_scope - reviewed)
+          print(f"Coverage: {len(in_scope) - len(missing)}/{len(in_scope)} in-scope files reviewed")
+          if missing:
+              print("::error::The review skipped in-scope files: " + ", ".join(missing))
+              sys.exit(1)
+          CHECK

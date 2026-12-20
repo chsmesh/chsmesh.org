@@ -149,6 +149,8 @@ test('should try a lower quality before giving up on a photo that encodes too la
   await ui.choose(file('huge.jpg', { bytes: MAX_BYTES * 10 }));
   assert.equal(field.collect().length, 1, 'a photo that never fits is left out');
   assert.match(ui.status.textContent, /huge\.jpg/, 'and the visitor is told which one');
+  assert.match(ui.status.textContent, /too large/, 'and why');
+  assert.doesNotMatch(ui.status.textContent, /JPEG, PNG or WebP/, 'it is not a format problem');
   assert.deepEqual(ui.closed, ['big.jpg', 'huge.jpg']);
 });
 
@@ -159,6 +161,7 @@ test('should leave out a file that is not an image and keep the rest', async (t)
   assert.equal(field.collect().length, 2);
   assert.match(ui.status.textContent, /notes\.pdf/);
   assert.match(ui.status.textContent, /empty\.jpg/);
+  assert.match(ui.status.textContent, /JPEG, PNG or WebP/, 'the visitor is told which formats work');
   assert.equal(field.problem(), null, 'the form can still be sent with the photos that worked');
 });
 
