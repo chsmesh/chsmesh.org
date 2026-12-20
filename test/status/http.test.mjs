@@ -9,7 +9,8 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createService, readConfig, loadInfrastructure } from '../../services/status/server.mjs';
+import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createOversizeLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
 import { DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
 
@@ -449,4 +450,72 @@ test('a site-locations entry outside the configured region is warned about in th
     locations: [{ id: '!fb5105a5', kind: 'router', lat: 34.0, lon: -80.0 }],
   });
   assert.ok(lines.includes('warn: site-locations.json: !fb5105a5 is outside the region; not shown.'), lines.join('\n'));
+});
+
+test('the MQTT state reads disabled, connecting or connected', () => {
+  assert.equal(mqttState(null), 'disabled');
+  assert.equal(mqttState({ connected: false }), 'connecting');
+  assert.equal(mqttState({ connected: true }), 'connected');
+});
+
+test('the message handler routes feeds and envelopes, counting what it cannot parse', () => {
+  const calls = [];
+  const store = { ingest: (topic, env) => calls.push(['ingest', topic, env.packet.from]), ingestFeed: (topic, msg) => calls.push(['feed', topic, msg]) };
+  const counters = { decodeErrors: 0, feedMessages: 0, feedErrors: 0 };
+  const handle = createMessageHandler(store, (topic) => topic.startsWith('feed/'), counters);
+  handle(`${ROOT}/2/e/LongFast/!3d506c26`, Buffer.from(fixtures.text, 'hex'));
+  handle('feed/m/rx', Buffer.from('{"from":1}'));
+  handle('feed/m/rx', Buffer.from('not json'));
+  handle(`${ROOT}/2/json/LongFast/!3d506c26`, Buffer.from('{"json":true}'));
+  assert.deepEqual(calls, [['ingest', `${ROOT}/2/e/LongFast/!3d506c26`, 0xaf3709d2], ['feed', 'feed/m/rx', { from: 1 }]]);
+  assert.deepEqual(counters, { decodeErrors: 1, feedMessages: 2, feedErrors: 1 });
+});
+
+test('the oversize logger writes at most one line a minute, with the count since the last', () => {
+  let t = START;
+  const { lines, log } = recorder();
+  const onOversize = createOversizeLogger(() => t, log, 1024);
+  onOversize(5000);
+  onOversize(6000);
+  t += 59_999;
+  onOversize(7000);
+  t += 1;
+  onOversize(8000);
+  assert.deepEqual(lines, [
+    'warn: MQTT: skipped 1 packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (1024); the latest declared 5000 bytes.',
+    'warn: MQTT: skipped 3 packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (1024); the latest declared 8000 bytes.',
+  ]);
+});
+
+test('the request handler routes by method and path', () => {
+  const handler = createRequestHandler({ health: () => ({ ok: true }), summary: () => Buffer.from('{"s":1}') });
+  const call = (method, url) => {
+    const out = {};
+    handler({ method, url }, { writeHead: (status, headers) => Object.assign(out, { status, headers }), end: (body) => (out.body = body.toString()) });
+    return out;
+  };
+  const summary = call('GET', '/api/status/summary?x=1');
+  assert.deepEqual([summary.status, summary.body, summary.headers['cache-control'], summary.headers['content-length']], [200, '{"s":1}', 'public, max-age=30', 7]);
+  assert.deepEqual([call('HEAD', '/healthz').status, call('GET', '/healthz').body], [200, '{"ok":true}']);
+  assert.equal(call('GET', '/nope').status, 404);
+  const post = call('POST', '/healthz');
+  assert.deepEqual([post.status, post.headers.allow], [405, 'GET, HEAD']);
+  assert.equal(call('GET', '//[').status, 400);
+});
+
+test('persistence round-trips the store through one file', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-persist-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  const { lines, log } = recorder();
+  const now = () => START;
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(`${ROOT}/2/e/LongFast/!3d506c26`, { gatewayId: '', packet: { from: 0xe20c4c89, id: 1, hopStart: 3, hopLimit: 3 } });
+  await createPersistence(a, file, log).saveState();
+  const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+  createPersistence(b, file, log).loadState();
+  assert.deepEqual(b.serialize(), a.serialize());
+  assert.deepEqual(lines, [`log: Loaded state from ${file}.`]);
+  createPersistence(b, path.join(dir, 'missing.json'), log).loadState();
+  assert.equal(lines.length, 1, 'a missing file is not worth a warning');
 });

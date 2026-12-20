@@ -84,7 +84,7 @@ export const PORTNUM = Object.freeze({
   MAP_REPORT_APP: 73,
 });
 
-export const ROLES = Object.freeze([
+const ROLES = Object.freeze([
   'CLIENT', 'CLIENT_MUTE', 'ROUTER', 'ROUTER_CLIENT', 'REPEATER', 'TRACKER', 'SENSOR',
   'TAK', 'CLIENT_HIDDEN', 'LOST_AND_FOUND', 'TAK_TRACKER', 'ROUTER_LATE', 'CLIENT_BASE',
 ]);
@@ -99,7 +99,7 @@ export const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 // ---------------------------------------------------------------------------
 // Messages
 
-export function decodeData(buf) {
+function decodeData(buf) {
   const f = readFields(buf);
   return {
     portnum: asUint(last(f, 1)) ?? 0,
@@ -109,7 +109,7 @@ export function decodeData(buf) {
   };
 }
 
-export function decodeMeshPacket(buf) {
+function decodeMeshPacket(buf) {
   const f = readFields(buf);
   const packet = {
     from: asFixed32(last(f, 1)) ?? 0,

@@ -89,3 +89,34 @@ test('WebP: a frame larger than the declared canvas is refused', () => {
   lying.writeUInt16LE(0x3fff, at + 8 + 8);
   assert.throws(() => sanitizeImage(lying), /does not match its declared size/);
 });
+
+test('WebP: a lossless (VP8L) still reports its size, and a second bitstream is refused', () => {
+  const u32 = (n) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(n);
+    return b;
+  };
+  const riff = (body) => Buffer.concat([Buffer.from('RIFF', 'latin1'), u32(body.length + 4), Buffer.from('WEBP', 'latin1'), body]);
+  const chunk = (type, data) => Buffer.concat([Buffer.from(type, 'latin1'), u32(data.length), data, Buffer.alloc(data.length % 2)]);
+  // 300x200: width-1 in bits 0-13, height-1 in bits 14-27.
+  const bits = u32((300 - 1) | ((200 - 1) << 14));
+  const lossless = chunk('VP8L', Buffer.concat([Buffer.from([0x2f]), bits, Buffer.from([0])]));
+  const image = sanitizeImage(riff(lossless));
+  assert.deepEqual([image.type, image.width, image.height], ['webp', 300, 200]);
+
+  assert.throws(() => sanitizeImage(riff(Buffer.concat([lossless, lossless]))), /not a complete WebP/);
+  // A VP8L chunk without its signature byte.
+  assert.throws(() => sanitizeImage(riff(chunk('VP8L', Buffer.concat([Buffer.from([0x00]), bits, Buffer.from([0])])))), /not a complete WebP/);
+});
+
+test('JPEG: the size comes from a frame header, not from a table segment in the same marker range', () => {
+  // Swap the baseline SOF0 for a progressive SOF2 (0xC2): still a frame header.
+  const progressive = Buffer.from(jpeg({ metadata: false, width: 640, height: 480 }));
+  const sof = progressive.indexOf(Buffer.from([0xff, 0xc0]));
+  progressive[sof + 1] = 0xc2;
+  assert.deepEqual([sanitizeImage(progressive).width, sanitizeImage(progressive).height], [640, 480]);
+  // Turned into DHT (0xC4), the segment is a table and the image has no size.
+  const noFrame = Buffer.from(progressive);
+  noFrame[sof + 1] = 0xc4;
+  assert.throws(() => sanitizeImage(noFrame), /not a complete JPEG/);
+});

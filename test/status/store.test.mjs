@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeServiceEnvelope, decryptPacket, readFields, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
-import { createStore, parseTopic } from '../../services/status/store.mjs';
+import { createStore, parseTopic, resolveOptions, DEFAULTS } from '../../services/status/store.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
@@ -325,4 +325,16 @@ test('malformed payloads are counted but never throw out of ingest', () => {
   assert.doesNotThrow(() => store.ingest(topic('LongFast'), e));
   assert.equal(store.snapshot().totals.packets24h, 1);
   assert.deepEqual(store.ingest('unrelated/topic', e), { ignored: true });
+});
+
+test('options override the defaults; unusable caps and bounds fall back to them', () => {
+  assert.deepEqual(resolveOptions(), { ...DEFAULTS });
+  const opt = resolveOptions({ maxNodes: 10, maxGateways: 0, maxSeen: 2.5, maxHeardBy: undefined, retentionDays: 3, positionBounds: { south: 1, west: 1, north: 0, east: 2 } });
+  assert.equal(opt.maxNodes, 10);
+  assert.equal(opt.maxGateways, DEFAULTS.maxGateways);
+  assert.equal(opt.maxSeen, DEFAULTS.maxSeen);
+  assert.equal(opt.maxHeardBy, DEFAULTS.maxHeardBy, 'undefined keeps the default');
+  assert.equal(opt.retentionDays, 3);
+  assert.equal(opt.positionBounds, DEFAULTS.positionBounds);
+  assert.equal(resolveOptions({ positionBounds: null }).positionBounds, null, 'null turns the regional check off');
 });
