@@ -7,12 +7,15 @@
 // may send a value this page does not know, and the page shows it with a
 // fallback label instead of breaking an open or cached page.
 
-export type Position = { lat: number; lon: number };
+export interface Position {
+  lat: number;
+  lon: number;
+}
 
 /** Known today: 'up', 'stale', 'down', 'unseen'. */
 export type SiteStatus = string;
 
-export type Infra = {
+export interface Infra {
   id: string;
   name: string;
   area: string | null;
@@ -24,9 +27,9 @@ export type Infra = {
   activityPct: number;
   channelUtilization: number | null;
   pos: Position | null;
-};
+}
 
-export type MeshNode = {
+export interface MeshNode {
   id: string;
   name: string | null;
   shortName: string | null;
@@ -37,13 +40,13 @@ export type MeshNode = {
   gateways: number;
   pos: Position | null;
   infrastructure: boolean;
-};
+}
 
 /**
  * A router or gateway whose owner opted in to an approximate spot on the map
  * (services/status/site-locations.json); pos is already rounded by the service.
  */
-export type Site = {
+export interface Site {
   id: string;
   name: string;
   /** Known today: 'router', 'gateway', 'both'. */
@@ -55,11 +58,17 @@ export type Site = {
   lastHeard: string | null;
   pos: Position;
   radiusM: number;
-};
+}
 
-export type Gateway = { id: string; name: string; online: boolean; lastUpload: string; uploads24h: number };
+export interface Gateway {
+  id: string;
+  name: string;
+  online: boolean;
+  lastUpload: string;
+  uploads24h: number;
+}
 
-export type Summary = {
+export interface Summary {
   generatedAt: string;
   lastMessageAt: string | null;
   /**
@@ -83,7 +92,7 @@ export type Summary = {
   sites?: Site[];
   gateways: Gateway[];
   nodes: MeshNode[];
-};
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

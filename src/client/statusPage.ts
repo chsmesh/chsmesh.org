@@ -37,13 +37,13 @@ const statusLabel = (status: string) => STATUS[status]?.label ?? String(status);
 const statusBadge = (status: string) => STATUS[status]?.badge ?? 'bg-neutral-100 text-neutral-600';
 const kindLabel = (kind: string) => SITE_KIND[kind] ?? String(kind);
 
-type Options = {
+interface Options {
   L: typeof Leaflet;
   win?: Window;
   /** Resolves to the service's answer, unchecked. */
   fetchSummary?: (url: string) => Promise<unknown>;
   startPolling?: typeof startPolling;
-};
+}
 
 /** Set up the status page and start asking the service. Throws if the page lacks a block it always renders. */
 export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = fetchSummary, startPolling: poll = startPolling }: Options) {

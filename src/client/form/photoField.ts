@@ -47,7 +47,12 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-type Decoded = { source: CanvasImageSource; width: number; height: number; release: () => void };
+interface Decoded {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  release: () => void;
+}
 
 // Both paths apply the EXIF orientation, so the canvas gets upright pixels.
 async function decode(file: File): Promise<Decoded> {
