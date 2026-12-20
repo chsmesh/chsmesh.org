@@ -2,7 +2,7 @@
 import { render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import BuildCard from '../../components/BuildCard.astro';
-import { getBuilds, resolveHardware } from '../../utils/builds';
+import { getBuilds, resolveHardware, splitPhotos } from '../../utils/builds';
 import { getGlobal } from '../../utils/global';
 
 export async function getStaticPaths() {
@@ -15,10 +15,10 @@ export async function getStaticPaths() {
 
 const { build } = Astro.props;
 const { Content } = await render(build);
-const { title, builder, description, date, photos, area, nodeName, mapLink } = build.data;
+const { title, builder, description, date, area, nodeName, mapLink } = build.data;
 const { detail } = await getGlobal('builds', 'builds');
 const hardware = await resolveHardware(build);
-const [cover, ...morePhotos] = photos;
+const { cover, morePhotos } = splitPhotos(build);
 const hasBody = (build.body ?? '').trim().length > 0;
 // The cover photo is the share image, described as what it is: the layout's
 // defaults are for the 1200x630 PNG cards.

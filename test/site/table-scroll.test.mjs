@@ -2,13 +2,9 @@
 // page sideways on a phone - see src/utils/rehypeTableScroll.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.mjs';
 import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
-
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+import { readStyles } from './support/styles.mjs';
 
 const table = () => ({ type: 'element', tagName: 'table', properties: {}, children: [] });
 
@@ -55,6 +51,6 @@ test('should wrap a nested table once and leave other content alone', () => {
 test('should register the table plugin and style its wrapper', () => {
   assert.ok(siteRehypePlugins().includes(rehypeTableScroll));
 
-  const css = fs.readFileSync(path.join(repoRoot, 'src/styles/global.css'), 'utf8');
+  const css = readStyles();
   assert.match(css, /\.prose \.table-scroll\s*\{[^}]*overflow-x:\s*auto/);
 });

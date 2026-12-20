@@ -1,5 +1,5 @@
 ---
-import type { Build } from '../utils/builds';
+import { splitPhotos, type Build } from '../utils/builds';
 
 interface Props {
   build: Build;
@@ -9,7 +9,7 @@ interface Props {
 
 const { build, eager = false } = Astro.props;
 const { title, builder, description, photos, area } = build.data;
-const cover = photos[0];
+const { cover } = splitPhotos(build);
 const buildHref = `/builds/${build.id}/`;
 ---
 

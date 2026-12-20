@@ -2,8 +2,9 @@
 // starts to use one. A page view on its own never contacts Cloudflare.
 //
 // `render=explicit` stops the script from drawing anything itself;
-// SubmissionForm.astro renders its widget once this resolves. The origin is
-// allowed in the CSP script-src and frame-src (security-headers.conf).
+// src/components/formTurnstile.ts renders a form's widget once this
+// resolves. The origin is allowed in the CSP script-src and frame-src
+// (security-headers.conf).
 export const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 /** @type {Promise<void> | undefined} */

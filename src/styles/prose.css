@@ -1,0 +1,135 @@
+/* Markdown content (.prose): guides, handbook chapters and other rendered pages.
+   Imported by global.css, in place: order matters for the cascade. */
+
+/* Prose styling for markdown content */
+.prose {
+  color: var(--color-neutral-700);
+  line-height: 1.75;
+}
+
+.prose h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--color-neutral-900);
+  margin-top: 2rem;
+  margin-bottom: 1rem;
+}
+
+.prose h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--color-neutral-900);
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.prose p {
+  margin-bottom: 1rem;
+}
+
+.prose ul, .prose ol {
+  margin-bottom: 1rem;
+  padding-left: 1.5rem;
+}
+
+.prose ul { list-style-type: disc; }
+.prose ol { list-style-type: decimal; }
+.prose li { margin-bottom: 0.5rem; }
+
+.prose code {
+  background-color: var(--color-neutral-100);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  font-family: ui-monospace, monospace;
+  color: var(--color-primary-700);
+}
+
+.prose pre {
+  background-color: var(--color-code-bg);
+  color: var(--color-code-text);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin-bottom: 1rem;
+}
+
+.prose pre code {
+  background-color: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.prose blockquote {
+  border-left: 4px solid var(--color-primary-300);
+  padding-left: 1rem;
+  font-style: italic;
+  color: var(--color-neutral-600);
+  margin: 1rem 0;
+}
+
+.prose a {
+  color: var(--color-primary-700);
+  text-decoration: underline;
+}
+
+.prose a:hover {
+  color: var(--color-primary-800);
+}
+
+.prose img {
+  border-radius: 0.5rem;
+  margin: 1.5rem 0;
+}
+
+.prose hr {
+  border-color: var(--color-neutral-200);
+  margin: 2rem 0;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+
+/* Every markdown table is wrapped in this box by rehypeTableScroll.mjs. A
+   table cannot get narrower than its longest words, so on a phone it scrolls
+   sideways here instead of widening the whole page. */
+.prose .table-scroll {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.prose .table-scroll table {
+  margin: 0;
+}
+
+.prose .table-scroll:focus-visible {
+  outline: 2px solid var(--color-primary-700);
+  outline-offset: 2px;
+}
+
+.prose th, .prose td {
+  border: 1px solid var(--color-neutral-200);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.prose th {
+  background-color: var(--color-neutral-50);
+  font-weight: 600;
+}
+
+/* On a phone the cell padding is what squeezes a three-column table; tighter
+   padding lets most of them fit without scrolling at all. */
+@media (max-width: 639px) {
+  .prose th, .prose td {
+    padding: 0.375rem 0.5rem;
+  }
+}
+
+.prose strong {
+  font-weight: 600;
+  color: var(--color-neutral-900);
+}

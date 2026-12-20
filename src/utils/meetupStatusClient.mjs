@@ -60,6 +60,67 @@ function setFeatured(card, featured) {
   if (banner) banner.hidden = !featured;
 }
 
+/** Show only the parts of a card that belong to "past". @param {HTMLElement} meetup */
+function markPast(meetup) {
+  meetup.dataset.meetupState = 'past';
+  /** @type {NodeListOf<HTMLElement>} */
+  const parts = meetup.querySelectorAll('[data-meetup-when]');
+  for (const part of parts) part.hidden = part.dataset.meetupWhen !== 'past';
+}
+
+/**
+ * Move the ended cards out of an upcoming list into the scope's past list,
+ * newest first, or hide them when there is no past list.
+ *
+ * @param {HTMLElement} list @param {HTMLElement | null} pastList
+ */
+function moveEnded(list, pastList) {
+  for (const card of cardsIn(list).filter((card) => card.dataset.meetupState === 'past')) {
+    setFeatured(card, false);
+    card.hidden = !pastList;
+    if (!pastList) continue;
+    const older = cardsIn(pastList).find((other) => startOf(other) < startOf(card));
+    pastList.insertBefore(card, older ?? null);
+  }
+}
+
+/**
+ * Apply the list's limit and featured-first look to the cards still to come.
+ *
+ * @param {HTMLElement} list
+ * @returns {number} how many upcoming cards the list holds
+ */
+function layOutUpcoming(list) {
+  const limit = Number(list.dataset.meetupLimit) || Infinity;
+  const featureFirst = list.dataset.meetupFeatureFirst !== undefined;
+  const upcoming = cardsIn(list).filter((card) => card.dataset.meetupState !== 'past');
+  upcoming.forEach((card, index) => {
+    card.hidden = index >= limit;
+    if (featureFirst) setFeatured(card, index === 0);
+  });
+  return upcoming.length;
+}
+
+/**
+ * Hide the sections left empty, and show the "nothing coming up" notes when
+ * no upcoming meetup is left.
+ *
+ * @param {ParentNode} scope @param {HTMLElement | null} pastList @param {number} upcomingCount
+ */
+function updateSections(scope, pastList, upcomingCount) {
+  const pastCount = pastList ? cardsIn(pastList).length : 0;
+  // The scope can be the section itself (the home page).
+  /** @type {HTMLElement[]} */
+  const sections = [...scope.querySelectorAll('[data-meetup-section]')];
+  if (scope instanceof HTMLElement && scope.dataset.meetupSection) sections.push(scope);
+  for (const section of sections) {
+    section.hidden = (section.dataset.meetupSection === 'past' ? pastCount : upcomingCount) === 0;
+  }
+  /** @type {NodeListOf<HTMLElement>} */
+  const empties = scope.querySelectorAll('[data-meetup-empty]');
+  for (const empty of empties) empty.hidden = upcomingCount > 0;
+}
+
 /**
  * Bring every meetup under `root` in line with `now`.
  *
@@ -70,11 +131,7 @@ export function reclassifyMeetups(root, now) {
   /** @type {HTMLElement[]} */
   const meetups = [...root.querySelectorAll('[data-meetup][data-ends-at]')];
   for (const meetup of meetups) {
-    if (meetup.dataset.meetupState !== 'past' && !meetupHasEnded(meetup.dataset.endsAt, now)) continue;
-    meetup.dataset.meetupState = 'past';
-    /** @type {NodeListOf<HTMLElement>} */
-    const parts = meetup.querySelectorAll('[data-meetup-when]');
-    for (const part of parts) part.hidden = part.dataset.meetupWhen !== 'past';
+    if (meetup.dataset.meetupState === 'past' || meetupHasEnded(meetup.dataset.endsAt, now)) markPast(meetup);
   }
 
   /** @type {NodeListOf<HTMLElement>} */
@@ -83,37 +140,8 @@ export function reclassifyMeetups(root, now) {
     const scope = list.closest('[data-meetup-scope]') ?? root;
     /** @type {HTMLElement | null} */
     const pastList = scope.querySelector('[data-meetup-list="past"]');
-
-    for (const card of cardsIn(list).filter((card) => card.dataset.meetupState === 'past')) {
-      setFeatured(card, false);
-      if (!pastList) {
-        card.hidden = true;
-        continue;
-      }
-      // The past list runs newest first.
-      const older = cardsIn(pastList).find((other) => startOf(other) < startOf(card));
-      pastList.insertBefore(card, older ?? null);
-      card.hidden = false;
-    }
-
-    const limit = Number(list.dataset.meetupLimit) || Infinity;
-    const upcoming = cardsIn(list).filter((card) => card.dataset.meetupState !== 'past');
-    upcoming.forEach((card, index) => {
-      card.hidden = index >= limit;
-      if (list.dataset.meetupFeatureFirst !== undefined) setFeatured(card, index === 0);
-    });
-
-    // The scope can be the section itself (the home page).
-    /** @type {HTMLElement[]} */
-    const sections = [...scope.querySelectorAll('[data-meetup-section]')];
-    if (scope instanceof HTMLElement && scope.dataset.meetupSection) sections.push(scope);
-    for (const section of sections) {
-      const shown = section.dataset.meetupSection === 'past' ? (pastList ? cardsIn(pastList).length : 0) : upcoming.length;
-      section.hidden = shown === 0;
-    }
-    /** @type {NodeListOf<HTMLElement>} */
-    const empties = scope.querySelectorAll('[data-meetup-empty]');
-    for (const empty of empties) empty.hidden = upcoming.length > 0;
+    moveEnded(list, pastList);
+    updateSections(scope, pastList, layOutUpcoming(list));
   }
 }
 

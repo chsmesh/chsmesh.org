@@ -1,0 +1,159 @@
+// Submitting a form (src/components/submissionFormClient.ts) against a fake
+// DOM and a fake submissions service: what is sent, and what the person sees
+// when it works, when they are offline and when the service says no.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
+
+const { initSubmissionForms } = await import('../../src/components/submissionFormClient.ts');
+const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE } = await import('../../src/components/submissionPayload.ts');
+
+const CONFIG = {
+  id: 'guide-form',
+  successMessage: 'Thanks!',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text', required: true },
+    { name: 'note', label: 'Note', type: 'text' },
+  ],
+  payloadRules: { add: { order: 999 } },
+};
+
+/** Reads the named controls of a fake form, as FormData reads a real one. */
+class FakeFormData {
+  constructor(form) {
+    this.values = new Map(form.querySelectorAll('[name]').map((control) => [control.getAttribute('name'), control.value ?? '']));
+  }
+  get(name) {
+    return this.values.get(name) ?? null;
+  }
+  delete(name) {
+    this.values.delete(name);
+  }
+  entries() {
+    return this.values.entries();
+  }
+}
+
+/**
+ * One form on a page, set up from its JSON data block. `reply` answers each
+ * fetch: a Response, or an Error to reject with.
+ */
+function page(t, { online = true, turnstile = false, reply = () => new Response('{}', { status: 201 }) } = {}) {
+  const document = new FakeDocument();
+  const title = h(document, 'input', { name: 'title' });
+  title.value = 'My guide';
+  const note = h(document, 'input', { name: 'note' });
+  note.value = '';
+  const offlineNote = h(document, 'p', { id: 'guide-form-offline', 'data-offline-note': true, hidden: true });
+  const button = h(document, 'button', { id: 'guide-form-submit' });
+  const form = h(
+    document,
+    'form',
+    { id: 'guide-form' },
+    title,
+    note,
+    ...(turnstile ? [h(document, 'div', { 'data-turnstile': true })] : []),
+    offlineNote,
+    button,
+    h(document, 'span', { id: 'guide-form-text' }),
+    h(document, 'span', { id: 'guide-form-loading', class: 'hidden' })
+  );
+  let resets = 0;
+  form.reset = () => resets++;
+  const error = h(document, 'div', { id: 'guide-form-error', class: 'hidden' });
+  const success = h(document, 'div', { id: 'guide-form-success', class: 'hidden' }, h(document, 'p', { 'data-success-text': true }));
+  const data = { config: CONFIG, submitUrl: '/api/submit/guide', discordUrl: 'https://discord.gg/example' };
+  document.body.append(h(document, 'script', { type: 'application/json', 'data-form-config': true }, JSON.stringify(data)), form, error, success);
+
+  const requests = [];
+  const navigator = { onLine: online };
+  const win = Object.assign(new FakeEventTarget(), { matchMedia: () => ({ matches: false }) });
+  setGlobals(t, {
+    document,
+    window: win,
+    navigator,
+    FormData: FakeFormData,
+    HTMLFormElement: FakeElement,
+    HTMLButtonElement: FakeElement,
+    fetch: async (url, init) => {
+      requests.push({ url, init, body: JSON.parse(init.body) });
+      const answer = reply(requests.length);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+  });
+  t.mock.method(console, 'error', () => {});
+  initSubmissionForms();
+  const submit = () => form.dispatch('submit', { preventDefault() {} });
+  return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, resets: () => resets };
+}
+
+test('a submission sends the reshaped values and shows the thanks', async (t) => {
+  const { requests, success, error, button, submit, resets } = page(t);
+  await submit();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/submit/guide');
+  assert.equal(requests[0].init.method, 'POST');
+  const { submittedAt, ...body } = requests[0].body;
+  assert.deepEqual(body, { title: 'My guide', order: 999 }, 'the empty optional note is left out');
+  assert.match(submittedAt, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(success.classList.contains('hidden'), false);
+  assert.equal(success.querySelector('[data-success-text]').textContent, 'Thanks!');
+  assert.equal(error.classList.contains('hidden'), true);
+  assert.equal(resets(), 1);
+  assert.equal(button.getAttribute('aria-disabled'), null, 'the button is available again');
+});
+
+test('offline, nothing is sent and the button says why it is unavailable', async (t) => {
+  const { requests, error, button, offlineNote, submit } = page(t, { online: false });
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(button.getAttribute('aria-describedby'), offlineNote.id);
+  assert.equal(offlineNote.hidden, false);
+  await submit();
+  assert.equal(requests.length, 0);
+  assert.equal(error.textContent, OFFLINE_MESSAGE);
+});
+
+test('coming back online clears the offline message', async (t) => {
+  const { document, error, button, navigator, win, submit } = page(t, { online: false });
+  await submit();
+  error.focus();
+  navigator.onLine = true;
+  await win.dispatch('online');
+  assert.equal(error.classList.contains('hidden'), true);
+  assert.equal(document.activeElement, button, 'focus moves on from the message that went away');
+  assert.equal(button.getAttribute('aria-disabled'), null);
+});
+
+test('a service that cannot be reached gets a retry message and a Discord link', async (t) => {
+  const { error, submit, resets } = page(t, { reply: () => new TypeError('Failed to fetch') });
+  await submit();
+  assert.match(error.textContent, new RegExp(`^${UNREACHABLE_MESSAGE.replace(/[.?]/g, '\\$&')}`));
+  assert.equal(error.querySelector('a').getAttribute('href'), 'https://discord.gg/example');
+  assert.equal(resets(), 0, 'what was typed is kept');
+});
+
+test('field errors from the service are listed, without a Discord link', async (t) => {
+  const { error, submit } = page(t, { reply: () => new Response(JSON.stringify({ errors: ['title is too long'] }), { status: 400 }) });
+  await submit();
+  assert.equal(error.textContent, 'Please check: title is too long.');
+  assert.equal(error.querySelector('a'), null);
+});
+
+test('a form with a Turnstile check waits for its token', async (t) => {
+  const { requests, error, submit } = page(t, { turnstile: true });
+  await submit();
+  assert.equal(requests.length, 0);
+  assert.match(error.textContent, /wait for the verification check/);
+});
+
+test('a second press while sending is ignored', async (t) => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const { requests, submit } = page(t, { reply: () => held });
+  const first = submit();
+  await submit();
+  assert.equal(requests.length, 1);
+  release(new Response('{}', { status: 201 }));
+  await first;
+});

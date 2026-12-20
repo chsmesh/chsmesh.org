@@ -95,7 +95,7 @@ const loadFonts = () =>
     throw error;
   }));
 
-// Palette from src/styles/global.css.
+// Palette from src/styles/theme.css.
 const PRIMARY_600 = '#0d9488';
 const PRIMARY_700 = '#0f766e';
 const SECONDARY_800 = '#075985';

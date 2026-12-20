@@ -75,8 +75,7 @@ The `Dockerfile` runs both, so the production image always has the PDFs; under
 `PDF_CHROMIUM_PATH` to print with an already-installed Chromium or Chrome
 instead of the downloaded one.
 
-The PDFs use the site's print stylesheet (the `@media print` block at the end
-of `src/styles/global.css`), which also makes the browser's own "Print / Save
+The PDFs use the site's print stylesheet (`src/styles/print.css`), which also makes the browser's own "Print / Save
 as PDF" clean on every page. Add the `no-print` class to anything that should
 stay off paper. File names and URLs live in `src/utils/downloads.mjs`.
 
