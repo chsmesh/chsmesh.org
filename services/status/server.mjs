@@ -21,6 +21,8 @@ import { createStore, parseBounds, DEFAULTS } from './store.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SAVE_EVERY_MS = 5 * 60_000;
 const SNAPSHOT_TTL_MS = 15_000;
+const OVERSIZE_LOG_EVERY_MS = 60_000;
+const SHUTDOWN_GRACE_MS = 3000; // exit anyway if open connections keep the server from closing
 
 /**
  * The service's settings, read from the environment (or any object like it).
@@ -118,6 +120,174 @@ export function loadLocations(console = globalThis.console) {
   }
 }
 
+/** The collector's MQTT state, as /healthz and the summary report it. */
+export const mqttState = (mqtt) => (mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled');
+
+/** `body` is sent as JSON; a Buffer is taken to be JSON already serialised. */
+function send(res, status, body, headers = {}) {
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': payload.length,
+    ...headers,
+  });
+  res.end(payload);
+}
+
+/**
+ * Persistence: a single JSON file, written atomically. A missing or
+ * unwritable data directory only costs history across restarts. The periodic
+ * save writes without blocking the event loop; only the save on shutdown is
+ * synchronous.
+ */
+export function createPersistence(store, stateFile, console = globalThis.console) {
+  function loadState() {
+    try {
+      if (store.load(JSON.parse(fs.readFileSync(stateFile, 'utf8')))) console.log(`Loaded state from ${stateFile}.`);
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.warn(`Could not load ${stateFile}: ${err.message}`);
+    }
+  }
+
+  let saveWarned = false;
+  let saving = false;
+  function saveFailed(err) {
+    if (!saveWarned) console.warn(`Could not save state to ${stateFile}: ${err.message} (history will not survive a restart)`);
+    saveWarned = true;
+  }
+  async function saveState() {
+    if (saving) return; // the previous write is still running; the next round saves again
+    saving = true;
+    try {
+      const tmp = `${stateFile}.tmp`;
+      await fs.promises.writeFile(tmp, JSON.stringify(store.serialize()));
+      await fs.promises.rename(tmp, stateFile);
+      saveWarned = false;
+    } catch (err) {
+      saveFailed(err);
+    } finally {
+      saving = false;
+    }
+  }
+  // On shutdown. Its own temporary file, so it cannot collide with a periodic
+  // save that is still being written.
+  function saveStateSync() {
+    try {
+      const tmp = `${stateFile}.exit.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(store.serialize()));
+      fs.renameSync(tmp, stateFile);
+    } catch (err) {
+      saveFailed(err);
+    }
+  }
+
+  return { loadState, saveState, saveStateSync };
+}
+
+/**
+ * The MQTT client for `config`, or null when the collector stays off: no
+ * password, or a broker URL the client refuses. Either is logged and the
+ * service carries on serving what it has.
+ */
+function buildSubscriber(config, createSubscriber, console) {
+  if (!config.mqttPassword) {
+    console.warn('STATUS_MQTT_PASSWORD is unset; the collector will not connect and /status will show no data.');
+    return null;
+  }
+  const topics = [`${config.mqttRoot}/#`, ...config.feedTopics];
+  try {
+    return createSubscriber({ url: config.mqttUrl, username: config.mqttUsername, password: config.mqttPassword, topics, allowPlaintext: config.mqttAllowPlaintext, maxPacketBytes: config.mqttMaxPacketBytes });
+  } catch (err) {
+    // A URL that is not mqtts:// (or mqtt:// with the opt-in), or not a URL at
+    // all: never connect, and so never send the password, rather than guess.
+    // Logged, not thrown: the HTTP side still serves saved state and /healthz.
+    console.error(`STATUS_MQTT_URL: ${err.message}. The collector will not connect and /status will show no new data.`);
+    return null;
+  }
+}
+
+/**
+ * Handler for MQTT messages: feeder reports (JSON) go to store.ingestFeed,
+ * everything else is decoded as a ServiceEnvelope for store.ingest. What
+ * cannot be parsed is counted in `counters` (feedMessages, feedErrors,
+ * decodeErrors), never thrown.
+ */
+export function createMessageHandler(store, isFeed, counters) {
+  return (topic, payload) => {
+    if (isFeed(topic)) {
+      counters.feedMessages++;
+      try {
+        store.ingestFeed(topic, JSON.parse(payload.toString('utf8')));
+      } catch {
+        counters.feedErrors++;
+      }
+      return;
+    }
+    try {
+      store.ingest(topic, decodeServiceEnvelope(payload));
+    } catch {
+      // JSON uploads, feeder reports and corrupt envelopes are skipped.
+      counters.decodeErrors++;
+    }
+  };
+}
+
+/**
+ * Handler for the subscriber's 'oversize' event. Oversized packets are dropped
+ * unread; this logs them at most once a minute, with the declared size only
+ * (/healthz carries the running count).
+ */
+export function createOversizeLogger(now, console, maxPacketBytes) {
+  let loggedAt = 0;
+  let unlogged = 0;
+  return (bytes) => {
+    unlogged++;
+    if (now() - loggedAt < OVERSIZE_LOG_EVERY_MS) return;
+    console.warn(`MQTT: skipped ${unlogged} packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (${maxPacketBytes}); the latest declared ${bytes} bytes.`);
+    loggedAt = now();
+    unlogged = 0;
+  };
+}
+
+/** Log the subscriber's connection events and pass its messages to `onMessage`. */
+function watchSubscriber(mqtt, { config, now, console, onMessage }) {
+  if (config.mqttAllowPlaintext && mqtt.endpoint.secure === false) console.warn('STATUS_MQTT_ALLOW_PLAINTEXT=1: connecting without TLS; the broker password is sent unencrypted.');
+  const topics = mqtt.topics;
+  mqtt.on('connect', () => console.log(`Connected to ${mqtt.endpoint.host}:${mqtt.endpoint.port} as ${config.mqttUsername}; subscribed to ${topics.join(', ')}.`));
+  mqtt.on('close', (reason) => console.warn(`MQTT connection closed (${reason}); reconnecting.`));
+  mqtt.on('error', (err) => console.warn(`MQTT: ${err.message}`));
+  mqtt.on('oversize', createOversizeLogger(now, console, config.mqttMaxPacketBytes));
+  mqtt.on('message', onMessage);
+}
+
+/**
+ * The HTTP routes: /healthz answers `health()`, /api/status/summary the bytes
+ * from `summary()`; anything else is 400, 404 or 405.
+ */
+export function createRequestHandler({ health, summary }) {
+  return (req, res) => {
+    // A request target such as `//[` is not a parseable URL; answer 400 rather
+    // than letting the throw take the process down.
+    let url;
+    try {
+      url = new URL(req.url, 'http://localhost');
+    } catch {
+      return send(res, 400, { error: 'bad request' }, { 'cache-control': 'no-store' });
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD' });
+
+    if (url.pathname === '/healthz') {
+      return send(res, 200, health(), { 'cache-control': 'no-store' });
+    }
+
+    if (url.pathname === '/api/status/summary') {
+      return send(res, 200, summary(), { 'cache-control': 'public, max-age=30' });
+    }
+
+    send(res, 404, { error: 'not found' }, { 'cache-control': 'no-store' });
+  };
+}
+
 /**
  * Build the collector and its HTTP server without starting either: nothing
  * is read from the data directory, no connection is opened and no port is
@@ -133,175 +303,43 @@ export function createService(config = readConfig(), deps = {}) {
   const now = deps.now ?? Date.now;
   const exit = deps.exit ?? ((code) => process.exit(code));
   const createSubscriber = deps.createSubscriber ?? ((options) => new MqttSubscriber(options));
+  const { mqttRoot, feedTopics } = config;
 
-  const PORT = config.port;
-  const MQTT_URL = config.mqttUrl;
-  const MQTT_ALLOW_PLAINTEXT = config.mqttAllowPlaintext;
-  const MQTT_MAX_PACKET_BYTES = config.mqttMaxPacketBytes;
-  const MQTT_USERNAME = config.mqttUsername;
-  const MQTT_PASSWORD = config.mqttPassword;
-  const MQTT_ROOT = config.mqttRoot;
-  const FEED_TOPICS = config.feedTopics;
-  const STATE_FILE = path.join(config.dataDir, 'status-state.json');
+  const store = createStore({ infrastructure: deps.infrastructure ?? loadInfrastructure(console), locations: deps.locations ?? loadLocations(console), root: mqttRoot, now, options: config.storeOptions, warn: (msg) => console.warn(msg) });
+  const { loadState, saveState, saveStateSync } = createPersistence(store, path.join(config.dataDir, 'status-state.json'), console);
 
-  const store = createStore({ infrastructure: deps.infrastructure ?? loadInfrastructure(console), locations: deps.locations ?? loadLocations(console), root: MQTT_ROOT, now, options: config.storeOptions, warn: (msg) => console.warn(msg) });
-
-  // ---------------------------------------------------------------------------
-  // Persistence: a single JSON file, written atomically. A missing or
-  // unwritable data directory only costs history across restarts. The periodic
-  // save writes without blocking the event loop; only the save on shutdown is
-  // synchronous.
-
-  function loadState() {
-    try {
-      if (store.load(JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')))) console.log(`Loaded state from ${STATE_FILE}.`);
-    } catch (err) {
-      if (err.code !== 'ENOENT') console.warn(`Could not load ${STATE_FILE}: ${err.message}`);
-    }
-  }
-
-  let saveWarned = false;
-  let saving = false;
-  function saveFailed(err) {
-    if (!saveWarned) console.warn(`Could not save state to ${STATE_FILE}: ${err.message} (history will not survive a restart)`);
-    saveWarned = true;
-  }
-  async function saveState() {
-    if (saving) return; // the previous write is still running; the next round saves again
-    saving = true;
-    try {
-      const tmp = `${STATE_FILE}.tmp`;
-      await fs.promises.writeFile(tmp, JSON.stringify(store.serialize()));
-      await fs.promises.rename(tmp, STATE_FILE);
-      saveWarned = false;
-    } catch (err) {
-      saveFailed(err);
-    } finally {
-      saving = false;
-    }
-  }
-  // On shutdown. Its own temporary file, so it cannot collide with a periodic
-  // save that is still being written.
-  function saveStateSync() {
-    try {
-      const tmp = `${STATE_FILE}.exit.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(store.serialize()));
-      fs.renameSync(tmp, STATE_FILE);
-    } catch (err) {
-      saveFailed(err);
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // MQTT
-
-  let decodeErrors = 0;
-  let feedMessages = 0;
-  let feedErrors = 0;
-  let mqtt = null;
-  const isFeed = (topic) => FEED_TOPICS.some((f) => topicMatches(f, topic)) && !topic.startsWith(`${MQTT_ROOT}/`);
-  if (!MQTT_PASSWORD) {
-    console.warn('STATUS_MQTT_PASSWORD is unset; the collector will not connect and /status will show no data.');
-  } else {
-    const topics = [`${MQTT_ROOT}/#`, ...FEED_TOPICS];
-    try {
-      mqtt = createSubscriber({ url: MQTT_URL, username: MQTT_USERNAME, password: MQTT_PASSWORD, topics, allowPlaintext: MQTT_ALLOW_PLAINTEXT, maxPacketBytes: MQTT_MAX_PACKET_BYTES });
-    } catch (err) {
-      // A URL that is not mqtts:// (or mqtt:// with the opt-in), or not a URL at
-      // all: never connect, and so never send the password, rather than guess.
-      console.error(`STATUS_MQTT_URL: ${err.message}. The collector will not connect and /status will show no new data.`);
-    }
-  }
-  if (mqtt) {
-    if (MQTT_ALLOW_PLAINTEXT && mqtt.endpoint.secure === false) console.warn('STATUS_MQTT_ALLOW_PLAINTEXT=1: connecting without TLS; the broker password is sent unencrypted.');
-    const topics = mqtt.topics;
-    mqtt.on('connect', () => console.log(`Connected to ${mqtt.endpoint.host}:${mqtt.endpoint.port} as ${MQTT_USERNAME}; subscribed to ${topics.join(', ')}.`));
-    mqtt.on('close', (reason) => console.warn(`MQTT connection closed (${reason}); reconnecting.`));
-    mqtt.on('error', (err) => console.warn(`MQTT: ${err.message}`));
-    // Oversized packets are dropped unread. Logged at most once a minute, with
-    // the declared size only; /healthz carries the running count.
-    let oversizeLoggedAt = 0;
-    let oversizeUnlogged = 0;
-    mqtt.on('oversize', (bytes) => {
-      oversizeUnlogged++;
-      if (now() - oversizeLoggedAt < 60_000) return;
-      console.warn(`MQTT: skipped ${oversizeUnlogged} packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (${MQTT_MAX_PACKET_BYTES}); the latest declared ${bytes} bytes.`);
-      oversizeLoggedAt = now();
-      oversizeUnlogged = 0;
-    });
-    mqtt.on('message', (topic, payload) => {
-      if (isFeed(topic)) {
-        feedMessages++;
-        try {
-          store.ingestFeed(topic, JSON.parse(payload.toString('utf8')));
-        } catch {
-          feedErrors++;
-        }
-        return;
-      }
-      try {
-        store.ingest(topic, decodeServiceEnvelope(payload));
-      } catch {
-        // JSON uploads, feeder reports and corrupt envelopes are skipped.
-        decodeErrors++;
-      }
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // HTTP
+  const counters = { decodeErrors: 0, feedMessages: 0, feedErrors: 0 };
+  const isFeed = (topic) => feedTopics.some((f) => topicMatches(f, topic)) && !topic.startsWith(`${mqttRoot}/`);
+  const mqtt = buildSubscriber(config, createSubscriber, console);
+  if (mqtt) watchSubscriber(mqtt, { config, now, console, onMessage: createMessageHandler(store, isFeed, counters) });
 
   // The summary is serialised once per SNAPSHOT_TTL_MS and the bytes reused, so
   // a burst of requests costs neither a snapshot nor a JSON.stringify each.
   let cached = null;
   let cachedAt = 0;
-
   function summaryBytes() {
     if (!cached || now() - cachedAt > SNAPSHOT_TTL_MS) {
-      const summary = { ...store.snapshot(), collector: { mqtt: mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled', feeders: FEED_TOPICS.length > 0 } };
+      const summary = { ...store.snapshot(), collector: { mqtt: mqttState(mqtt), feeders: feedTopics.length > 0 } };
       cached = Buffer.from(JSON.stringify(summary));
       cachedAt = now();
     }
     return cached;
   }
-
-  /** `body` is sent as JSON; a Buffer is taken to be JSON already serialised. */
-  function send(res, status, body, headers = {}) {
-    const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
-    res.writeHead(status, {
-      'content-type': 'application/json; charset=utf-8',
-      'content-length': payload.length,
-      ...headers,
-    });
-    res.end(payload);
-  }
-
-  const server = http.createServer((req, res) => {
-    // A request target such as `//[` is not a parseable URL; answer 400 rather
-    // than letting the throw take the process down.
-    let url;
-    try {
-      url = new URL(req.url, 'http://localhost');
-    } catch {
-      return send(res, 400, { error: 'bad request' }, { 'cache-control': 'no-store' });
-    }
-    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD' });
-
-    if (url.pathname === '/healthz') {
-      return send(res, 200, { ok: true, mqtt: mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled', messages: mqtt?.messages ?? 0, decodeErrors, oversized: mqtt?.oversized ?? 0, feeds: FEED_TOPICS.length ? { topics: FEED_TOPICS, messages: feedMessages, errors: feedErrors } : 'off' }, { 'cache-control': 'no-store' });
-    }
-
-    if (url.pathname === '/api/status/summary') {
-      return send(res, 200, summaryBytes(), { 'cache-control': 'public, max-age=30' });
-    }
-
-    send(res, 404, { error: 'not found' }, { 'cache-control': 'no-store' });
+  const health = () => ({
+    ok: true,
+    mqtt: mqttState(mqtt),
+    messages: mqtt?.messages ?? 0,
+    decodeErrors: counters.decodeErrors,
+    oversized: mqtt?.oversized ?? 0,
+    feeds: feedTopics.length ? { topics: feedTopics, messages: counters.feedMessages, errors: counters.feedErrors } : 'off',
   });
+
+  const server = http.createServer(createRequestHandler({ health, summary: summaryBytes }));
 
   let housekeeping = null;
 
   /** Load saved state, connect to the broker and listen on `port`. */
-  function start(port = PORT, host) {
+  function start(port = config.port, host) {
     loadState();
     mqtt?.start();
     housekeeping = setInterval(() => {
@@ -321,7 +359,7 @@ export function createService(config = readConfig(), deps = {}) {
     saveStateSync();
     mqtt?.stop();
     clearInterval(housekeeping);
-    const deadline = setTimeout(() => exit(0), 3000);
+    const deadline = setTimeout(() => exit(0), SHUTDOWN_GRACE_MS);
     deadline.unref();
     server.close(() => {
       clearTimeout(deadline);

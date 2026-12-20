@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  HOUR, DAY, BLOCK_HOURS, ACTIVITY_BLOCKS, hourStart, blockStart, round1, median, siteStatus, unseenOrDown, lastDay, hourlySeries, hopHistogram, activityBlocks,
+  infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList,
+} from '../../services/status/summary.mjs';
+import { siteIcon, areaRadiusM } from '../../services/status/locations.mjs';
+import { DEFAULTS } from '../../services/status/store.mjs';
+
+const T = Date.parse('2026-11-28T13:20:00Z');
+const OPT = DEFAULTS;
+const UP = OPT.routerUpHours * HOUR;
+
+test('time buckets: hours and 3-hour blocks', () => {
+  assert.equal(new Date(hourStart(T)).toISOString(), '2026-11-28T13:00:00.000Z');
+  assert.equal(BLOCK_HOURS, 3);
+  assert.equal(new Date(blockStart(T)).toISOString(), '2026-11-28T12:00:00.000Z');
+  assert.equal(ACTIVITY_BLOCKS, 56);
+});
+
+test('round1 and median', () => {
+  assert.equal(round1(4.349), 4.3);
+  assert.equal(round1(null), null);
+  assert.equal(round1(NaN), null);
+  assert.equal(median([]), null);
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 2, 3]), 2.5);
+});
+
+test('site status by age: up, stale, down; never heard is unseen, then down', () => {
+  assert.equal(siteStatus(T - UP, T, UP, 'unseen'), 'up');
+  assert.equal(siteStatus(T - UP - 1, T, UP, 'unseen'), 'stale');
+  assert.equal(siteStatus(T - DAY, T, UP, 'unseen'), 'stale');
+  assert.equal(siteStatus(T - DAY - 1, T, UP, 'unseen'), 'down');
+  assert.equal(siteStatus(null, T, UP, 'unseen'), 'unseen');
+  assert.equal(unseenOrDown(T - 7 * DAY, T, 7 * DAY), 'unseen');
+  assert.equal(unseenOrDown(T - 7 * DAY - 1, T, 7 * DAY), 'down');
+});
+
+test('hourly series, last day and hop histogram', () => {
+  const hours = new Map([
+    [hourStart(T), { packets: 3, text: 1, hops: [1, 2, 0, 0, 0, 0, 0, 0] }],
+    [hourStart(T) - 23 * HOUR, { packets: 2, text: 0, hops: [0, 0, 1, 0, 0, 0, 0, 1] }],
+    [hourStart(T) - 24 * HOUR, { packets: 9, text: 9, hops: [9, 9, 9, 9, 9, 9, 9, 9] }],
+  ]);
+  const series = hourlySeries(hours, T);
+  assert.equal(series.length, 24);
+  assert.deepEqual(series[0], { hour: '2026-11-27T14:00:00.000Z', packets: 2, text: 0 });
+  assert.deepEqual(series[23], { hour: '2026-11-28T13:00:00.000Z', packets: 3, text: 1 });
+  assert.deepEqual(series[10], { hour: '2026-11-28T00:00:00.000Z', packets: 0, text: 0 });
+  const day = lastDay(hours, T);
+  assert.equal(day.length, 2, 'the hour 24 hours back is out');
+  assert.deepEqual(hopHistogram(day), [1, 2, 1, 0, 0, 0, 0, 1]);
+});
+
+test('activity blocks cover the last week, oldest first', () => {
+  const heard = new Set([blockStart(T), blockStart(T) - 55 * BLOCK_HOURS * HOUR, blockStart(T) - 56 * BLOCK_HOURS * HOUR]);
+  const a = activityBlocks(heard, T);
+  assert.equal(a.length, ACTIVITY_BLOCKS);
+  assert.equal(a[0], 1);
+  assert.equal(a.at(-1), 1);
+  assert.equal(a.reduce((x, y) => x + y, 0), 2, 'the block a week and three hours back is out');
+});
+
+test('an infrastructure row says where the latest evidence came from', () => {
+  const base = { id: '!e20c4c89', site: { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown', role: 'ROUTER' }, heard: new Set([blockStart(T)]), listedAt: T - DAY, name: 'fallback' };
+  const node = { role: 'ROUTER_LATE', telemetry: { channelUtilization: 12.5, at: T - HOUR }, pos: { lat: 32.78, lon: -79.93, at: T } };
+  const row = infrastructureRow({ ...base, node, gatewaySeen: T - HOUR, feederSeen: T - 2 * HOUR }, T, OPT);
+  assert.deepEqual({ ...row, activity: row.activity.length }, {
+    id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown', role: 'ROUTER_LATE', status: 'up', lastHeard: new Date(T - HOUR).toISOString(), lastHeardSource: 'gateway',
+    activity: ACTIVITY_BLOCKS, activityPct: 2, channelUtilization: 12.5, pos: { lat: 32.78, lon: -79.93 },
+  });
+  assert.equal(infrastructureRow({ ...base, gatewaySeen: T - 2 * HOUR, feederSeen: T - HOUR }, T, OPT).lastHeardSource, 'feeder');
+  const quiet = infrastructureRow({ ...base, site: { id: '!e20c4c89' }, gatewaySeen: 0, feederSeen: 0 }, T, OPT);
+  assert.equal(quiet.status, 'unseen');
+  assert.equal(quiet.name, 'fallback');
+  assert.equal(quiet.role, null);
+  assert.equal(quiet.lastHeard, null);
+  assert.equal(quiet.lastHeardSource, null);
+  assert.equal(quiet.channelUtilization, null);
+  assert.equal(quiet.pos, null);
+  const oldTelemetry = { telemetry: { channelUtilization: 9, at: T - DAY } };
+  assert.equal(infrastructureRow({ ...base, node: oldTelemetry, gatewaySeen: T, feederSeen: 0 }, T, OPT).channelUtilization, null);
+});
+
+test('a location row takes its status from the infrastructure row, else from its own node and gateway', () => {
+  const loc = { id: '!aabbcc01', kind: 'router', precision: 1, pos: { lat: 32.8, lon: -79.9 } };
+  const helpers = { siteIcon, areaRadiusM };
+  const row = { status: 'stale', lastHeard: new Date(T - 8 * HOUR).toISOString() };
+  const listed = locationRow({ loc, row, gateway: undefined, nodeLastHeard: T, listedAt: T, name: 'Site' }, T, OPT, helpers);
+  assert.deepEqual(listed, {
+    id: '!aabbcc01', name: 'Site', kind: 'router', icon: 'router', badge: false, status: 'stale', lastHeard: row.lastHeard,
+    pos: { lat: 32.8, lon: -79.9 }, approximate: true, precision: 1, radiusM: areaRadiusM(1),
+  });
+  assert.notEqual(listed.pos, loc.pos, 'the position is copied');
+  const own = locationRow({ loc, gateway: { lastUpload: T - HOUR }, nodeLastHeard: T - 2 * HOUR, listedAt: T, name: '!aabbcc01' }, T, OPT, helpers);
+  assert.equal(own.status, 'up');
+  assert.equal(own.badge, true, 'uploading in the last day earns the gateway badge');
+  assert.equal(own.lastHeard, new Date(T - HOUR).toISOString());
+  const never = locationRow({ loc, listedAt: T - 8 * DAY, name: '!aabbcc01' }, T, OPT, helpers);
+  assert.equal(never.status, 'down');
+  assert.equal(never.lastHeard, null);
+});
+
+test('gateway rows: last day only, busiest first, uploads counted over 24 hours', () => {
+  const gateways = new Map([
+    ['!00000001', { lastUpload: T - 10 * 60_000, uploads: { [hourStart(T)]: 2 } }],
+    ['!00000002', { lastUpload: T - 2 * HOUR, uploads: { [hourStart(T) - 2 * HOUR]: 5, [hourStart(T) - 24 * HOUR]: 50 } }],
+    ['!00000003', { lastUpload: T - DAY - 1, uploads: { [hourStart(T) - 25 * HOUR]: 1 } }],
+  ]);
+  const rows = gatewayRows(gateways, T, 30 * 60_000, (id) => `name ${id}`);
+  assert.deepEqual(rows, [
+    { id: '!00000002', name: 'name !00000002', online: false, lastUpload: new Date(T - 2 * HOUR).toISOString(), uploads24h: 5 },
+    { id: '!00000001', name: 'name !00000001', online: true, lastUpload: new Date(T - 10 * 60_000).toISOString(), uploads24h: 2 },
+  ]);
+});
+
+test('role counts and the cut node list', () => {
+  assert.deepEqual(roleCounts([{ role: 'ROUTER' }, { role: null }, { role: 'ROUTER' }]), { ROUTER: 2, UNKNOWN: 1 });
+  const nodes = [1, 2, 3, 4, 5].map((i) => ({ id: `n${i}`, lastHeard: i }));
+  assert.deepEqual(nodesToList(nodes, 10, () => false).map((n) => n.id), ['n5', 'n4', 'n3', 'n2', 'n1']);
+  assert.deepEqual(nodesToList(nodes, 3, () => false).map((n) => n.id), ['n5', 'n4', 'n3']);
+  assert.deepEqual(nodesToList(nodes, 3, (id) => id === 'n1').map((n) => n.id), ['n5', 'n4', 'n1'], 'a site stays on a cut list');
+  assert.deepEqual(nodesToList(nodes, 1, (id) => id === 'n1' || id === 'n2').map((n) => n.id), ['n2', 'n1'], 'sites stay even past the cap');
+});

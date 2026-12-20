@@ -19,6 +19,11 @@ const TYPE = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, PUBACK: 4, SUBSCRIBE: 8, SUBA
 // the limit leaves room for that. The largest allowed MQTT packet is 268 MB.
 export const DEFAULT_MAX_PACKET_BYTES = 1024 * 1024;
 
+// An MQTT string (a topic filter, for one) carries a 16-bit length.
+const MAX_STRING_BYTES = 0xffff;
+// A connection that gets no CONNACK in this time is abandoned and retried.
+const CONNACK_TIMEOUT_MS = 20_000;
+
 const CONNACK_ERRORS = {
   1: 'unacceptable protocol version',
   2: 'client identifier rejected',
@@ -73,7 +78,7 @@ export function subscribePacket(packetId, topics) {
  * malformed filter, so check before subscribing.
  */
 export function isValidTopicFilter(filter) {
-  if (typeof filter !== 'string' || !filter || filter.includes('\0') || Buffer.byteLength(filter) > 65535) return false;
+  if (typeof filter !== 'string' || !filter || filter.includes('\0') || Buffer.byteLength(filter) > MAX_STRING_BYTES) return false;
   const levels = filter.split('/');
   return levels.every((level, i) => {
     if (level === '#') return i === levels.length - 1;
@@ -167,6 +172,55 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
   return { packets, rest: buf.subarray(pos), need, skipped, skip };
 }
 
+/**
+ * Reassembles MQTT packets from the chunks a socket delivers. Chunks are held
+ * as they arrive and joined once, when enough bytes are in for the next packet
+ * to be complete: joining on every chunk would copy a large packet again for
+ * each piece of it. The body of a packet over maxPacketBytes is dropped chunk
+ * by chunk without being held, then reading resumes at the next packet.
+ *
+ * push(chunk) returns { packets, skipped } (see splitPackets). It throws on a
+ * malformed length, which cannot be skipped past (the next packet boundary is
+ * unknown), after dropping what was buffered; the caller should then drop the
+ * connection.
+ */
+export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
+  let chunks = [];
+  let pending = 0;
+  let need = 2;
+  let skip = 0; // bytes of an oversized packet's body still to arrive
+  const nothing = () => ({ packets: [], skipped: [] });
+  return {
+    push(chunk) {
+      if (skip > 0) {
+        if (chunk.length <= skip) {
+          skip -= chunk.length;
+          return nothing();
+        }
+        chunk = chunk.subarray(skip);
+        skip = 0;
+      }
+      chunks.push(chunk);
+      pending += chunk.length;
+      if (pending < need) return nothing();
+      let split;
+      try {
+        split = splitPackets(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, pending), maxPacketBytes);
+      } catch (err) {
+        chunks = [];
+        pending = 0;
+        throw err;
+      }
+      // Copy the tail so a small remainder does not pin a large chunk.
+      chunks = split.rest.length ? [Buffer.from(split.rest)] : [];
+      pending = split.rest.length;
+      need = split.need;
+      skip = split.skip;
+      return { packets: split.packets, skipped: split.skipped };
+    },
+  };
+}
+
 export function parsePublish(flags, body) {
   const qos = (flags >> 1) & 0x03;
   const topicLen = body.readUInt16BE(0);
@@ -232,16 +286,7 @@ export class MqttSubscriber extends EventEmitter {
       ? tls.connect({ host, port, servername: host, ...this.tlsOptions })
       : net.connect({ host, port });
     this.socket = socket;
-    // Chunks are held as they arrive and joined once, when enough bytes are
-    // in for the next packet to be complete. Joining on every chunk would copy
-    // a large packet again for each piece of it.
-    let chunks = [];
-    let pending = 0;
-    let need = 2;
-    // Bytes of an oversized packet's body still to arrive. They are dropped
-    // chunk by chunk without being held, then parsing resumes at the next
-    // packet on the same connection.
-    let skip = 0;
+    const reader = createPacketReader(this.maxPacketBytes);
     let lastRx = Date.now();
 
     socket.once(secure ? 'secureConnect' : 'connect', () => {
@@ -250,35 +295,16 @@ export class MqttSubscriber extends EventEmitter {
 
     socket.on('data', (chunk) => {
       lastRx = Date.now();
-      if (skip > 0) {
-        if (chunk.length <= skip) {
-          skip -= chunk.length;
-          return;
-        }
-        chunk = chunk.subarray(skip);
-        skip = 0;
-      }
-      chunks.push(chunk);
-      pending += chunk.length;
-      if (pending < need) return;
       let split;
       try {
-        split = splitPackets(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, pending), this.maxPacketBytes);
+        split = reader.push(chunk);
       } catch (err) {
-        // A malformed length cannot be skipped past (the next packet boundary
-        // is unknown): drop the connection, and what was buffered, and let
-        // the reconnect with backoff run.
-        chunks = [];
-        pending = 0;
+        // A malformed length: drop the connection and let the reconnect with
+        // backoff run.
         this.emit('error', err);
         socket.destroy();
         return;
       }
-      // Copy the tail so a small remainder does not pin a large chunk.
-      chunks = split.rest.length ? [Buffer.from(split.rest)] : [];
-      pending = split.rest.length;
-      need = split.need;
-      skip = split.skip;
       for (const size of split.skipped) {
         this.oversized++;
         this.emit('oversize', size);
@@ -294,10 +320,16 @@ export class MqttSubscriber extends EventEmitter {
       if (this.socket === socket) this.#teardown('connection closed');
     });
 
+    this.timers = this.#watch(socket, () => lastRx);
+  }
+
+  // Timers for one connection: PINGREQ at half the keepalive, giving up if the
+  // broker goes silent, and giving up if the CONNACK never comes.
+  #watch(socket, lastRx) {
     // PINGREQ at half the keepalive; give up if the broker goes silent.
     const ping = setInterval(() => {
       if (!this.connected) return;
-      if (Date.now() - lastRx > this.keepalive * 1500) {
+      if (Date.now() - lastRx() > this.keepalive * 1500) {
         this.emit('error', new Error('broker stopped responding'));
         socket.destroy();
         return;
@@ -311,9 +343,9 @@ export class MqttSubscriber extends EventEmitter {
         this.emit('error', new Error('timed out waiting for CONNACK'));
         socket.destroy();
       }
-    }, 20000);
+    }, CONNACK_TIMEOUT_MS);
     connectTimeout.unref?.();
-    this.timers = [ping, connectTimeout];
+    return [ping, connectTimeout];
   }
 
   #handle({ type, flags, body }, socket) {
@@ -364,7 +396,10 @@ export class MqttSubscriber extends EventEmitter {
     if (socket && !socket.destroyed) {
       try {
         if (wasConnected) socket.write(Buffer.from([TYPE.DISCONNECT << 4, 0]));
-      } catch {}
+      } catch {
+        // A courtesy DISCONNECT on a socket that is being destroyed anyway:
+        // if it cannot be written there is nothing to do.
+      }
       socket.destroy();
     }
     this.emit('close', reason);

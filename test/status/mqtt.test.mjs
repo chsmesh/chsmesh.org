@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { MqttSubscriber, splitPackets, parsePublish, connectPacket, brokerEndpoint, DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
+import { MqttSubscriber, splitPackets, createPacketReader, parsePublish, connectPacket, brokerEndpoint, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
 
 function publishPacket(topic, payload, qos = 0, packetId = 7) {
   const t = Buffer.from(topic);
@@ -364,4 +364,36 @@ test('a subscriber cannot be built for a plaintext or unknown scheme, and the er
     );
   }
   assert.equal(new MqttSubscriber({ ...opts, url: 'mqtts://127.0.0.1:1' }).endpoint.secure, true);
+});
+
+test('the packet reader reassembles packets fed in arbitrary pieces', () => {
+  const stream = Buffer.concat([publishPacket('t/a', Buffer.from('one')), Buffer.from([0xd0, 0x00]), publishPacket('t/b', Buffer.alloc(100, 2))]);
+  for (const size of [1, 2, 3, 7, 64, stream.length]) {
+    const reader = createPacketReader();
+    const got = [];
+    for (let i = 0; i < stream.length; i += size) got.push(...reader.push(stream.subarray(i, i + size)).packets);
+    assert.deepEqual(got.map((p) => p.type), [3, 13, 3], `pieces of ${size}`);
+    assert.equal(parsePublish(got[2].flags, got[2].body).payload.length, 100);
+  }
+});
+
+test('the packet reader drops an oversized body across chunks and carries on', () => {
+  const reader = createPacketReader(32);
+  const big = oversizedPacket(100);
+  const first = reader.push(big.subarray(0, 10));
+  assert.deepEqual([first.packets.length, first.skipped], [0, [100]]);
+  assert.deepEqual(reader.push(big.subarray(10, 60)), { packets: [], skipped: [] }, 'body bytes are dropped unread');
+  const rest = reader.push(Buffer.concat([big.subarray(60), publishPacket('t/c', Buffer.from('x'))]));
+  assert.deepEqual(rest.skipped, []);
+  assert.equal(parsePublish(rest.packets[0].flags, rest.packets[0].body).topic, 't/c');
+});
+
+test('the packet reader throws on a malformed length', () => {
+  const reader = createPacketReader();
+  assert.throws(() => reader.push(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01])), /malformed remaining length/);
+});
+
+test('a topic filter longer than an MQTT string can carry is refused', () => {
+  assert.equal(isValidTopicFilter('a'.repeat(0xffff)), true);
+  assert.equal(isValidTopicFilter('a'.repeat(0x10000)), false);
 });

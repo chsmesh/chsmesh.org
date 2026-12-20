@@ -9,10 +9,11 @@
 //     read, whatever the file says
 //   - a location outside the region (the store's positionBounds) is dropped
 
-export const MAX_PRECISION = 2; // decimal places kept, about 1 km
-export const KINDS = Object.freeze(['router', 'gateway', 'both']);
+import { GATEWAY_ID as ID, isCoordinate, inBounds } from './sanitize.mjs';
 
-const ID = /^![0-9a-f]{8}$/;
+export const MAX_PRECISION = 2; // decimal places kept, about 1 km
+const KINDS = Object.freeze(['router', 'gateway', 'both']);
+
 const KM_PER_DEGREE = 111.32;
 
 const roundTo = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
@@ -29,6 +30,20 @@ export function precisionOf(value) {
  */
 export function areaRadiusM(precision) {
   return Math.round((KM_PER_DEGREE * 1000) / 10 ** precisionOf(precision) / 2);
+}
+
+/**
+ * One entry checked: `{ location }` ready to show, or `{ problem }`, the
+ * reason it is dropped. `id` is the entry's lower-cased, already checked id.
+ */
+export function checkLocation(entry, id, bounds = null) {
+  if (!KINDS.includes(entry.kind)) return { problem: `${id} has kind "${entry.kind}"; expected one of ${KINDS.join(', ')}.` };
+  const { lat, lon } = entry;
+  if (!isCoordinate(lat, lon)) return { problem: `${id} has no valid lat/lon.` };
+  const precision = precisionOf(entry.precision);
+  const pos = { lat: roundTo(lat, precision), lon: roundTo(lon, precision) };
+  if (bounds && !inBounds(pos.lat, pos.lon, bounds)) return { problem: `${id} is outside the region; not shown.` };
+  return { location: { id, kind: entry.kind, precision, pos } };
 }
 
 /**
@@ -49,22 +64,9 @@ export function cleanLocations(list, { bounds = null, warn = () => {} } = {}) {
       warn(`site-locations.json: ${id} is listed twice; the first entry is used.`);
       continue;
     }
-    if (!KINDS.includes(entry.kind)) {
-      warn(`site-locations.json: ${id} has kind "${entry.kind}"; expected one of ${KINDS.join(', ')}.`);
-      continue;
-    }
-    const precision = precisionOf(entry.precision);
-    const { lat, lon } = entry;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-      warn(`site-locations.json: ${id} has no valid lat/lon.`);
-      continue;
-    }
-    const pos = { lat: roundTo(lat, precision), lon: roundTo(lon, precision) };
-    if (bounds && !(pos.lat >= bounds.south && pos.lat <= bounds.north && pos.lon >= bounds.west && pos.lon <= bounds.east)) {
-      warn(`site-locations.json: ${id} is outside the region; not shown.`);
-      continue;
-    }
-    out.set(id, { id, kind: entry.kind, precision, pos });
+    const { location, problem } = checkLocation(entry, id, bounds);
+    if (problem) warn(`site-locations.json: ${problem}`);
+    else out.set(id, location);
   }
   return [...out.values()];
 }
