@@ -233,12 +233,18 @@ const mapCta = page.map.cta && {
     id: string; name: string | null; shortName: string | null; role: string | null; hw: string | null;
     lastHeard: string; hops: number | null; gateways: number; pos: { lat: number; lon: number } | null; infrastructure: boolean;
   };
+  // Routers and gateways whose owners opted in to an approximate spot on the map
+  // (services/status/site-locations.json); pos is already rounded by the service.
+  type Site = {
+    id: string; name: string; kind: 'router' | 'gateway' | 'both'; icon: 'router' | 'gateway'; badge: boolean;
+    status: 'up' | 'stale' | 'down' | 'unseen'; lastHeard: string | null; pos: { lat: number; lon: number }; radiusM: number;
+  };
   type Summary = {
     generatedAt: string; lastMessageAt: string | null;
     collector?: { mqtt: 'connected' | 'connecting' | 'disabled' };
     totals: { activeNodes: number; infrastructureUp: number; infrastructureTotal: number; infrastructureUnseen?: number; gatewaysOnline: number; packets24h: number; channelUtilizationMedian: number | null };
     hops: number[]; hourly: { hour: string; packets: number }[]; blockHours: number;
-    infrastructure: Infra[]; gateways: { id: string; name: string; online: boolean; lastUpload: string; uploads24h: number }[]; nodes: Node[];
+    infrastructure: Infra[]; sites?: Site[]; gateways: { id: string; name: string; online: boolean; lastUpload: string; uploads24h: number }[]; nodes: Node[];
   };
 
   const $ = (sel: string) => document.querySelector<HTMLElement>(`[data-status="${sel}"]`);
@@ -392,11 +398,70 @@ const mapCta = page.map.cta && {
   }
   let fitted = false;
 
+  const SITE_STATUS: Record<Site['status'], string> = { up: 'Up', stale: 'Stale', down: 'Down', unseen: 'Not yet seen' };
+  const SITE_KIND: Record<Site['kind'], string> = { router: 'Router', gateway: 'MQTT gateway', both: 'Router and MQTT gateway' };
+
+  // The icon is built from fixed parts only; names from the mesh go in the popup as text.
+  function siteMarkerIcon(site: Site) {
+    const box = el('span', `map-site map-site-${site.icon}`);
+    if (site.badge) box.append(el('span', 'map-site-badge'));
+    const size = site.icon === 'router' ? 18 : 12;
+    return L.divIcon({ html: box, className: 'map-site-icon', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+  }
+
+  function legendItem(icon: 'router' | 'gateway', badge: boolean, text: string) {
+    const row = el('div', 'map-legend-row');
+    const box = el('span', `map-site map-site-${icon}`);
+    if (badge) box.append(el('span', 'map-site-badge'));
+    const key = el('span', 'map-legend-key');
+    key.append(box);
+    row.append(key, el('span', '', text));
+    return row;
+  }
+
+  let legend: L.Control | null = null;
+  function showLegend(on: boolean) {
+    if (!map) return;
+    if (!on) {
+      legend?.remove();
+      legend = null;
+      return;
+    }
+    if (legend) return;
+    legend = new L.Control({ position: 'bottomleft' });
+    legend.onAdd = () => {
+      const box = el('div', 'map-legend');
+      const area = el('div', 'map-legend-row');
+      const key = el('span', 'map-legend-key');
+      key.append(el('span', 'map-legend-area'));
+      area.append(key, el('span', '', 'Approximate area'));
+      box.append(legendItem('router', false, 'Router'), legendItem('gateway', false, 'MQTT gateway'), legendItem('router', true, 'Router and gateway'), area);
+      return box;
+    };
+    legend.addTo(map);
+  }
+
   function renderMap(s: Summary) {
     if (!map || !layer) return;
     layer.clearLayers();
+    const sites = s.sites ?? [];
+    const placed = new Set(sites.map((site) => site.id));
+    // The shaded areas count when the map first fits, so a coarse one is not cut off.
+    const areas = sites.map((site) =>
+      L.circle([site.pos.lat, site.pos.lon], { radius: site.radiusM, className: 'map-site-area', interactive: false }).addTo(layer)
+    );
+    const siteMarkers = sites.map((site) => {
+      const popup = document.createElement('div');
+      popup.append(
+        el('strong', '', site.name),
+        el('div', '', `${SITE_KIND[site.kind]} · ${SITE_STATUS[site.status]}${site.lastHeard ? ` · ${ago(site.lastHeard)}` : ''}`),
+        el('div', 'text-xs', 'Approximate location, shared by its owner')
+      );
+      return L.marker([site.pos.lat, site.pos.lon], { icon: siteMarkerIcon(site), keyboard: false, title: site.name }).bindPopup(popup).addTo(layer);
+    });
+    showLegend(sites.length > 0);
     const markers = s.nodes
-      .filter((n) => n.pos)
+      .filter((n) => n.pos && !placed.has(n.id))
       .map((n) => {
         // Node names come from the mesh, so build the popup as text.
         const popup = document.createElement('div');
@@ -411,8 +476,9 @@ const mapCta = page.map.cta && {
           .bindPopup(popup)
           .addTo(layer);
       });
-    if (markers.length && !fitted) {
-      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [40, 40], maxZoom: 12 });
+    const all: L.Layer[] = [...areas, ...siteMarkers, ...markers];
+    if (all.length && !fitted) {
+      map.fitBounds(L.featureGroup(all).getBounds(), { padding: [40, 40], maxZoom: 12 });
       fitted = true;
     }
   }

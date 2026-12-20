@@ -105,12 +105,27 @@ export function loadInfrastructure(console = globalThis.console) {
 }
 
 /**
+ * Owner-opted-in approximate locations from site-locations.json (raw; the
+ * store validates and rounds them). Missing or unreadable means none.
+ */
+export function loadLocations(console = globalThis.console) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(here, 'site-locations.json'), 'utf8'));
+    return Array.isArray(raw.locations) ? raw.locations : [];
+  } catch (err) {
+    console.warn(`site-locations.json could not be read (${err.message}); no approximate site locations will be shown.`);
+    return [];
+  }
+}
+
+/**
  * Build the collector and its HTTP server without starting either: nothing
  * is read from the data directory, no connection is opened and no port is
  * bound until start() is called. `config` is what readConfig() returns.
  *
  * `deps` is for the tests: `log` in place of the console, `now` as the clock,
- * `infrastructure` in place of infrastructure.json, `createSubscriber` in
+ * `infrastructure` in place of infrastructure.json, `locations` in place of
+ * site-locations.json, `createSubscriber` in
  * place of the MQTT client, and `exit` in place of process.exit.
  */
 export function createService(config = readConfig(), deps = {}) {
@@ -129,7 +144,7 @@ export function createService(config = readConfig(), deps = {}) {
   const FEED_TOPICS = config.feedTopics;
   const STATE_FILE = path.join(config.dataDir, 'status-state.json');
 
-  const store = createStore({ infrastructure: deps.infrastructure ?? loadInfrastructure(console), root: MQTT_ROOT, now, options: config.storeOptions });
+  const store = createStore({ infrastructure: deps.infrastructure ?? loadInfrastructure(console), locations: deps.locations ?? loadLocations(console), root: MQTT_ROOT, now, options: config.storeOptions, warn: (msg) => console.warn(msg) });
 
   // ---------------------------------------------------------------------------
   // Persistence: a single JSON file, written atomically. A missing or

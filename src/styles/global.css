@@ -88,6 +88,8 @@
   --color-map-marker: #9ca3af;
   --color-map-marker-infra: #3b82f6;
   --color-map-marker-ring: #ffffff;
+  /* MQTT gateways on the status map (routers use --color-map-marker-infra). */
+  --color-map-site-gateway: #0d9488;
 }
 
 /* `screen`: paper and the PDF build stay light whatever the device is set to. */
@@ -979,6 +981,90 @@ body {
 
 .map-marker-infra {
   fill: var(--color-map-marker-infra);
+}
+
+/*
+  Routers and gateways placed from site-locations.json: a rounded square for a
+  router, a smaller dot for a gateway, a gateway dot as a badge on a router
+  that is both, and a dashed circle for the approximate area.
+*/
+.map-site-icon {
+  background: none;
+  border: 0;
+}
+
+.map-site-icon > .map-site {
+  display: block;
+}
+
+.map-site {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  border: 2px solid var(--color-map-marker-ring);
+  vertical-align: middle;
+}
+
+.map-site-router {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--color-map-marker-infra);
+}
+
+.map-site-gateway {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-map-site-gateway);
+}
+
+.map-site-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--color-map-marker-ring);
+  background: var(--color-map-site-gateway);
+}
+
+.map-site-area {
+  stroke: var(--color-map-marker-infra);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.5;
+  fill: var(--color-map-marker-infra);
+  fill-opacity: 0.08;
+}
+
+.map-legend {
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--color-surface);
+  color: var(--color-neutral-700);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+.map-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.map-legend-key {
+  display: inline-flex;
+  justify-content: center;
+  width: 18px;
+}
+
+.map-legend-area {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--color-map-marker-infra);
 }
 
 /* Map container */

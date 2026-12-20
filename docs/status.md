@@ -31,7 +31,7 @@ nodes on the mesh ── RF ──► gateways (members' nodes with MQTT uplink)
 | Channel busy | `channelUtilization` from nodes' own device telemetry on LongFast (median of reports in the last 2 h; per site in the table) |
 | Activity | Packets per hour, each packet counted once however many gateways uploaded it |
 | Hops travelled | `hop_start - hop_limit` when a gateway heard the packet |
-| Map | Positions from LongFast position packets and map reports, rounded to 2 decimal places (about 1 km). A position outside the region (`STATUS_POSITION_BOUNDS`) is not kept |
+| Map | Positions from LongFast position packets and map reports, rounded to 2 decimal places (about 1 km). A position outside the region (`STATUS_POSITION_BOUNDS`) is not kept. Routers and MQTT gateways whose owners opted in (`services/status/site-locations.json`, `sites` in the snapshot) are drawn at that approximate spot even when quiet: a square for a router, a smaller dot for a gateway, a router that is also a gateway (listed as `both`, or uploading to MQTT in the last 24 h) gets a gateway badge, and a dashed circle shows the area the spot was rounded from. A listed node is not drawn a second time from its own position |
 | Gateways | Nodes that uploaded in the last 24 h; online = within 30 min |
 
 Known limit of the relay credit: the relay field carries only one byte, so a
@@ -49,7 +49,10 @@ packets, and otherwise only when the one-hop evidence above picks one of them.
 - **Message text is never stored or published**, only counted.
 - Positions are rounded to about 1 km before they are stored.
   `infrastructure.json` never lists coordinates; a site appears on the map only
-  if the node broadcasts its own position.
+  if the node broadcasts its own position, or if its owner opted in to an
+  approximate spot in `site-locations.json` (below). Nobody else's node is
+  placed from that list, and its coordinates are rounded to 2 decimal places
+  (about 1 km) or coarser whatever the file says.
 - Broker usernames never appear. Gateways are shown by node name.
 - Node names and IDs are shown; they are already public on LongFast and the
   public MQTT maps.
@@ -134,6 +137,30 @@ Edit `services/status/infrastructure.json`: `id` is the Meshtastic node ID
 (a test enforces this). Rebuild and redeploy the status image. A site the
 collector has already heard as an ordinary node keeps that history; one it has
 never heard reads "Not yet seen" for 7 days, then "Down".
+
+### Showing a router or gateway at an approximate location
+
+Only the node's owner adds it, by pull request to
+`services/status/site-locations.json` (the list ships empty):
+
+```json
+{ "id": "!xxxxxxxx", "kind": "router", "lat": 32.78, "lon": -79.93, "precision": 2 }
+```
+
+- `kind` is `router`, `gateway` (an MQTT gateway) or `both`.
+- `precision` is the number of decimal places kept: `2` (about 1 km, the
+  default and the finest allowed) or `1` (about 11 km). Write `lat`/`lon`
+  already rounded to it; a test fails on finer coordinates or extra fields.
+- An entry with a bad id or kind, or outside the region, is ignored with a
+  warning in the service log.
+- The spot is labelled with the site's name from `infrastructure.json`, or
+  else the node ID. The name the node broadcasts is never used, because anyone
+  can broadcast any name.
+- A listed node is kept however long it stays quiet. It reads "Down" after
+  24 h without being heard. One the collector has never heard reads "Not yet
+  seen" for 7 days, then "Down".
+
+Rebuild and redeploy the status image. Removing the entry removes the spot.
 
 ## Endpoints
 

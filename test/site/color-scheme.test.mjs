@@ -158,6 +158,7 @@ test('dark interface colours meet 3:1', () => {
     // Map markers against their ring.
     ['map-marker', 'map-marker-ring'],
     ['map-marker-infra', 'map-marker-ring'],
+    ['map-site-gateway', 'map-marker-ring'],
   ];
   for (const [fg, bg] of pairs) {
     const ratio = contrast(darkHex(fg), darkHex(bg));
