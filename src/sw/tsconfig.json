@@ -2,11 +2,14 @@
   // The service worker runs in a worker, not a page, so it is checked on its
   // own with the WebWorker library instead of the DOM one. `npm run check`
   // runs `tsc -p src/sw`; the root tsconfig.json leaves this folder out.
+  // skipLibCheck is off so that worker-scope.d.ts is checked against the
+  // library it adds to.
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2022", "WebWorker"],
     "types": [],
-    "checkJs": true
+    "checkJs": true,
+    "skipLibCheck": false
   },
   "include": ["*.js", "*.d.ts"],
   "exclude": []
