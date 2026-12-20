@@ -249,6 +249,34 @@ file of copy per page (`home.md`, `about.md`, `guides.md` and so on). Each
 one carries a `type` field that selects its branch of the discriminated-union
 schema in `src/content.config.ts`.
 
+### TypeScript and plain JavaScript
+
+Modules under `src/` are TypeScript (`.ts`). Node strips the types when it
+loads them, so the unit tests, `astro.config.mjs` and `scripts/*.mjs` import
+them directly with no build step. That only works for erasable syntax: no
+`enum`, `namespace` or constructor parameter properties (`tsconfig.json` sets
+`erasableSyntaxOnly`, so `npm run check` rejects them). Import another module
+with its `.ts` extension.
+
+Plain `.mjs` is kept for files Node runs as entry points, or that are copied
+on their own: `astro.config.mjs`, `scripts/*.mjs` (the Dockerfile copies
+`check-lockfile.mjs` before `npm install`), the tests, and the services under
+`services/`, which are separate Node programs with their own Docker images.
+The service worker (`src/sw/*.js`) is plain JavaScript, because the build
+copies it into `dist/sw.js` as it is.
+
+### Code shared with the services
+
+The site imports one file from `services/`:
+`services/submissions/time-zone.mjs`, the meetup time zone and its date
+helpers, through `src/utils/meetupDates.ts` only. Any other site module
+that needs a zone helper gets it from `meetupDates.ts`. `.dockerignore`
+lets that one file into the site's image build and keeps the rest of
+`services/` out, so a site import of any other service file breaks the
+Docker build. A value the site needs from another service file (the form
+honeypot name, the photo size limit) is copied, with a "keep in step"
+comment and a test that compares the two copies.
+
 ### Adding Content
 
 **Guides**: Create a `.md` file in `src/content/guides/` with frontmatter:
