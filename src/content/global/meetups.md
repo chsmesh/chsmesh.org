@@ -1,7 +1,7 @@
 ---
 type: meetups
-pageTitle: Charleston Meshtastic Meetups
-pageDescription: Join Charleston Meshtastic community meetups - learn, share, and connect with local mesh network enthusiasts
+pageTitle: Charleston Mesh Radio Meetups
+pageDescription: Join Charleston mesh radio community meetups - learn, share, and connect with local mesh network enthusiasts
 hero:
   title: Community Meetups
   subtitle: Join us for hands-on learning, networking, and fun

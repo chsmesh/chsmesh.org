@@ -1,9 +1,9 @@
 ---
 type: home
-pageTitle: CHS Mesh - Charleston Meshtastic Community
-pageDescription: Charleston's Meshtastic community - building an open, decentralized mesh network across the Lowcountry
+pageTitle: CHS Mesh - Charleston Mesh Radio Community
+pageDescription: Charleston's mesh radio community - building an open, decentralized mesh network across the Lowcountry
 hero:
-  title: Charleston Meshtastic Community
+  title: Charleston Mesh Radio Community
   subtitle: Send text messages by radio, with no cell service or internet. We're building that network across the Lowcountry.
   size: large
   ctas:
@@ -17,8 +17,8 @@ hero:
       href: /status/
       variant: secondary
 intro:
-  heading: What is Meshtastic?
-  body: "Meshtastic lets you send text messages with a pocket-sized radio that costs about as much as dinner out: no cell service, no internet, no monthly fee. Each radio passes messages along to the next, so the more neighbors join, the farther everyone reaches. We're building that network across the Charleston area, so there is still a way to check in when a hurricane takes the towers down."
+  heading: What is a mesh radio?
+  body: "A mesh radio is a pocket-sized radio that sends text messages and costs about as much as dinner out: no cell service, no internet, no monthly fee. Each radio passes messages along to the next, so the more neighbors join, the farther everyone reaches. We're building that network across the Charleston area, so there is still a way to check in when a hurricane takes the towers down. Our network runs on Meshtastic today, and people running MeshCore or other LoRa mesh projects are just as welcome."
 features:
   - title: Off-Grid Communication
     description: Send messages without cell towers or internet. Useful after a storm, on a hike, or at an event.
@@ -30,7 +30,7 @@ features:
     description: Join local meetups, learn from experienced operators, and help expand coverage.
     icon: users
   - title: Open Source
-    description: Meshtastic is 100% open source. Modify, extend, and contribute to the project.
+    description: The firmware and apps we use are open source. Modify, extend, and contribute to them.
     icon: code
   - title: Low Cost
     description: Get started for about $30-75 including an antenna upgrade. No monthly fees, no subscriptions, no data limits.
