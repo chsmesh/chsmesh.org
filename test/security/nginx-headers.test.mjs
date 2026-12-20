@@ -288,7 +288,7 @@ test('should deny hidden files in every location, except /.well-known/', () => {
   }
 });
 
-test('should rate limit every submit location on the client address, and nothing else under /api/', () => {
+test('should rate limit every submit location on the client address', () => {
   const nginxConfig = readFile(nginxConfigPath);
   const locations = serverLocations();
 
@@ -316,11 +316,26 @@ test('should rate limit every submit location on the client address, and nothing
     );
   }
 
-  // The CMS sign-in handshake is exempt on purpose: form spam must not lock
-  // editors out.
-  const rest = locations.find((loc) => loc.matcher === '^~ /api/');
-  assert.ok(rest, 'nginx must proxy the rest of /api/ (the CMS sign-in handshake)');
-  assert.doesNotMatch(rest.body, /limit_req\b/, 'the sign-in handshake must stay outside the submissions rate limit');
+});
+
+test('should proxy only the CMS sign-in handshake besides submit and status, under a limit of its own', () => {
+  const nginxConfig = readFile(nginxConfigPath);
+  const api = serverLocations().filter(isApiLocation);
+
+  // The service answers /api/auth, /api/auth/callback(.js) and /api/submit/*
+  // only. A catch-all /api/ proxy sent every other path to it unthrottled.
+  assert.deepEqual(
+    api.map((loc) => loc.matcher).sort(),
+    ['= /api/submit/build', '^~ /api/auth', '^~ /api/status/', '^~ /api/submit/'],
+    'no catch-all /api/ location'
+  );
+
+  // Its own zone, keyed like the submissions one: form spam must not lock
+  // editors out, and the handshake must not be open to hammering either.
+  assert.match(nginxConfig, /^\s*limit_req_zone\s+\$client_limit_key\s+zone=auth:\S+\s+rate=\d+r\/m;/m);
+  const auth = api.find((loc) => loc.matcher === '^~ /api/auth');
+  assert.match(auth.body, /^\s*limit_req\s+zone=auth\s+burst=\d+\s+nodelay;/m, 'the sign-in handshake must be rate limited');
+  assert.doesNotMatch(auth.body, /zone=submissions/, 'the sign-in handshake must stay outside the submissions rate limit');
 });
 
 test('should answer 400 to any /api/ request whose raw path is not already normalised', () => {
@@ -330,7 +345,7 @@ test('should answer 400 to any /api/ request whose raw path is not already norma
   // proxy_pass through a variable forwards the raw request path, so each
   // proxying location must refuse a path that differs from the normalised
   // one it was matched on.
-  assert.equal(api.length, 4, 'expected the status, build, submit and catch-all /api/ locations');
+  assert.equal(api.length, 4, 'expected the status, build, submit and sign-in /api/ locations');
   for (const loc of api) {
     assert.match(loc.body, /proxy_pass\s+\$\w+_upstream;/, `location ${loc.matcher} proxies through a variable`);
     assert.match(
