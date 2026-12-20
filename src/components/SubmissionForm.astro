@@ -252,13 +252,9 @@ const formConfigJson = JSON.stringify({
       />
     </div>
 
+    {/* The widget's site key and action reach the script in the JSON block above. */}
     {turnstileSiteKey && (
-      <div
-        class="turnstile-slot"
-        data-turnstile
-        data-sitekey={turnstileSiteKey}
-        data-action={turnstileAction}
-      ></div>
+      <div class="turnstile-slot" data-turnstile></div>
     )}
 
     <!-- Error Message. Focusable so a failed submit can move focus to it. -->
@@ -356,10 +352,7 @@ const formConfigJson = JSON.stringify({
   // Hoisted and bundled by Astro, so it is served as an external file and
   // satisfies `script-src 'self'`.
   import { initSubmissionForms } from './submissionFormClient.ts';
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initSubmissionForms());
-  } else {
-    initSubmissionForms();
-  }
+  // Module scripts run deferred, once the document has been parsed, so the
+  // forms are already there.
+  initSubmissionForms();
 </script>
