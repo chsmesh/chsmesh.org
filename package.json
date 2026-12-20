@@ -32,13 +32,13 @@
     "test:status": "node --test test/status/*.test.mjs"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "^7.3.10",
-    "@astrojs/sitemap": "^3.7.6",
-    "@fontsource/inter": "^5.3.0",
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/sitemap": "^3.7.7",
+    "@fontsource/inter": "^5.3.1",
     "@resvg/resvg-wasm": "^2.6.2",
     "@sveltia/cms": "5.7.1",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.4.13",
+    "astro": "^7.5.0",
     "leaflet": "^1.9.4",
     "qrcode-generator": "^2.0.4",
     "rehype-raw": "^7.0.0",
