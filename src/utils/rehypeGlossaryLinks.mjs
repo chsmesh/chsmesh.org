@@ -23,10 +23,11 @@ import { glossaryHref } from './glossary.mjs';
  *
  * Each link is followed by a `<span role="tooltip">` holding the short
  * definition, and names it in `aria-describedby`, so a screen reader announces
- * the definition with the link. global.css keeps the span hidden until the
- * link is hovered or focused; src/utils/glossaryClient.mjs adds Escape to
- * dismiss and a first-tap preview on touch screens. The span's id carries the
- * guide's file name, because the handbook puts several guides on one page.
+ * the definition with the link. src/styles/glossary.css keeps the span
+ * hidden until the link is hovered or focused; src/utils/glossaryClient.mjs
+ * adds Escape to dismiss and a first-tap preview on touch screens. The span's
+ * id carries the guide's file name, because the handbook puts several guides
+ * on one page.
  *
  * Like rehypeCanonicalLinks, this walks the tree by hand rather than depend on
  * `unist-util-visit`, which is only a transitive dependency.

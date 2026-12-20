@@ -1,5 +1,5 @@
 // Guards the light and dark themes: the page says it supports both, the dark
-// token block in src/styles/global.css exists and its colours are readable,
+// token block in src/styles/theme-dark.css exists and its colours are readable,
 // and components keep naming tokens instead of writing colours of their own
 // (a hard-coded colour does not change with the theme).
 import test from 'node:test';
@@ -7,11 +7,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
+import { readStyles } from './support/styles.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
 
-const css = read('src/styles/global.css');
+const css = readStyles();
 const layout = read('src/layouts/Layout.astro');
 
 /** The text between the brace that follows `start` and its matching brace. */
@@ -206,7 +207,7 @@ test('components and pages do not hard-code colours', () => {
         }
       });
   }
-  assert.deepEqual(found, [], 'use a token from src/styles/global.css instead');
+  assert.deepEqual(found, [], 'use a token from src/styles/theme.css instead');
 });
 
 test('the status map markers and the Turnstile widget follow the theme', () => {

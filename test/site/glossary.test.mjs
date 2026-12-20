@@ -14,6 +14,7 @@ import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.mjs';
 import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.mjs';
 import { rehypeTableScroll } from '../../src/utils/rehypeTableScroll.mjs';
 import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
+import { readStyles } from './support/styles.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const glossaryDir = path.join(repoRoot, 'src/content/glossary');
@@ -365,7 +366,7 @@ test('should ship a seed glossary whose entries are consistent', () => {
 });
 
 test('should scroll smoothly only where it helps', () => {
-  const css = fs.readFileSync(path.join(repoRoot, 'src/styles/global.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, '');
   const smooth = [...css.matchAll(/([^{}]*)\{[^{}]*scroll-behavior:\s*smooth[^{}]*\}/g)].map((match) => match[1].trim());
 
   // Not on /glossary/, where a deep link would scroll thousands of pixels

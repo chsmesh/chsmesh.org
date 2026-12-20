@@ -1,0 +1,94 @@
+/* Light theme tokens: the Charleston palette and the semantic colours built on it.
+   Imported by global.css, in place: order matters for the cascade. */
+
+/* Charleston-inspired light color palette */
+@theme {
+  /* Primary - Lowcountry Teal (Charleston harbor/marsh tones) */
+  --color-primary-50: #f0fdfa;
+  --color-primary-100: #ccfbf1;
+  --color-primary-200: #99f6e4;
+  --color-primary-300: #5eead4;
+  --color-primary-400: #2dd4bf;
+  --color-primary-500: #14b8a6;
+  --color-primary-600: #0d9488;
+  --color-primary-700: #0f766e;
+  --color-primary-800: #115e59;
+  --color-primary-900: #134e4a;
+
+  /* Secondary - Palmetto Blue (Carolina sky/water) */
+  --color-secondary-50: #f0f9ff;
+  --color-secondary-100: #e0f2fe;
+  --color-secondary-200: #bae6fd;
+  --color-secondary-300: #7dd3fc;
+  --color-secondary-400: #38bdf8;
+  --color-secondary-500: #0ea5e9;
+  --color-secondary-600: #0284c7;
+  --color-secondary-700: #0369a1;
+  --color-secondary-800: #075985;
+  --color-secondary-900: #0c4a6e;
+
+  /* Accent - Spanish Moss Gold (warm accent) */
+  --color-accent-50: #fffbeb;
+  --color-accent-100: #fef3c7;
+  --color-accent-200: #fde68a;
+  --color-accent-300: #fcd34d;
+  --color-accent-400: #fbbf24;
+  --color-accent-500: #f59e0b;
+  --color-accent-600: #d97706;
+  --color-accent-700: #b45309;
+  --color-accent-800: #92400e;
+  --color-accent-900: #78350f;
+
+  /* Neutral - Oyster Shell (warm grays) */
+  --color-neutral-50: #fafaf9;
+  --color-neutral-100: #f5f5f4;
+  --color-neutral-200: #e7e5e4;
+  --color-neutral-300: #d6d3d1;
+  --color-neutral-400: #a8a29e;
+  --color-neutral-500: #78716c;
+  --color-neutral-600: #57534e;
+  --color-neutral-700: #44403c;
+  --color-neutral-800: #292524;
+  --color-neutral-900: #1c1917;
+}
+
+/*
+ * Colour scheme
+ *
+ * The site follows the visitor's light or dark setting. Everything from here
+ * to "Base styles" is the whole of the dark theme: the rest of this sheet,
+ * the components and the Tailwind utilities in the markup only ever name a
+ * token, and the dark block gives the tokens other values.
+ *
+ * Tokens that are not part of a colour scale live here rather than in @theme.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Cards, the header, form panels: what sits on top of the page background. */
+  --color-surface: #ffffff;
+  --color-tooltip-bg: #292524;
+  --color-code-bg: #292524;
+  --color-code-text: #f5f5f4;
+
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-200: #bbf7d0;
+  --color-success-500: #22c55e;
+  --color-success-800: #166534;
+  --color-warning-50: #fefce8;
+  --color-warning-100: #fef9c3;
+  --color-warning-200: #fef08a;
+  --color-warning-800: #854d0e;
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-800: #991b1b;
+
+  /* Node markers on the status map. */
+  --color-map-marker: #9ca3af;
+  --color-map-marker-infra: #3b82f6;
+  --color-map-marker-ring: #ffffff;
+  /* MQTT gateways on the status map (routers use --color-map-marker-infra). */
+  --color-map-site-gateway: #0d9488;
+}

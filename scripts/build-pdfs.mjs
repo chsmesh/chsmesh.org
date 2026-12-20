@@ -6,8 +6,8 @@
  * committed.
  *
  * It serves dist/ on a loopback port, opens each page in headless Chromium and
- * prints it with the site's own print stylesheet (the `@media print` block in
- * src/styles/global.css) - the same output a visitor gets from the browser's
+ * prints it with the site's own print stylesheet (src/styles/print.css) -
+ * the same output a visitor gets from the browser's
  * "Save as PDF", plus a footer with the page's address and page numbers.
  *
  * Chromium comes from `npx playwright-core install chromium-headless-shell`.
@@ -236,7 +236,7 @@ export async function buildPdfs(distDir) {
         displayHeaderFooter: true,
         headerTemplate: '<span></span>',
         footerTemplate: footerTemplate(address),
-        // Keep in step with the @page rule in src/styles/global.css.
+        // Keep in step with the @page rule in src/styles/print.css.
         margin: { top: '0.65in', right: '0.6in', bottom: '0.8in', left: '0.6in' },
         // Bookmarks from the headings, and a tagged (screen-reader friendly) PDF.
         outline: true,

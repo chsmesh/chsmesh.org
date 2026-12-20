@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setUpCopyButtons } from '../../src/utils/copyClient.mjs';
+import { readStyles } from './support/styles.mjs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
@@ -69,7 +70,7 @@ test('should offer the channel key and the channel link to copy', () => {
 });
 
 test('should stop every transition for visitors who ask for less motion', () => {
-  const css = read('src/styles/global.css');
+  const css = readStyles();
   const start = css.indexOf('@media (prefers-reduced-motion: reduce)');
   assert.notEqual(start, -1);
   const block = css.slice(start, css.indexOf('\nbody {', start));

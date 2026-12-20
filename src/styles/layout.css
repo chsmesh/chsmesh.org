@@ -1,0 +1,238 @@
+/* Page sections, the hero, navigation, alerts, grids and stats.
+   Imported by global.css, in place: order matters for the cascade. */
+
+/* Section containers */
+.section {
+  padding: 2rem 0;
+}
+
+@media (min-width: 768px) {
+  .section {
+    padding: 3rem 0;
+  }
+}
+
+.section-sm {
+  padding: 2rem 0;
+}
+
+@media (min-width: 768px) {
+  .section-sm {
+    padding: 3rem 0;
+  }
+}
+/* A hero already carries generous bottom padding; trim the top of the section
+   that immediately follows it so the two do not stack into a 6rem gap. */
+.hero + .section,
+.hero + .section-sm {
+  padding-top: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .hero + .section,
+  .hero + .section-sm {
+    padding-top: 1.75rem;
+  }
+}
+
+
+.container-narrow {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+@media (min-width: 640px) {
+  .container-narrow {
+    padding: 0 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container-narrow {
+    padding: 0 2rem;
+  }
+}
+
+.container-wide {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+@media (min-width: 640px) {
+  .container-wide {
+    padding: 0 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container-wide {
+    padding: 0 2rem;
+  }
+}
+
+/* Hero section */
+.hero {
+  position: relative;
+  /* Starts at primary-700, not primary-600: white text on primary-600 is only
+     3.7:1, which fails WCAG AA for the 20px subtitle on small screens. On
+     primary-700 and secondary-700 white reads 5.5:1 and 5.9:1. */
+  --hero-gradient: linear-gradient(135deg, var(--color-primary-700), var(--color-primary-700), var(--color-secondary-700));
+  background: var(--hero-gradient);
+  color: white;
+}
+
+/* The dot pattern is layered OVER the gradient. A bare background-image here
+   would replace the gradient (it is a background-image too), leaving white text
+   on the page background. */
+.hero-pattern {
+  background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"), var(--hero-gradient);
+}
+
+/* Links inside a hero sit on the gradient, where the default link teal is
+   invisible. This rule is unlayered on purpose, so it also outranks a colour
+   utility on such a link. */
+.hero a:not(.btn):not([class*="btn-"]) {
+  /* 0.92, not lower: at 0.85 the teal end of the gradient gives 4.4:1. */
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.hero a:not(.btn):not([class*="btn-"]):hover {
+  color: white;
+  text-decoration: underline;
+}
+
+/* The primary button is the same teal as the hero it sits on, so there it
+   inverts: white with dark teal text (7.6:1). */
+.hero .btn-primary {
+  background-color: white;
+  color: var(--color-primary-800);
+}
+
+.hero .btn-primary:hover {
+  background-color: var(--color-primary-50);
+}
+
+/* Guide prerequisites strip between the hero and the body. It needs its own
+   vertical padding (a py-* utility on .container-narrow loses to that class's
+   unlayered padding), and the body section after it gets the same trimmed top
+   as a section directly after a hero. */
+.prereqs {
+  padding: 0.75rem 0;
+}
+
+.prereqs + .section,
+.prereqs + .section-sm {
+  padding-top: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .prereqs + .section,
+  .prereqs + .section-sm {
+    padding-top: 1.75rem;
+  }
+}
+
+/* Navigation */
+.nav-link {
+  color: var(--color-neutral-600);
+  font-weight: 500;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  transition: all 0.15s ease;
+}
+
+.nav-link:hover {
+  color: var(--color-primary-700);
+  background-color: var(--color-neutral-100);
+}
+
+.nav-link-active {
+  color: var(--color-primary-700);
+  background-color: var(--color-primary-50);
+}
+
+/* Alerts */
+.alert {
+  padding: 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid;
+}
+
+.alert-info {
+  background-color: var(--color-secondary-50);
+  border-color: var(--color-secondary-200);
+  color: var(--color-secondary-800);
+}
+
+.alert-success {
+  background-color: var(--color-success-50);
+  border-color: var(--color-success-200);
+  color: var(--color-success-800);
+}
+
+.alert-warning {
+  background-color: var(--color-warning-50);
+  border-color: var(--color-warning-200);
+  color: var(--color-warning-800);
+}
+
+.alert-error {
+  background-color: var(--color-danger-50);
+  border-color: var(--color-danger-200);
+  color: var(--color-danger-800);
+}
+
+/* Grid layouts */
+.card-grid {
+  display: grid;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .card-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.card-grid-2 {
+  display: grid;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .card-grid-2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Stats */
+.stat-card {
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.stat-value {
+  font-size: 1.875rem;
+  font-weight: 700;
+  color: var(--color-primary-700);
+}
+
+@media (min-width: 768px) {
+  .stat-value {
+    font-size: 2.25rem;
+  }
+}
+
+.stat-label {
+  font-size: 0.875rem;
+  color: var(--color-neutral-500);
+  margin-top: 0.25rem;
+}

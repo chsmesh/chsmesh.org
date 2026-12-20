@@ -3,7 +3,7 @@
  *
  * A table cannot shrink below the width of its longest words, so on a narrow
  * phone a wide table in a guide used to push the whole page sideways. Wrapped
- * in `<div class="table-scroll">` (styled in src/styles/global.css) the table
+ * in `<div class="table-scroll">` (styled in src/styles/prose.css) the table
  * scrolls inside the text column instead and the page keeps its width.
  *
  * The wrapper is focusable and labelled so that a keyboard user can scroll it
