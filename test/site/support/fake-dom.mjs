@@ -1,18 +1,19 @@
 // A very small stand-in for the browser DOM, for unit tests of the site's
 // client scripts. It has only what those scripts use: elements with
-// attributes, `dataset`, `classList`, `hidden`, children and text, event
+// attributes, `dataset`, `classList`, `hidden`, `style`, children and text, event
 // listeners, matches/closest/contains, and querySelector(All) for simple
-// selectors (tag, .class, #id, [attr], [attr="v"], [attr^="v"], descendant
-// combinations of those, and comma-separated lists of them).
+// selectors (tag, .class, #id, [attr], [attr="v"], [attr^="v"], :not() of
+// those, descendant combinations of those, and comma-separated lists of them).
 
 const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 function parseCompound(text) {
-  const parts = [...text.matchAll(/([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)(?:(\^?=)"([^"]*)")?\]/gi)];
+  const parts = [...text.matchAll(/([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)(?:(\^?=)"([^"]*)")?\]|:not\(([^()]+)\)/gi)];
   if (parts.map((part) => part[0]).join('') !== text) throw new Error(`fake DOM: unsupported selector "${text}"`);
   return (element) =>
-    parts.every(([, tag, className, id, attribute, operator, value]) => {
+    parts.every(([, tag, className, id, attribute, operator, value, negated]) => {
+      if (negated) return !parseCompound(negated)(element);
       if (tag) return element.tagName === tag.toUpperCase();
       if (className) return element.className.split(/\s+/).includes(className);
       if (id) return element.id === id;
@@ -58,6 +59,11 @@ export class FakeElement {
     this.childNodes = [];
     this.attributes = new Map();
     this.listeners = new Map();
+    /** Inline styles, as a plain object of camelCase properties. */
+    this.style = {};
+    /** Layout is not computed: elements measure 0 unless a test sets these. */
+    this.offsetHeight = 0;
+    this.boundingTop = 0;
     /** How often scrollIntoView() was called. */
     this.scrolledIntoView = 0;
     this.dataset = new Proxy(
@@ -110,6 +116,12 @@ export class FakeElement {
   set type(value) {
     this.setAttribute('type', value);
   }
+  get title() {
+    return this.getAttribute('title') ?? '';
+  }
+  set title(value) {
+    this.setAttribute('title', value);
+  }
   get hidden() {
     return this.hasAttribute('hidden');
   }
@@ -118,7 +130,7 @@ export class FakeElement {
     else this.removeAttribute('hidden');
   }
 
-  /** The class attribute as a token list: add, remove, toggle, contains. */
+  /** The class attribute as a token list: add, remove, toggle, replace, contains. */
   get classList() {
     const tokens = () => this.className.split(/\s+/).filter(Boolean);
     const write = (list) => (this.className = list.join(' '));
@@ -129,6 +141,11 @@ export class FakeElement {
       toggle: (name, force = !tokens().includes(name)) => {
         write(force ? [...new Set([...tokens(), name])] : tokens().filter((token) => token !== name));
         return force;
+      },
+      replace: (old, name) => {
+        if (!tokens().includes(old)) return false;
+        write([...new Set(tokens().map((token) => (token === old ? name : token)))]);
+        return true;
       },
     };
   }
@@ -202,11 +219,36 @@ export class FakeElement {
     return this.dispatch('click');
   }
 
+  /** Call the listeners for `event.type` with the event itself (a CustomEvent, say). */
+  dispatchEvent(event) {
+    for (const listener of this.listeners.get(event.type) ?? []) listener(event);
+    return !event.defaultPrevented;
+  }
+
+  /** True while the element is in its document's head or body. */
+  get isConnected() {
+    let node = this;
+    while (node.parentElement) node = node.parentElement;
+    return node === this.ownerDocument.body || node === this.ownerDocument.head;
+  }
+  /**
+   * One box while the element would be rendered, none when it or an ancestor
+   * is hidden (the `hidden` attribute or class) or it is not in the document.
+   */
+  getClientRects() {
+    if (!this.isConnected) return [];
+    for (let node = this; node; node = node.parentElement) if (node.hidden || node.classList.contains('hidden')) return [];
+    return [{}];
+  }
+
   focus() {
     this.ownerDocument.activeElement = this;
   }
   scrollIntoView() {
     this.scrolledIntoView++;
+  }
+  getBoundingClientRect() {
+    return { top: this.boundingTop, left: 0, right: 0, bottom: this.boundingTop + this.offsetHeight, width: 0, height: this.offsetHeight };
   }
 }
 

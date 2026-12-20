@@ -5,11 +5,8 @@
 // node, so what was typed into the other rows is never re-rendered, and submit
 // reads the values straight from the inputs. Rows are built with DOM calls,
 // never markup strings, so a label or option from the config is only ever text.
-import type { ClientFormField } from './submissionPayload.ts';
+import { CONTROL_CLASS, type FormField } from './formContract.ts';
 
-// text-base: anything smaller makes iOS Safari zoom in on focus.
-const CONTROL_CLASS =
-  'w-full px-3 py-2 text-base border border-neutral-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500';
 // min-h/min-w-11 = a 44px tap target; the negative margin keeps the word
 // lined up with the fields above it.
 const REMOVE_CLASS =
@@ -32,7 +29,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''):
 // by collect(). It is inside the <form>, so `required` drives native
 // constraint validation; `aria-required` announces it to screen readers (some
 // older ATs do not map `required` on dynamically inserted nodes).
-function subFieldControl(subField: ClientFormField, id: string): HTMLElement {
+function subFieldControl(subField: FormField, id: string): HTMLElement {
   const wrapper = element('div');
   const label = element('label', 'block text-sm font-medium text-neutral-700 mb-1');
   label.setAttribute('for', id);
@@ -87,14 +84,14 @@ function rowValues(row: Element): Record<string, string> {
 }
 
 /** Wire up every dynamic-array field of `form`, whose config id is `formId`. */
-export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fields: ClientFormField[]): DynamicArrayFields {
+export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fields: FormField[]): DynamicArrayFields {
   const arrayFields = fields.filter((field) => field.type === 'dynamic-array');
   let rowCount = 0; // only ever grows, so ids stay unique after a removal
 
-  const container = (field: ClientFormField) => form.querySelector<HTMLElement>(`[data-array-field="${field.name}"]`);
-  const addButton = (field: ClientFormField) => form.querySelector<HTMLElement>(`[data-add-item="${field.name}"]`);
+  const container = (field: FormField) => form.querySelector<HTMLElement>(`[data-array-field="${field.name}"]`);
+  const addButton = (field: FormField) => form.querySelector<HTMLElement>(`[data-add-item="${field.name}"]`);
 
-  function removeRow(field: ClientFormField, list: HTMLElement, row: HTMLElement): void {
+  function removeRow(field: FormField, list: HTMLElement, row: HTMLElement): void {
     row.remove();
     numberRows(list);
     // The focused button went with its row. Without this, focus falls back
@@ -102,7 +99,7 @@ export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fi
     addButton(field)?.focus();
   }
 
-  function addRow(field: ClientFormField): HTMLElement | null {
+  function addRow(field: FormField): HTMLElement | null {
     const list = container(field);
     if (!list) return null;
 

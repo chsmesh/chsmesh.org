@@ -14,8 +14,8 @@ import {
   rejectionMessage,
   UNEXPECTED_MESSAGE,
   UNREACHABLE_MESSAGE,
-  type ClientFormConfig,
 } from './submissionPayload.ts';
+import type { FormConfig } from './formContract.ts';
 
 // A failure with a message written for the person submitting. `discord`
 // adds a link to the Discord server: for failures that trying again will
@@ -127,7 +127,7 @@ function initMessages(errorMessage: HTMLElement, successMessage: HTMLElement, mo
   return { clear, error, success };
 }
 
-function initForm(config: ClientFormConfig, submitUrl: string, turnstileOptions: { siteKey: string; action: string }, discordUrl: string) {
+function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { siteKey: string; action: string }, discordUrl: string) {
   const nodes = formNodes(config.id);
   if (!nodes) return;
   const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = nodes;
@@ -177,8 +177,7 @@ function initForm(config: ClientFormConfig, submitUrl: string, turnstileOptions:
       if (!token) return 'Please wait for the verification check to finish, then try again.';
     }
 
-    const data = { ...formValues(formData.entries(), config.fields), ...arrays.collect() };
-    applyTransformRules(data, config.transformRules);
+    const data = applyTransformRules({ ...formValues(formData.entries(), config.fields), ...arrays.collect() }, config.transformRules);
 
     const photoProblem = photoFields.map((field) => field.problem()).find(Boolean);
     if (photoProblem) return photoProblem;
