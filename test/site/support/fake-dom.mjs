@@ -2,7 +2,8 @@
 // client scripts. It has only what those scripts use: elements with
 // attributes, `dataset`, `hidden`, children and text, event listeners, and
 // querySelector(All) for simple selectors (tag, .class, #id, [attr],
-// [attr="v"], [attr^="v"], and descendant combinations of those).
+// [attr="v"], [attr^="v"], descendant combinations of those, and
+// comma-separated lists of them).
 
 const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
@@ -23,6 +24,10 @@ function parseCompound(text) {
 }
 
 function matcher(selector) {
+  if (selector.includes(',')) {
+    const alternatives = selector.split(',').map(matcher);
+    return (element) => alternatives.some((matches) => matches(element));
+  }
   const chain = selector.trim().split(/\s+/).map(parseCompound);
   // As in a browser, an ancestor named in the selector may sit above the
   // element the search started from.
@@ -129,6 +134,10 @@ export class FakeElement {
       child.parentElement = this;
       this.childNodes.push(child);
     }
+  }
+  remove() {
+    if (this.parentElement) this.parentElement.childNodes = this.parentElement.childNodes.filter((other) => other !== this);
+    this.parentElement = null;
   }
   replaceChildren(...nodes) {
     for (const child of this.childNodes) child.parentElement = null;

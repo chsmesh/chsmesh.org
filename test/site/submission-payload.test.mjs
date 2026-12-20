@@ -1,0 +1,85 @@
+// How SubmissionForm.astro turns typed values into what it sends
+// (src/components/submissionPayload.ts), using the real form configs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { applyPayloadRules, applyTransformRules, formValues, rejectionMessage, OFFLINE_MESSAGE } = await import(
+  '../../src/components/submissionPayload.ts'
+);
+const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/components/formConfigs.ts');
+
+/** What one form sends for the given typed values, before the timestamp and token. */
+function payloadFor(config, entries, now = new Date('2026-03-04T05:06:07Z')) {
+  const data = formValues(Object.entries(entries), config.fields);
+  applyTransformRules(data, config.transformRules);
+  return applyPayloadRules(data, config.payloadRules, now);
+}
+
+test('formValues drops empty optional fields and keeps empty required ones', () => {
+  const fields = [
+    { name: 'title', label: 'Title', type: 'text', required: true },
+    { name: 'note', label: 'Note', type: 'text' },
+  ];
+  assert.deepEqual(formValues([['title', ''], ['note', ''], ['extra', '']], fields), { title: '' });
+  assert.deepEqual(formValues([['title', 'Hi'], ['note', 'x']], fields), { title: 'Hi', note: 'x' });
+});
+
+test('the meetup form nests coordinates only when both are given', () => {
+  const both = payloadFor(meetupFormConfig, { title: 'Meet', lat: '32.78', lng: '-79.93', maxAttendees: '' });
+  assert.deepEqual(both.coordinates, { lat: 32.78, lng: -79.93 });
+  assert.equal('lat' in both || 'lng' in both || 'maxAttendees' in both, false);
+  assert.equal(both.featured, false);
+
+  const half = payloadFor(meetupFormConfig, { title: 'Meet', lat: '32.78' });
+  assert.equal('coordinates' in half || 'lat' in half, false, 'half a location is dropped, not sent');
+});
+
+test('the resource form splits lines and keeps only complete links', () => {
+  const data = formValues(Object.entries({ title: 'Radio', pros: ' cheap \n\n small ' }), resourceFormConfig.fields);
+  data.links = [
+    { label: 'Shop', url: 'https://example.com' },
+    { label: 'No URL', url: ' ' },
+    { label: '', url: '' },
+  ];
+  applyTransformRules(data, resourceFormConfig.transformRules);
+  const payload = applyPayloadRules(data, resourceFormConfig.payloadRules);
+  assert.deepEqual(payload.pros, ['cheap', 'small']);
+  assert.deepEqual(payload.links, [{ label: 'Shop', url: 'https://example.com' }]);
+  assert.equal(payload.order, 999);
+});
+
+test('the guide form splits prerequisites on commas', () => {
+  const payload = payloadFor(guideFormConfig, { title: 'G', prerequisites: 'a radio, , a phone ' });
+  assert.deepEqual(payload.prerequisites, ['a radio', 'a phone']);
+});
+
+test('transform rules leave non-strings and unknown types alone', () => {
+  const data = { a: ['x'], b: '3' };
+  applyTransformRules(data, [{ field: 'a', type: 'number' }, { field: 'b', type: 'mystery' }]);
+  assert.deepEqual(data, { a: ['x'], b: '3' });
+});
+
+test('addDynamic fills dates from the given clock', () => {
+  const now = new Date('2026-03-04T05:06:07Z');
+  const payload = applyPayloadRules({}, { addDynamic: [{ field: 'd', value: 'currentDate' }, { field: 't', value: 'currentDateTime' }, { field: 'x', value: 'nope' }] }, now);
+  assert.deepEqual(payload, { d: '2026-03-04', t: '2026-03-04T05:06:07.000Z' });
+});
+
+test('applyPayloadRules does not change the data it is given', () => {
+  const data = { lat: 1, lng: 2 };
+  applyPayloadRules(data, { nest: [{ sourceFields: ['lat', 'lng'], targetField: 'c' }] });
+  assert.deepEqual(data, { lat: 1, lng: 2 });
+});
+
+const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+test('rejectionMessage explains each refusal, linking Discord only for unknown ones', async () => {
+  assert.deepEqual(await rejectionMessage(reply(400, { errors: ['a', 'b', 'c', 'd'] })), { message: 'Please check: a; b; c.', discord: false });
+  assert.equal((await rejectionMessage(reply(400))).message, 'The verification check failed. Please try again.');
+  assert.equal((await rejectionMessage(reply(413))).discord, false);
+  assert.equal((await rejectionMessage(reply(429))).discord, false);
+  const unknown = await rejectionMessage(reply(502));
+  assert.equal(unknown.discord, true);
+  assert.match(unknown.message, /error 502/);
+  assert.match(OFFLINE_MESSAGE, /still here/);
+});

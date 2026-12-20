@@ -213,5 +213,5 @@ test('the status map markers and the Turnstile widget follow the theme', () => {
   const status = read('src/pages/status.astro');
   assert.match(status, /className: n\.infrastructure \? 'map-marker map-marker-infra' : 'map-marker'/);
   assert.match(css, /\.map-marker \{\s*stroke: var\(--color-map-marker-ring\);\s*fill: var\(--color-map-marker\);/);
-  assert.match(read('src/components/SubmissionForm.astro'), /theme: 'auto'/);
+  assert.match(read('src/components/formTurnstile.ts'), /theme: 'auto'/);
 });
