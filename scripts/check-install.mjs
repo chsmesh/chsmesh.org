@@ -16,13 +16,42 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const readJson = (file) => {
+/**
+ * Read a JSON file. A missing file is null: there is no lockfile to check
+ * against, or nothing was installed. A file that is there but does not parse
+ * throws, because staleInstall would read null as "nothing to compare" and
+ * let a corrupt package-lock.json pass.
+ *
+ * @param {string} file
+ * @returns {any}
+ */
+export function readJson(file) {
+  let text;
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return null;
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null;
+    throw error;
   }
-};
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${file} is not valid JSON (${/** @type {Error} */ (error).message}). Restore it from git or rerun \`npm install\`.`);
+  }
+}
+
+/**
+ * The problems with the install in a checkout at `root`.
+ *
+ * @param {string} root
+ * @returns {string[]}
+ */
+export function installProblems(root) {
+  return staleInstall(
+    readJson(path.join(root, 'package-lock.json')),
+    readJson(path.join(root, 'node_modules', '.package-lock.json')),
+  );
+}
 
 /**
  * Compare the lockfile with what npm recorded as installed.
@@ -63,11 +92,13 @@ export function staleInstall(locked, installed) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.env.SKIP_INSTALL_CHECK !== '1') {
-    const root = fileURLToPath(new URL('..', import.meta.url));
-    const problems = staleInstall(
-      readJson(path.join(root, 'package-lock.json')),
-      readJson(path.join(root, 'node_modules', '.package-lock.json')),
-    );
+    let problems;
+    try {
+      problems = installProblems(fileURLToPath(new URL('..', import.meta.url)));
+    } catch (error) {
+      console.error(/** @type {Error} */ (error).message);
+      process.exit(1);
+    }
     if (problems.length > 0) {
       const shown = problems.slice(0, 5);
       const more = problems.length - shown.length;
