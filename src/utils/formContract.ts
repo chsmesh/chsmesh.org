@@ -79,6 +79,23 @@ export interface FormConfig {
 }
 
 /**
+ * The JSON data block SubmissionForm.astro writes beside each form and
+ * submissionForm.ts reads back. The build fills in every field; an empty
+ * string means "none" (no Turnstile site key, no Discord link).
+ */
+export interface FormConfigBlock {
+  config: FormConfig;
+  /** Same-origin URL the form posts to. */
+  submitUrl: string;
+  /** Cloudflare Turnstile site key; empty when the form has no check. */
+  turnstileSiteKey: string;
+  /** The action Turnstile signs into its token, `submit-<kind>`. */
+  turnstileAction: string;
+  /** Discord invite offered with some errors; empty when the site has none. */
+  discordUrl: string;
+}
+
+/**
  * Classes for a text input, textarea or select, in SubmissionForm.astro's
  * markup and in the rows and boxes the client modules add. text-base (16px)
  * on every control: iOS Safari zooms the page when a smaller one takes focus.

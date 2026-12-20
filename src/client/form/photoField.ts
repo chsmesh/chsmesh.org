@@ -8,6 +8,7 @@
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
 import { CONTROL_CLASS } from '../../utils/formContract.ts';
+import { element } from '../dom.ts';
 
 // Longest edge of an uploaded photo, in pixels.
 const MAX_EDGE = 1600;
@@ -46,7 +47,12 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-type Decoded = { source: CanvasImageSource; width: number; height: number; release: () => void };
+interface Decoded {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  release: () => void;
+}
 
 // Both paths apply the EXIF orientation, so the canvas gets upright pixels.
 async function decode(file: File): Promise<Decoded> {
@@ -93,12 +99,6 @@ async function downscaleToJpeg(file: File): Promise<string> {
   } finally {
     release();
   }
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  return node;
 }
 
 export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField | null {
