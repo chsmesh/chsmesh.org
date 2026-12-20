@@ -37,6 +37,20 @@ const relativeImports = (source) =>
 /** The bodies of an Astro file's <script> blocks, which Astro bundles for the browser. */
 const scriptBlocks = (source) => [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 
+/**
+ * Every relative module an Astro file's <script> tags load: the imports in
+ * their bodies, and a relative `src`, which Astro bundles too unless the tag
+ * is `is:inline`.
+ */
+const scriptImports = (source) => [
+  ...scriptBlocks(source).flatMap(relativeImports),
+  ...[...source.matchAll(/<script\b([^>]*)>/g)]
+    .map((match) => match[1])
+    .filter((attrs) => !/\bis:inline\b/.test(attrs))
+    .map((attrs) => /\bsrc\s*=\s*(['"])(\.{1,2}\/[^'"]+)\1/.exec(attrs)?.[2])
+    .filter(Boolean),
+];
+
 /** Node built-ins named in `from '...'`, a side-effect `import '...'` or `import('...')`: `node:fs`, `fs`, `fs/promises`. */
 const NODE_BUILTINS = new Set(builtinModules);
 const nodeImports = (source) =>
@@ -98,6 +112,11 @@ test('should read only the <script> blocks of an Astro file', () => {
   assert.deepEqual(scriptBlocks(astro).flatMap(relativeImports), ['../client/modal.ts']);
 });
 
+test('should read the src of a bundled <script> tag, but not of an is:inline one', () => {
+  const astro = '<script src="../client/a.ts"></script>\n<script is:inline src="../client/b.js"></script>\n<script src="https://example.com/c.js"></script>';
+  assert.deepEqual(scriptImports(astro), ['../client/a.ts']);
+});
+
 test('src/client, src/build and src/utils import only what the layout allows', () => {
   const found = [];
   for (const [dir, banned] of Object.entries(FORBIDDEN)) {
@@ -114,7 +133,7 @@ test('src/client, src/build and src/utils import only what the layout allows', (
 test('Astro <script> blocks do not import src/build', () => {
   const found = [];
   for (const file of files('src', /\.astro$/)) {
-    for (const specifier of scriptBlocks(readFileSync(join(root, file), 'utf8')).flatMap(relativeImports)) {
+    for (const specifier of scriptImports(readFileSync(join(root, file), 'utf8'))) {
       const target = repoPath(file, specifier);
       if (target.startsWith('src/build/')) found.push(`${file} <script> imports ${target}`);
     }
@@ -145,7 +164,7 @@ test('browser code never reaches a module that imports a Node built-in', () => {
   const isFile = (file) => existsSync(join(root, file)) && statSync(join(root, file)).isFile();
   const starts = [...files('src/client', /\.(ts|mjs|js)$/)].map((file) => ({ file }));
   for (const astro of files('src', /\.astro$/)) {
-    for (const specifier of scriptBlocks(read(astro)).flatMap(relativeImports)) {
+    for (const specifier of scriptImports(read(astro))) {
       const file = resolveImport(astro, specifier, isFile);
       if (file) starts.push({ file, via: `${astro} <script>` });
     }
