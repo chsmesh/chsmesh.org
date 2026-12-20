@@ -38,7 +38,7 @@ for (const flow of flows) {
       if (!target || target.stepId || !flowIds.has(target.flowId)) {
         throw new Error(
           `src/content/troubleshooting/${flow.id}.json: step "${step.id}" links to "${link.href}", ` +
-            `which is not a problem on the page. Use "#" and a file name from that folder, e.g. "#${flows[0].id}".`
+            `which is not a problem on the page. Use "#" and a file name from that folder, e.g. "#${flow.id}".`
         );
       }
     }

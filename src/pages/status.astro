@@ -325,7 +325,8 @@ const mapCta = page.map.cta && {
       })
     );
     const label = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric' });
-    axis.replaceChildren(el('span', '', label(s.hourly[0].hour)), el('span', '', label(s.hourly[12].hour)), el('span', '', 'now'));
+    const tick = (h: { hour: string } | undefined) => el('span', '', h ? label(h.hour) : '');
+    axis.replaceChildren(tick(s.hourly[0]), tick(s.hourly[Math.floor(s.hourly.length / 2)]), el('span', '', 'now'));
   }
 
   function renderHops(s: Summary) {

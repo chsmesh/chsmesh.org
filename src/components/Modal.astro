@@ -246,13 +246,13 @@ const sizeClasses = {
   // Keep Tab / Shift+Tab inside the open dialog.
   function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
     const focusable = getFocusable(modal);
-    if (focusable.length === 0) {
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (!first || !last) {
       e.preventDefault();
       return;
     }
 
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
     const active = document.activeElement;
 
     if (!(active instanceof HTMLElement) || !modal.contains(active)) {

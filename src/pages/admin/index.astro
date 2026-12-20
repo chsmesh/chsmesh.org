@@ -24,10 +24,11 @@
   </head>
   <body>
     <script>
-      import { init, type CmsConfig } from '@sveltia/cms';
+      import { init, type CmsConfig, type GitHubBackend } from '@sveltia/cms';
 
-      // Runtime overrides deep-merged over /admin/config.yml. The type asks
-      // for a complete backend, but Sveltia merges partials, so cast.
+      // Runtime overrides deep-merged over /admin/config.yml. CmsConfig asks
+      // for a complete backend, but Sveltia merges partials: check the keys
+      // against the GitHub backend, then hand the partial over as a config.
       const overrides = {
         backend: {
           base_url: window.location.origin,
@@ -36,9 +37,9 @@
           // (a Netlify OAuth convention); send the real hostname instead.
           site_domain: window.location.hostname,
         },
-      } as unknown as CmsConfig;
+      } satisfies { backend: Partial<GitHubBackend> };
 
-      init({ config: overrides });
+      init({ config: overrides as CmsConfig });
     </script>
   </body>
 </html>

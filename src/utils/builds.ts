@@ -8,6 +8,18 @@ export async function getBuilds(): Promise<Build[]> {
   return builds.sort((a, b) => b.data.date.getTime() - a.data.date.getTime() || a.id.localeCompare(b.id));
 }
 
+export type BuildPhoto = Build['data']['photos'][number];
+
+/**
+ * A build's cover (its first photo) and the rest. The collection schema
+ * requires at least one photo, which the inferred array type cannot express.
+ */
+export function splitPhotos(build: Build): { cover: BuildPhoto; morePhotos: BuildPhoto[] } {
+  const [cover, ...morePhotos] = build.data.photos;
+  if (!cover) throw new Error(`Build ${build.id} has no photos; the schema requires at least one.`);
+  return { cover, morePhotos };
+}
+
 export interface HardwareItem {
   name: string;
   /** Anchor of the matching card on /resources/, when there is one. */
