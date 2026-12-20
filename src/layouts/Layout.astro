@@ -1,5 +1,6 @@
 ---
 import OfflineIndicator from '../components/OfflineIndicator.astro';
+import SiteLink from '../components/SiteLink.astro';
 import '../styles/global.css';
 import { appIconHref } from '../utils/appIconPaths.mjs';
 import { getGlobal } from '../utils/global';
@@ -51,8 +52,6 @@ const currentPath = Astro.url.pathname;
 
 /** `aria-current` for a link on this page; see src/utils/pageNav.mjs. */
 const ariaCurrentFor = (href: string, options?: { sections?: boolean }) => ariaCurrentOn(href, currentPath, options);
-const NEW_TAB_TEXT = '(opens in a new tab)';
-const EXTERNAL_ICON_PATH = 'M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14';
 const fullTitle = fullPageTitle(title, site.title);
 const canonicalUrl = new URL(currentPath, Astro.site);
 ---
@@ -121,23 +120,11 @@ const canonicalUrl = new URL(currentPath, Astro.site);
           <!-- Desktop Navigation -->
           <div class="hidden lg:flex items-center gap-1">
             {navigationLinks.map((link: (typeof navigationLinks)[number]) => (
-              <a
-                href={link.href}
+              <SiteLink
+                {...link}
                 class:list={['nav-link', { 'nav-link-active': ariaCurrentFor(link.href, { sections: true }) }]}
                 aria-current={ariaCurrentFor(link.href, { sections: true })}
-                target={link.external ? '_blank' : undefined}
-                rel={link.external ? 'noopener noreferrer' : undefined}
-              >
-                {link.label}
-                {link.external && (
-                  <>
-                    <svg class="w-3 h-3 ml-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={EXTERNAL_ICON_PATH} />
-                    </svg>
-                    <span class="sr-only">{NEW_TAB_TEXT}</span>
-                  </>
-                )}
-              </a>
+              />
             ))}
           </div>
 
@@ -164,23 +151,11 @@ const canonicalUrl = new URL(currentPath, Astro.site);
         <div id="mobile-menu" class="hidden lg:hidden pb-4 max-h-[calc(100dvh-4rem-1px)] overflow-y-auto overscroll-contain">
           <div class="flex flex-col gap-1">
             {navigationLinks.map((link: (typeof navigationLinks)[number]) => (
-              <a
-                href={link.href}
+              <SiteLink
+                {...link}
                 class:list={['nav-link', { 'nav-link-active': ariaCurrentFor(link.href, { sections: true }) }]}
                 aria-current={ariaCurrentFor(link.href, { sections: true })}
-                target={link.external ? '_blank' : undefined}
-                rel={link.external ? 'noopener noreferrer' : undefined}
-              >
-                {link.label}
-                {link.external && (
-                  <>
-                    <svg class="w-3 h-3 ml-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={EXTERNAL_ICON_PATH} />
-                    </svg>
-                    <span class="sr-only">{NEW_TAB_TEXT}</span>
-                  </>
-                )}
-              </a>
+              />
             ))}
           </div>
         </div>
@@ -213,30 +188,20 @@ const canonicalUrl = new URL(currentPath, Astro.site);
                 <circle cx="12" cy="12" r="2" />
                 <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
               </svg>
-              <span class="font-bold text-lg">{footer?.about.title ?? footer?.brandName ?? 'CHS Mesh'}</span>
+              <span class="font-bold text-lg">{footer.about.title}</span>
             </div>
             <p class="text-sm leading-relaxed">
-              {footer?.about.body}
+              {footer.about.body}
             </p>
           </div>
 
           <!-- Quick Links -->
           <div>
-            <h2 class="text-lg font-semibold text-white mb-4">{footer?.quickLinks.heading}</h2>
+            <h2 class="text-lg font-semibold text-white mb-4">{footer.quickLinks.heading}</h2>
             <ul class="space-y-2 text-sm">
               {footerQuickLinks.map((link) => (
                 <li>
-                  <a href={link.href} class="text-primary-300 hover:text-white transition-colors" target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} aria-current={ariaCurrentFor(link.href)}>
-                    {link.label}
-                    {link.external && (
-                      <>
-                        <svg class="w-3 h-3 ml-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={EXTERNAL_ICON_PATH} />
-                        </svg>
-                        <span class="sr-only">{NEW_TAB_TEXT}</span>
-                      </>
-                    )}
-                  </a>
+                  <SiteLink {...link} class="text-primary-300 hover:text-white transition-colors" aria-current={ariaCurrentFor(link.href)} />
                 </li>
               ))}
             </ul>
@@ -244,21 +209,11 @@ const canonicalUrl = new URL(currentPath, Astro.site);
 
           <!-- Community -->
           <div>
-            <h2 class="text-lg font-semibold text-white mb-4">{footer?.community.heading}</h2>
+            <h2 class="text-lg font-semibold text-white mb-4">{footer.community.heading}</h2>
             <ul class="space-y-2 text-sm">
               {footerCommunityLinks.map((link) => (
                 <li>
-                  <a href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} class="text-primary-300 hover:text-white transition-colors" aria-current={ariaCurrentFor(link.href)}>
-                    {link.label}
-                    {link.external && (
-                      <>
-                        <svg class="w-3 h-3 ml-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={EXTERNAL_ICON_PATH} />
-                        </svg>
-                        <span class="sr-only">{NEW_TAB_TEXT}</span>
-                      </>
-                    )}
-                  </a>
+                  <SiteLink {...link} class="text-primary-300 hover:text-white transition-colors" aria-current={ariaCurrentFor(link.href)} />
                 </li>
               ))}
             </ul>
@@ -267,7 +222,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
 
         <div class="border-t border-neutral-700 mt-8 pt-8 text-sm text-center">
           <p>{copyrightBefore}{copyrightAfter !== undefined && <Fragment><span data-current-year>{buildYear}</span>{copyrightAfter}</Fragment>}</p>
-          <p class="mt-2 text-neutral-400">{footer?.legal.trademark}</p>
+          <p class="mt-2 text-neutral-400">{footer.legal.trademark}</p>
           <p class="mt-2"><OfflineIndicator class="text-neutral-400" /></p>
         </div>
       </div>
