@@ -204,7 +204,10 @@ redeploy; changing the running container's environment has no effect.
 
 ```
 src/
-├── components/          # Reusable Astro components
+├── build/              # Build-time only: rehype plugins, share image, icon and QR rendering
+├── client/             # Runs in the browser: scripts behind each page's <script> blocks
+│   └── form/           # The submission form's browser modules
+├── components/         # Astro components
 ├── content.config.ts   # Zod schemas and loaders for every collection
 ├── content/
 │   ├── glossary/       # Glossary terms (JSON, one per term) — auto-linked from guides
@@ -220,7 +223,7 @@ src/
 ├── pages/              # Static and dynamic routes
 ├── styles/             # Global Tailwind CSS
 ├── sw/                 # Service worker source (see Offline mode)
-└── utils/              # Helper functions
+└── utils/              # Shared content and data helpers (pages, build and browser)
 services/
 ├── submissions/        # Form submissions and CMS sign-in (see docs/cms-and-submissions.md)
 └── status/             # Collector behind /status (see docs/status.md)
@@ -248,6 +251,71 @@ actually hear, and `/map` redirects there. Fixed infrastructure is listed in
 file of copy per page (`home.md`, `about.md`, `guides.md` and so on). Each
 one carries a `type` field that selects its branch of the discriminated-union
 schema in `src/content.config.ts`.
+
+### Where code lives
+
+`src/` modules are sorted by where they run. Ask which runtimes import a
+module, and put it in the folder for that answer:
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `src/client/` | Code that ships to the browser: modules an Astro `<script>` block imports, and their browser-only helpers. The submission form's modules sit together in `src/client/form/`. | `src/utils/` |
+| `src/build/` | Code that runs only while the site is built and never ships: the rehype plugins (`astro.config.mjs` loads `rehypePlugins.ts`), and the renderers for share images, app icons and QR codes (Satori, resvg, qrcode-generator). | `src/utils/` |
+| `src/utils/` | Everything shared: the content and data helpers that pages and components call while rendering, and any module that more than one runtime imports. | `src/utils/` only |
+
+Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
+imports neither, so a build-only dependency cannot reach the browser bundle
+by way of a shared helper. Astro components stay in `src/components/`, and
+`src/integrations/` keeps its name because Astro calls these hooks
+integrations.
+
+Edge cases:
+
+- **Used by the browser and the build.** A module goes to `src/utils/`.
+  `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
+  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and the
+  handbook page's `<script>`) and `formContract.ts` (`SubmissionForm.astro`
+  and `src/client/form/`) are examples.
+- **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
+  is read only by the pages that render a form, and `glossary.ts` reads its
+  JSON with `node:fs`. A `src/utils/` module with Node imports must never be
+  imported from `src/client/`.
+- **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
+  stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
+  `Layout.astro` can link an icon without loading the renderer.
+  `test/site/offline.test.mjs` fails if `Layout.astro` imports `appIcons` or
+  `ogImage`.
+
+Names in `src/client/`:
+
+- **No `Client` suffix.** The folder already says the module runs in the
+  browser.
+- **Same name as another folder's module.** Name the browser module after
+  what it does instead: `glossaryUi.ts` beside `utils/glossary.ts`,
+  `offlineUi.ts` beside `integrations/offline.ts`, and `statusPage.ts`,
+  `statusPolling.ts` and `statusSummary.ts` for the three parts of the status
+  page. A module may share its name with the one component it drives
+  (`modal.ts` and `Modal.astro`, `form/submissionForm.ts` and
+  `SubmissionForm.astro`).
+
+Browser entry points, the function an Astro `<script>` calls once to attach
+behaviour to the page's markup:
+
+- **Name.** `setUp<Feature>`, for example `setUpTroubleshooter` or
+  `setUpModals`.
+- **Arguments.** One options object. The page comes in through two keys with
+  the same name everywhere: `root`, the markup to work on (default
+  `document`), and `win` (default `window`). Settings and test doubles sit
+  in the same object: `setUpOffline({ enabled })`,
+  `setUpStatusPage({ L, win, fetchSummary })`. An entry point takes only the
+  keys it uses. When it needs one container element rather than the whole
+  page (`setUpTroubleshooter`, `setUpGlossarySearch`), `root` is required,
+  and the `<script>` finds the element and passes it.
+- **Other verbs.** `init*` is a factory that builds one widget and returns
+  its handle (`initPhotoField`, `initDynamicArrayFields`,
+  `initFormTurnstile`). `loadAnalytics` adds a third-party script and
+  `startPolling` is a timer helper. They attach nothing to the markup, so
+  they keep names that say what they do.
 
 ### TypeScript and plain JavaScript
 

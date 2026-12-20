@@ -123,6 +123,16 @@ const { Content } = await render(guide);
 // Use <Content /> component to render markdown HTML
 ```
 
+### Where code lives
+
+Modules under `src/` are sorted by runtime; README.md "Where code lives" has
+the rules and edge cases. Browser code goes in `src/client/` (the submission
+form in `src/client/form/`), build-time-only code (rehype plugins, image and
+QR rendering) in `src/build/`, and helpers that pages, build code or browser
+code share in `src/utils/`. A browser entry point is
+`setUp<Feature>({ root, win, ...settings })`, called once from an Astro
+`<script>`.
+
 ### Shared Utilities (`src/utils/`)
 
 Enum-to-label maps, meetup date logic, page-copy loading, and CTA classes are

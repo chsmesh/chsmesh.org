@@ -162,7 +162,7 @@ the source)
   images: say so under "Not checked" when the PR adds photos).
 
 **Tests**
-- New behaviour in `src/utils/`, a client script or a service without a
+- New behaviour in `src/utils/`, `src/build/`, `src/client/` or a service without a
   test under `test/`. Name the specific untested branch, not "add tests".
 - A test weakened, skipped or deleted to make the change pass.
 
