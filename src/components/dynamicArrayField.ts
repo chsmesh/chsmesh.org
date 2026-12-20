@@ -5,7 +5,7 @@
 // node, so what was typed into the other rows is never re-rendered, and submit
 // reads the values straight from the inputs. Rows are built with DOM calls,
 // never markup strings, so a label or option from the config is only ever text.
-import type { ClientFormField } from './submissionPayload';
+import type { ClientFormField } from './submissionPayload.ts';
 
 // text-base: anything smaller makes iOS Safari zoom in on focus.
 const CONTROL_CLASS =
