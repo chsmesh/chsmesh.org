@@ -1,4 +1,4 @@
-// The parts of the status page's script (src/pages/status.astro) that decide
+// The parts of the status page's script (src/utils/statusPageClient.ts) that decide
 // when to ask the status service and what to do when part of an answer cannot
 // be shown. Kept free of page markup so test/site/status-client.test.mjs can
 // run them against fakes.
@@ -9,6 +9,8 @@
  *
  * @param {string} url
  * @param {{ timeoutMs?: number, fetch?: typeof fetch }} [options]
+ * @returns {Promise<unknown>} the answer, unchecked beyond being an object:
+ *   narrow it with parseSummary (statusSummary.ts) before use
  */
 export async function fetchSummary(url, { timeoutMs = 10_000, fetch: fetchImpl = globalThis.fetch } = {}) {
   // A phone with bars but no working connection never fails a request, it

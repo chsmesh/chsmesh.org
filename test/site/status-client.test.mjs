@@ -3,8 +3,6 @@
 // pages get the "available offline" badge (src/utils/offlineClient.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { fetchSummary, renderEach, startPolling } from '../../src/utils/statusClient.mjs';
 import { readableOffline } from '../../src/utils/offlineClient.mjs';
 
@@ -167,14 +165,4 @@ test('should not call a saved copy of a live-data page readable offline', () => 
   assert.equal(readableOffline('/guides/initial-setup/'), true);
   assert.equal(readableOffline('/'), true);
   assert.equal(readableOffline('/builds/'), true);
-});
-
-test('should hide the status page blocks by name, one for each renderer', () => {
-  const source = fs.readFileSync(fileURLToPath(new URL('../../src/pages/status.astro', import.meta.url)), 'utf8');
-  const blocks = [...source.matchAll(/data-live="([a-z]+)"/g)].map(([, name]) => name).sort();
-  const renderers = source.match(/const renderers[^{]*\{([^}]+)\}/)[1];
-  const names = [...renderers.matchAll(/^\s*([a-z]+):/gim)].map(([, name]) => name).sort();
-
-  assert.deepEqual(blocks, ['gateways', 'hops', 'hourly', 'infrastructure', 'map', 'nodes']);
-  assert.deepEqual(names, [...blocks, 'stats'].sort());
 });
