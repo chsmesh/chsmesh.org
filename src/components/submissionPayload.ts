@@ -2,35 +2,7 @@
 // its config (src/components/formConfigs.ts). Pure functions, no DOM, so the
 // reshaping can be tested on its own.
 
-// Structural mirrors of the `FormField` / `FormConfig` interfaces declared in
-// SubmissionForm.astro's frontmatter. The config reaches the browser as parsed
-// JSON, so it is re-described here rather than imported.
-export type ClientFormField = {
-  name: string;
-  label: string;
-  type: string;
-  required?: boolean;
-  placeholder?: string;
-  options?: { value: string; label: string }[];
-  subFields?: ClientFormField[];
-};
-
-export type TransformRule = { field: string; type: string; optional?: boolean };
-
-export type PayloadRules = {
-  add?: Record<string, unknown>;
-  addDynamic?: { field: string; value: string }[];
-  nest?: { sourceFields: string[]; targetField: string }[];
-  filterArrayFields?: string[];
-};
-
-export type ClientFormConfig = {
-  id: string;
-  successMessage: string;
-  fields: ClientFormField[];
-  transformRules?: TransformRule[];
-  payloadRules?: PayloadRules;
-};
+import type { DynamicValue, FormField, PayloadRules, TransformRule, TransformType } from './formContract.ts';
 
 type Data = Record<string, unknown>;
 
@@ -40,7 +12,7 @@ const isBlank = (value: unknown) => value === '' || value === null || value === 
  * The form's named values. An empty optional field is left out; an empty
  * required one is kept, so the service reports it like any other mistake.
  */
-export function formValues(entries: Iterable<[string, FormDataEntryValue]>, fields: ClientFormField[]): Data {
+export function formValues(entries: Iterable<[string, FormDataEntryValue]>, fields: FormField[]): Data {
   const required = new Set(fields.filter((field) => field.required).map((field) => field.name));
   const data: Data = {};
   for (const [key, value] of entries) {
@@ -58,27 +30,28 @@ const splitOn = (separator: string) => (value: string) =>
 
 // The rules are for text inputs: each turns the typed string into the type
 // the service expects.
-const TRANSFORMS: Record<string, (value: string) => unknown> = {
+const TRANSFORMS: Record<TransformType, (value: string) => unknown> = {
   number: (value) => parseFloat(value),
   splitLines: splitOn('\n'),
   splitCommas: splitOn(','),
 };
 
-/** Apply the config's transformRules to `data` in place. */
-export function applyTransformRules(data: Data, rules: TransformRule[] = []): void {
+/** A copy of `data` with the config's transformRules applied. */
+export function applyTransformRules(data: Data, rules: TransformRule[] = []): Data {
+  const result: Data = { ...data };
   for (const rule of rules) {
-    const value = data[rule.field];
+    const value = result[rule.field];
     if (value === undefined || value === '') {
-      if (rule.optional) delete data[rule.field];
+      if (rule.optional) delete result[rule.field];
       continue;
     }
-    const transform = TRANSFORMS[rule.type];
     // Anything that is not a typed string is left as it is.
-    if (transform && typeof value === 'string') data[rule.field] = transform(value);
+    if (typeof value === 'string') result[rule.field] = TRANSFORMS[rule.type](value);
   }
+  return result;
 }
 
-const DYNAMIC_VALUES: Record<string, (now: Date) => string> = {
+const DYNAMIC_VALUES: Record<DynamicValue, (now: Date) => string> = {
   currentDate: (now) => now.toISOString().slice(0, 10),
   currentDateTime: (now) => now.toISOString(),
 };
@@ -108,13 +81,10 @@ function isFilledEntry(item: unknown): boolean {
   return Object.values(item).some((value) => !isBlank(value));
 }
 
-/** A copy of `data` with the config's payloadRules applied, in the order they are listed in PayloadRules. */
+/** A copy of `data` with the config's payloadRules applied, in the order PayloadRules lists them. */
 export function applyPayloadRules(data: Data, rules: PayloadRules = {}, now = new Date()): Data {
   const payload: Data = { ...data, ...rules.add };
-  for (const { field, value } of rules.addDynamic ?? []) {
-    const make = DYNAMIC_VALUES[value];
-    if (make) payload[field] = make(now);
-  }
+  for (const { field, value } of rules.addDynamic ?? []) payload[field] = DYNAMIC_VALUES[value](now);
   for (const rule of rules.nest ?? []) nestFields(payload, rule);
   for (const field of rules.filterArrayFields ?? []) {
     const items = payload[field];
@@ -134,12 +104,21 @@ export const UNEXPECTED_MESSAGE = `Something went wrong and this was not sent. $
  * adds a link to the Discord server.
  */
 export async function rejectionMessage(response: Response): Promise<{ message: string; discord: boolean }> {
-  const detail: { errors?: unknown } | null = await response.json().catch(() => null);
-  if (response.status === 400 && Array.isArray(detail?.errors) && detail.errors.length > 0) {
-    return { message: `Please check: ${detail.errors.slice(0, 3).join('; ')}.`, discord: false };
+  const detail: { errors?: unknown; error?: unknown } | null = await response.json().catch(() => null);
+  if (response.status === 400) {
+    // services/submissions answers 400 with an `errors` list for fields that
+    // need fixing, with "verification failed, please retry" when the
+    // Turnstile token is refused, and with "body is not valid JSON" for a
+    // request it cannot read. Only the first two are something the visitor
+    // can fix; anything else falls through to the general message below.
+    if (Array.isArray(detail?.errors) && detail.errors.length > 0) {
+      return { message: `Please check: ${detail.errors.slice(0, 3).join('; ')}.`, discord: false };
+    }
+    if (typeof detail?.error === 'string' && /verification/i.test(detail.error)) {
+      return { message: 'The verification check failed. Please try again.', discord: false };
+    }
   }
   const known: Record<number, string> = {
-    400: 'The verification check failed. Please try again.',
     413: 'That is too much to send at once. Try fewer photos.',
     429: 'Too many submissions from your connection. Please try again in an hour.',
   };

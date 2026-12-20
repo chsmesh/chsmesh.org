@@ -1,4 +1,4 @@
-import type { FormConfig } from './SubmissionForm.astro';
+import type { FormConfig } from './formContract.ts';
 
 /**
  * Submission form configurations.
@@ -12,7 +12,6 @@ import type { FormConfig } from './SubmissionForm.astro';
  * by POSTing to the endpoint directly.
  */
 
-// Guide Form Configuration
 export const guideFormConfig: FormConfig = {
   id: 'guide-form',
   kind: 'guide',
@@ -50,14 +49,7 @@ export const guideFormConfig: FormConfig = {
       type: 'select',
       required: true,
       placeholder: 'Select a category...',
-      options: [
-        { value: 'getting-started', label: 'Getting Started' },
-        { value: 'preparedness', label: 'Preparedness' },
-        { value: 'hardware', label: 'Hardware' },
-        { value: 'software', label: 'Software' },
-        { value: 'network', label: 'Network' },
-        { value: 'troubleshooting', label: 'Troubleshooting' },
-      ],
+      optionsFrom: { taxonomy: 'guideCategories' },
     },
     {
       name: 'difficulty',
@@ -65,11 +57,7 @@ export const guideFormConfig: FormConfig = {
       type: 'select',
       required: true,
       placeholder: 'Select difficulty...',
-      options: [
-        { value: 'beginner', label: 'Beginner - No prior experience needed' },
-        { value: 'intermediate', label: 'Intermediate - Some experience required' },
-        { value: 'advanced', label: 'Advanced - Technical knowledge required' },
-      ],
+      optionsFrom: { taxonomy: 'guideDifficulties', withDescription: true },
     },
     {
       name: 'author',
@@ -106,7 +94,6 @@ export const guideFormConfig: FormConfig = {
   disclaimerText: 'By submitting, you agree that your guide will be publicly available under the site\'s license.',
 };
 
-// Meetup Form Configuration
 export const meetupFormConfig: FormConfig = {
   id: 'meetup-form',
   kind: 'meetup',
@@ -228,7 +215,6 @@ export const meetupFormConfig: FormConfig = {
   disclaimerText: 'By submitting, you agree that your meetup information will be publicly displayed on this website.',
 };
 
-// Resource Form Configuration
 export const resourceFormConfig: FormConfig = {
   id: 'resource-form',
   kind: 'resource',
@@ -265,13 +251,7 @@ export const resourceFormConfig: FormConfig = {
       type: 'select',
       required: true,
       placeholder: 'Select a category...',
-      options: [
-        { value: 'devices', label: 'Devices' },
-        { value: 'accessories', label: 'Accessories' },
-        { value: 'software', label: 'Software' },
-        { value: 'firmware', label: 'Firmware' },
-        { value: 'community', label: 'Community' },
-      ],
+      optionsFrom: { taxonomy: 'resourceCategories' },
     },
     {
       name: 'priceRange',
@@ -360,11 +340,9 @@ export const resourceFormConfig: FormConfig = {
   disclaimerText: 'By submitting, you agree that your resource recommendation will be publicly displayed on this website.',
 };
 
-// Build Gallery Form Configuration (the form on /builds/)
-//
-// The one form that uploads files. Photos are re-encoded in the browser
-// (src/components/photoField.ts) and stripped of metadata again by the
-// service, so a photo's embedded GPS position is never published.
+// The form on /builds/, and the one that uploads files. Photos are re-encoded
+// in the browser (src/components/photoField.ts) and stripped of metadata again
+// by the service, so a photo's embedded GPS position is never published.
 export const buildFormConfig: FormConfig = {
   id: 'build-form',
   kind: 'build',
@@ -463,11 +441,10 @@ export const buildFormConfig: FormConfig = {
   disclaimerText: 'By submitting, you confirm the photos are yours to share and agree that they and your description will be publicly available under the site\'s license.',
 };
 
-// Relay Host Offer Configuration (the form on /relay-sites/)
-//
-// Contact only: the service forwards it to the moderators' Discord channel and
-// writes nothing to the repository. It deliberately asks for a neighborhood
-// rather than a street address; the address is exchanged privately later.
+// The relay host offer on /relay-sites/. Contact only: the service forwards it
+// to the moderators' Discord channel and writes nothing to the repository. It
+// asks for a neighborhood rather than a street address on purpose; the address
+// is exchanged privately later.
 export const hostFormConfig: FormConfig = {
   id: 'host-form',
   kind: 'host',

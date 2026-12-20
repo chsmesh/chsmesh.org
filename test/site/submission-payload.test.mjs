@@ -10,8 +10,7 @@ const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('
 
 /** What one form sends for the given typed values, before the timestamp and token. */
 function payloadFor(config, entries, now = new Date('2026-03-04T05:06:07Z')) {
-  const data = formValues(Object.entries(entries), config.fields);
-  applyTransformRules(data, config.transformRules);
+  const data = applyTransformRules(formValues(Object.entries(entries), config.fields), config.transformRules);
   return applyPayloadRules(data, config.payloadRules, now);
 }
 
@@ -41,8 +40,7 @@ test('the resource form splits lines and keeps only complete links', () => {
     { label: 'No URL', url: ' ' },
     { label: '', url: '' },
   ];
-  applyTransformRules(data, resourceFormConfig.transformRules);
-  const payload = applyPayloadRules(data, resourceFormConfig.payloadRules);
+  const payload = applyPayloadRules(applyTransformRules(data, resourceFormConfig.transformRules), resourceFormConfig.payloadRules);
   assert.deepEqual(payload.pros, ['cheap', 'small']);
   assert.deepEqual(payload.links, [{ label: 'Shop', url: 'https://example.com' }]);
   assert.equal(payload.order, 999);
@@ -53,15 +51,21 @@ test('the guide form splits prerequisites on commas', () => {
   assert.deepEqual(payload.prerequisites, ['a radio', 'a phone']);
 });
 
-test('transform rules leave non-strings and unknown types alone', () => {
-  const data = { a: ['x'], b: '3' };
-  applyTransformRules(data, [{ field: 'a', type: 'number' }, { field: 'b', type: 'mystery' }]);
-  assert.deepEqual(data, { a: ['x'], b: '3' });
+test('transform rules leave non-strings alone and drop empty optional fields', () => {
+  const data = { a: ['x'], b: '3', c: '' };
+  const result = applyTransformRules(data, [{ field: 'a', type: 'number' }, { field: 'b', type: 'number' }, { field: 'c', type: 'splitLines', optional: true }]);
+  assert.deepEqual(result, { a: ['x'], b: 3 });
+});
+
+test('applyTransformRules does not change the data it is given', () => {
+  const data = { b: '3', c: '' };
+  applyTransformRules(data, [{ field: 'b', type: 'number' }, { field: 'c', type: 'number', optional: true }]);
+  assert.deepEqual(data, { b: '3', c: '' });
 });
 
 test('addDynamic fills dates from the given clock', () => {
   const now = new Date('2026-03-04T05:06:07Z');
-  const payload = applyPayloadRules({}, { addDynamic: [{ field: 'd', value: 'currentDate' }, { field: 't', value: 'currentDateTime' }, { field: 'x', value: 'nope' }] }, now);
+  const payload = applyPayloadRules({}, { addDynamic: [{ field: 'd', value: 'currentDate' }, { field: 't', value: 'currentDateTime' }] }, now);
   assert.deepEqual(payload, { d: '2026-03-04', t: '2026-03-04T05:06:07.000Z' });
 });
 
@@ -75,7 +79,16 @@ const reply = (status, body) => new Response(body === undefined ? null : JSON.st
 
 test('rejectionMessage explains each refusal, linking Discord only for unknown ones', async () => {
   assert.deepEqual(await rejectionMessage(reply(400, { errors: ['a', 'b', 'c', 'd'] })), { message: 'Please check: a; b; c.', discord: false });
-  assert.equal((await rejectionMessage(reply(400))).message, 'The verification check failed. Please try again.');
+  const verification = await rejectionMessage(reply(400, { ok: false, error: 'verification failed, please retry' }));
+  assert.deepEqual(verification, { message: 'The verification check failed. Please try again.', discord: false });
+  // A 400 the visitor cannot fix (the service could not read the request) is
+  // not blamed on the verification check.
+  for (const unreadable of [reply(400, { ok: false, error: 'body is not valid JSON' }), reply(400)]) {
+    const { message, discord } = await rejectionMessage(unreadable);
+    assert.doesNotMatch(message, /verification/);
+    assert.match(message, /error 400/);
+    assert.equal(discord, true);
+  }
   assert.equal((await rejectionMessage(reply(413))).discord, false);
   assert.equal((await rejectionMessage(reply(429))).discord, false);
   const unknown = await rejectionMessage(reply(502));

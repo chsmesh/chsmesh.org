@@ -28,12 +28,15 @@ guideCategories:
 guideDifficulties:
   - key: beginner
     label: Beginner
+    description: No prior experience needed
     icon: spark
   - key: intermediate
     label: Intermediate
+    description: Some experience required
     icon: level
   - key: advanced
     label: Advanced
+    description: Technical knowledge required
     icon: badge
 
 resourceCategories:
