@@ -228,8 +228,8 @@ sign-in for the CMS. It has no dependencies beyond Node 22 and lives in
 `services/submissions/`: `server.mjs` reads the settings and routes,
 `submit.mjs` and `oauth.mjs` handle the two route families, `github.mjs`,
 `discord.mjs` and `turnstile.mjs` talk to those services, and `specs.mjs`
-(what each form may send) and `validate.mjs` check every payload. `lib.mjs`
-re-exports the pure helpers for the tests. The status service (`services/status/`) answers
+(what each form may send) and `validate.mjs` check every payload. The
+tests import each helper from the module that owns it. The status service (`services/status/`) answers
 `/api/status/` for the Network Status page and is covered in
 [status.md](status.md).
 

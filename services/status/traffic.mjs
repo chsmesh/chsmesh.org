@@ -1,0 +1,80 @@
+// Packet counts for the status store: each packet counted once however many
+// gateways upload it, bucketed by hour with its hop count and whether it was
+// a text message. Pure: the caller passes the time in.
+
+import { MAX_HOPS } from './sanitize.mjs';
+import { hourStart } from './summary.mjs';
+
+const HOP_BUCKETS = MAX_HOPS + 1;
+
+/**
+ * @param {{ maxSeen: number, dedupeMs: number }} limits
+ *   `maxSeen` packet keys are remembered for de-duplication, each for
+ *   `dedupeMs` (prune drops older ones).
+ */
+export function createTraffic({ maxSeen, dedupeMs }) {
+  // hourStart -> { packets, text, hops: [0..7] }  (no per-channel counts: channel
+  // names, private ones included, are neither published nor kept on disk)
+  const hours = new Map();
+  // packet key -> first seen ms, for counting each packet once across gateways
+  const seen = new Map();
+
+  const hour = (t) => {
+    const k = hourStart(t);
+    let h = hours.get(k);
+    if (!h) {
+      h = { packets: 0, text: 0, hops: new Array(HOP_BUCKETS).fill(0) };
+      hours.set(k, h);
+    }
+    return h;
+  };
+
+  // Count each packet once, however many gateways upload it. Returns whether
+  // this is the first copy.
+  function countPacket(key, hops, t) {
+    if (seen.has(key)) return false;
+    // Full: forget the oldest key (Map order is insertion order). At worst a
+    // late second copy of that packet is counted again.
+    if (seen.size >= maxSeen) seen.delete(seen.keys().next().value);
+    seen.set(key, t);
+    const h = hour(t);
+    h.packets++;
+    if (hops !== null) h.hops[Math.min(hops, MAX_HOPS)]++;
+    return true;
+  }
+
+  /** A text message was among the packets counted at `t`. */
+  const countText = (t) => {
+    hour(t).text++;
+  };
+
+  /** Forget de-duplication keys older than dedupeMs and hours before `cutoff`. */
+  function prune(t, cutoff) {
+    for (const [k, v] of seen) if (t - v > dedupeMs) seen.delete(k);
+    for (const k of hours.keys()) if (k < cutoff) hours.delete(k);
+  }
+
+  const serialize = () => [...hours.entries()];
+
+  // Earlier versions saved per-channel counts in each hour; they are dropped.
+  function restore(saved) {
+    for (const [k, entry] of saved ?? []) {
+      if (!entry || typeof entry !== 'object') continue; // a damaged entry must not abort the load
+      const { channels, ...h } = entry;
+      hours.set(Number(k), h);
+    }
+  }
+
+  return {
+    countPacket,
+    countText,
+    prune,
+    serialize,
+    restore,
+    /** The hour buckets, for the snapshot to read. */
+    hours,
+    get size() {
+      return { hours: hours.size, seen: seen.size };
+    },
+  };
+}

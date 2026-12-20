@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { slugify, validate, buildFile, yamlLines, renderMarkdown, pullRequestBody, pullRequestLabels, turnstileVerdict, workflowBranch, zonedDateTime, zoneOffsetMinutes, CMS_LABEL_PREFIX, SUBMISSION_STATUS, KINDS, CONTACT_KINDS, SPECS, contactNotice, submissionNotice, summarise, parseRequestTarget, rateLimitKey, createRateLimiter, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/lib.mjs';
+import { validate } from '../../services/submissions/validate.mjs';
+import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
+import { pullRequestBody, pullRequestLabels, workflowBranch, summarise, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
+import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
+import { zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
+import { KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
+import { contactNotice, submissionNotice } from '../../services/submissions/discord.mjs';
+import { parseRequestTarget, rateLimitKey, createRateLimiter } from '../../services/submissions/request.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 test('turnstile verdict requires success, matching hostname and action', () => {
@@ -477,8 +484,7 @@ test('build pull requests summarise the photos and ask for a privacy review', ()
   assert.deepEqual(pullRequestLabels('build'), ['cms/pending_review', 'submission', 'build']);
 });
 
-test('should date an entry by the day in Charleston, not in UTC', async () => {
-  const { zonedDate } = await import('../../services/submissions/lib.mjs');
+test('should date an entry by the day in Charleston, not in UTC', () => {
   // 7:30 PM EST on Nov 22 is already Nov 23 in UTC.
   assert.equal(zonedDate(Date.parse('2026-11-23T00:30:00Z')), '2026-11-22');
   assert.equal(zonedDate(Date.parse('2026-11-23T05:00:00Z')), '2026-11-23');
