@@ -1,9 +1,9 @@
 // A very small stand-in for the browser DOM, for unit tests of the site's
 // client scripts. It has only what those scripts use: elements with
-// attributes, `dataset`, `hidden`, children and text, event listeners, and
-// querySelector(All) for simple selectors (tag, .class, #id, [attr],
-// [attr="v"], [attr^="v"], descendant combinations of those, and
-// comma-separated lists of them).
+// attributes, `dataset`, `classList`, `hidden`, children and text, event
+// listeners, matches/closest/contains, and querySelector(All) for simple
+// selectors (tag, .class, #id, [attr], [attr="v"], [attr^="v"], descendant
+// combinations of those, and comma-separated lists of them).
 
 const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
@@ -118,6 +118,33 @@ export class FakeElement {
     else this.removeAttribute('hidden');
   }
 
+  /** The class attribute as a token list: add, remove, toggle, contains. */
+  get classList() {
+    const tokens = () => this.className.split(/\s+/).filter(Boolean);
+    const write = (list) => (this.className = list.join(' '));
+    return {
+      contains: (name) => tokens().includes(name),
+      add: (...names) => write([...new Set([...tokens(), ...names])]),
+      remove: (...names) => write(tokens().filter((token) => !names.includes(token))),
+      toggle: (name, force = !tokens().includes(name)) => {
+        write(force ? [...new Set([...tokens(), name])] : tokens().filter((token) => token !== name));
+        return force;
+      },
+    };
+  }
+
+  matches(selector) {
+    return matcher(selector)(this);
+  }
+  closest(selector) {
+    for (let node = this; node; node = node.parentElement) if (node.matches(selector)) return node;
+    return null;
+  }
+  contains(other) {
+    for (let node = other; node; node = node.parentElement) if (node === this) return true;
+    return false;
+  }
+
   get children() {
     return this.childNodes.filter((node) => node instanceof FakeElement);
   }
@@ -185,6 +212,7 @@ export class FakeElement {
 
 export class FakeDocument {
   constructor() {
+    this.listeners = new Map();
     this.activeElement = null;
     this.body = this.createElement('body');
     this.head = this.createElement('head');
@@ -200,6 +228,16 @@ export class FakeDocument {
   }
   getElementById(id) {
     return this.querySelector(`#${id}`);
+  }
+  addEventListener(type, listener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+  removeEventListener(type, listener) {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((other) => other !== listener));
+  }
+  /** Call the listeners for `type`; resolves once any async ones have finished. */
+  dispatch(type, event = {}) {
+    return Promise.all((this.listeners.get(type) ?? []).map((listener) => listener({ type, ...event })));
   }
 }
 
