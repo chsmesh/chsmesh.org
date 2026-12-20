@@ -30,3 +30,7 @@ pnpm-debug.log*
 # local tool state: Claude Code worktrees, Playwright MCP snapshots
 .claude/worktrees/
 .playwright-mcp/
+
+# desloppify-ts state and scorecard
+.desloppify-ts/
+scorecard.png
