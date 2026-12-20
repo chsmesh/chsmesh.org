@@ -1,7 +1,7 @@
 services:
   # Same-origin form submissions and CMS sign-in (services/submissions).
-  # Not published on a host port: nginx proxies /api/ to it on the compose
-  # network; the public forms POST to /api/submit/<kind>.
+  # Not published on a host port: nginx proxies /api/submit/ and /api/auth
+  # to it on the compose network; the public forms POST to /api/submit/<kind>.
   submissions:
     build:
       context: ./services/submissions

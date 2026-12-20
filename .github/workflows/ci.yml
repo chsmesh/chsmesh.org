@@ -533,31 +533,36 @@ jobs:
           printf '%s\n' "$headers" | grep -qi '^cache-control:.*immutable' \
             || { echo "Expected an immutable Cache-Control on $path" >&2; exit 1; }
 
-      - name: Smoke test - /api/ returns 502 with security headers when no upstream
+      - name: Smoke test - /api/auth returns 502 with security headers when no upstream
         run: |
-          # nginx.conf proxies /api/ through a variable and Docker's DNS
-          # resolver, so the image starts and serves the site with no
-          # submissions container present. Assert that case is a 502 that
+          # nginx.conf proxies /api/auth (and /api/submit/) through a variable
+          # and Docker's DNS resolver, so the image starts and serves the site
+          # with no submissions container present. Assert that case is a 502 that
           # still carries the server-level security headers (the location
           # declares no add_header of its own, so it inherits them), and that
           # nginx keeps serving afterwards. The 10s cap fails fast if name
           # resolution hangs instead of failing immediately.
           headers=$(curl -sS -D - -o /dev/null --max-time 10 \
             -H 'X-Forwarded-Proto: https' \
-            http://127.0.0.1:8080/api/healthz)
+            http://127.0.0.1:8080/api/auth)
           printf '%s\n' "$headers"
           status_line=$(printf '%s\n' "$headers" | head -n 1)
           case "$status_line" in
             *' 502'*) ;;
-            *) echo "Expected 502 for /api/healthz with no upstream, got: $status_line" >&2; exit 1 ;;
+            *) echo "Expected 502 for /api/auth with no upstream, got: $status_line" >&2; exit 1 ;;
           esac
           for header in content-security-policy strict-transport-security \
             x-frame-options x-content-type-options referrer-policy permissions-policy; do
             printf '%s\n' "$headers" | grep -qi "^$header:" \
-              || { echo "Missing $header header on the /api/healthz 502" >&2; exit 1; }
+              || { echo "Missing $header header on the /api/auth 502" >&2; exit 1; }
           done
           curl -fsS -o /dev/null http://127.0.0.1:8080/ \
-            || { echo 'Container stopped serving / after the /api/ request' >&2; exit 1; }
+            || { echo 'Container stopped serving / after the /api/auth request' >&2; exit 1; }
+          # Only /api/auth and /api/submit/ reach the service; any other /api/
+          # path is the static site's 404 and is never proxied.
+          other=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8080/api/healthz)
+          [ "$other" = 404 ] \
+            || { echo "Expected 404 for an unproxied /api/ path, got: $other" >&2; exit 1; }
 
       - name: Smoke test - image also starts with no mounts at all
         run: |
