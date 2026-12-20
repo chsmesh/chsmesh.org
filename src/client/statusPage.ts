@@ -1,7 +1,7 @@
 // Browser side of the status page (src/pages/status.astro): fills its blocks
 // from the status service's summary, draws the map, and switches between the
 // data view and the "unavailable" / "offline" notice. Leaflet and the window
-// are passed in, so test/site/status-page-client.test.mjs can run it against
+// are passed in, so test/site/status-page.test.mjs can run it against
 // a fake DOM.
 import type * as Leaflet from 'leaflet';
 import { element } from './dom.ts';

@@ -1,10 +1,11 @@
 // The browser side of offline reading (src/client/offlineUi.ts), run
 // against fake `navigator`, `caches` and DOM: the "you are offline" banner,
-// the "saved on this device" badge, and service worker registration.
+// the "saved on this device" badge and which pages get it, and service
+// worker registration.
 // offline.test.mjs and service-worker.test.mjs cover the worker itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageKey, setUpOffline } from '../../src/client/offlineUi.ts';
+import { pageKey, readableOffline, setUpOffline } from '../../src/client/offlineUi.ts';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
 
 /** Let the promise chains setUpOffline() starts run to the end. */
@@ -45,6 +46,14 @@ test('should save a page under its path with a trailing slash, as the worker doe
   assert.equal(pageKey('/guides/first-node/'), '/guides/first-node/');
   assert.equal(pageKey('/guides/first-node'), '/guides/first-node/');
   assert.equal(pageKey('/'), '/');
+});
+
+test('should not call a saved copy of a live-data page readable offline', () => {
+  assert.equal(readableOffline('/status/'), false);
+  assert.equal(readableOffline('/status'), false);
+  assert.equal(readableOffline('/guides/initial-setup/'), true);
+  assert.equal(readableOffline('/'), true);
+  assert.equal(readableOffline('/builds/'), true);
 });
 
 test('should show the offline banner only while the browser reports no connection', async () => {

@@ -1,10 +1,8 @@
 // When the status page asks the status service, and what one bad section or
-// a dead connection does to it - see src/client/statusPolling.ts. Also which
-// pages get the "available offline" badge (src/client/offlineUi.ts).
+// a dead connection does to it - see src/client/statusPolling.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchSummary, renderEach, startPolling } from '../../src/client/statusPolling.ts';
-import { readableOffline } from '../../src/client/offlineUi.ts';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -157,12 +155,4 @@ test('should run one refresh at a time and survive one that throws', async () =>
   assert.equal(calls, 2, 'a failed refresh does not block the next');
   release();
   await third;
-});
-
-test('should not call a saved copy of a live-data page readable offline', () => {
-  assert.equal(readableOffline('/status/'), false);
-  assert.equal(readableOffline('/status'), false);
-  assert.equal(readableOffline('/guides/initial-setup/'), true);
-  assert.equal(readableOffline('/'), true);
-  assert.equal(readableOffline('/builds/'), true);
 });
