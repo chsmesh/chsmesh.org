@@ -8,10 +8,10 @@ import { loadTurnstile } from './turnstileLoader.ts';
 
 // The subset of the Turnstile client API this form uses.
 // https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/
-type TurnstileApi = {
+interface TurnstileApi {
   render: (container: HTMLElement, options: Record<string, unknown>) => string | undefined;
   reset: (widgetId?: string) => void;
-};
+}
 const getTurnstileApi = (): TurnstileApi | undefined => (window as { turnstile?: TurnstileApi }).turnstile;
 
 /** The hidden input Turnstile writes its token into. */

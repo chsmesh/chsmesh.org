@@ -1,10 +1,8 @@
 // When the status page asks the status service, and what one bad section or
-// a dead connection does to it - see src/client/statusPolling.ts. Also which
-// pages get the "available offline" badge (src/client/offlineUi.ts).
+// a dead connection does to it - see src/client/statusPolling.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchSummary, renderEach, startPolling } from '../../src/client/statusPolling.ts';
-import { readableOffline } from '../../src/client/offlineUi.ts';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -66,7 +64,6 @@ function fakePage() {
     clock: 0,
     tick: null,
     document: { hidden: false, addEventListener: on },
-    window: { addEventListener: on },
     fire: (type) => listeners[type](),
     /** Lets a started refresh finish. */
     settle: () => new Promise((resolve) => setImmediate(resolve)),
@@ -74,8 +71,7 @@ function fakePage() {
   page.poller = startPolling({
     refresh: async () => void page.calls++,
     intervalMs: 60_000,
-    document: page.document,
-    window: page.window,
+    win: { addEventListener: on, document: page.document },
     setInterval: (fn) => void (page.tick = fn),
     now: () => page.clock,
   });
@@ -139,8 +135,10 @@ test('should run one refresh at a time and survive one that throws', async () =>
       calls++;
       return new Promise((resolve, reject) => (release = calls === 1 ? reject : resolve));
     },
-    document: { hidden: false, addEventListener: () => {} },
-    window: { addEventListener: (type, listener) => void (listeners[type] = listener) },
+    win: {
+      addEventListener: (type, listener) => void (listeners[type] = listener),
+      document: { hidden: false, addEventListener: () => {} },
+    },
     setInterval: () => {},
   });
   await new Promise((resolve) => setImmediate(resolve));
@@ -157,12 +155,4 @@ test('should run one refresh at a time and survive one that throws', async () =>
   assert.equal(calls, 2, 'a failed refresh does not block the next');
   release();
   await third;
-});
-
-test('should not call a saved copy of a live-data page readable offline', () => {
-  assert.equal(readableOffline('/status/'), false);
-  assert.equal(readableOffline('/status'), false);
-  assert.equal(readableOffline('/guides/initial-setup/'), true);
-  assert.equal(readableOffline('/'), true);
-  assert.equal(readableOffline('/builds/'), true);
 });

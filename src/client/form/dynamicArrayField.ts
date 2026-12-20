@@ -6,6 +6,7 @@
 // reads the values straight from the inputs. Rows are built with DOM calls,
 // never markup strings, so a label or option from the config is only ever text.
 import { CONTROL_CLASS, type FormField } from '../../utils/formContract.ts';
+import { element } from '../dom.ts';
 
 // min-h/min-w-11 = a 44px tap target; the negative margin keeps the word
 // lined up with the fields above it.
@@ -17,12 +18,6 @@ export interface DynamicArrayFields {
   collect(): Record<string, Record<string, string>[]>;
   /** Remove every row. */
   reset(): void;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  return node;
 }
 
 // One labelled control. It has no `name`: it stays out of FormData and is read
