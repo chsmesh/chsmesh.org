@@ -188,7 +188,7 @@ export const stepPageTitle = (pageTitle: string, stepTitle: string | null | unde
  * just the start of the remembered one (the visitor went back and may yet go
  * forward again).
  */
-export function rememberPath(known: string[], trail: string[]): string[] {
+export function pathToRemember(known: string[], trail: string[]): string[] {
   const isPrefix = trail.length <= known.length && trail.every((id, index) => known[index] === id);
   return isPrefix ? known : trail;
 }
