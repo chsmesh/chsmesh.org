@@ -4,7 +4,7 @@
 //
 // Privacy rules applied in snapshot():
 //   - message text is never stored or published, only counted
-//   - positions are rounded to POSITION_DECIMALS (about 1 km)
+//   - positions are rounded to POSITION_DECIMALS (sanitize.mjs, about 1 km)
 //   - only LongFast (the public default key) is decoded; packets on every
 //     other channel are counted in the totals, and channel names are neither
 //     published nor stored
