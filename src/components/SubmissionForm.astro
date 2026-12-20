@@ -47,7 +47,7 @@ for (const field of config.fields) {
 const hasRequired = config.fields.some((field) => field.required || field.subFields?.some((sub) => sub.required));
 
 // The trap field's name. Keep in step with HONEYPOT_FIELD in
-// services/submissions/lib.mjs (test/build/forms.test.mjs checks the two).
+// services/submissions/specs.mjs (test/build/forms.test.mjs checks the two).
 // It must not look like anything autofill knows: the service drops a
 // submission that fills it, and tells the sender it went through.
 const honeypotField = 'extra_details';
