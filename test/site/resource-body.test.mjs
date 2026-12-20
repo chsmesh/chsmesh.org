@@ -3,7 +3,7 @@
 // bodies on /resources/.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.mjs';
+import { rehypeResourceBody } from '../../src/utils/rehypeResourceBody.ts';
 
 const heading = (tagName, text, properties = {}) => ({
   type: 'element',

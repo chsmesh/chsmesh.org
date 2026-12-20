@@ -1,5 +1,5 @@
 // Browser side of offline reading: registers the service worker (dist/sw.js,
-// written by src/integrations/offline.mjs) and drives the three bits of UI in
+// written by src/integrations/offline.ts) and drives the three bits of UI in
 // Layout.astro and OfflineIndicator.astro:
 //
 //   [data-offline-indicator]  shown once this page is saved on the device
@@ -22,7 +22,7 @@ export const pageKey = (pathname) => (pathname.endsWith('/') ? pathname : `${pat
 // Pages that are only a frame around live data. The worker still keeps a copy
 // of one a visitor has opened, but that copy has nothing to read offline, so
 // it does not get the "available offline" badge. Keep in step with the live
-// pages in NOT_PRECACHED (src/integrations/offline.mjs).
+// pages in NOT_PRECACHED (src/integrations/offline.ts).
 const LIVE_ONLY = ['/status/'];
 
 /** Whether a saved copy of the page at `pathname` is worth having offline. */
@@ -60,7 +60,7 @@ async function updateIndicator() {
  *   same localhost port is removed there, with what it saved, so it cannot
  *   serve stale files. The same switch takes the worker off visitors' devices
  *   if offline reading is ever removed; see `retired` in
- *   src/integrations/offline.mjs for the other half.
+ *   src/integrations/offline.ts for the other half.
  */
 export function setUpOffline({ enabled }) {
   const updateBanner = () => show('[data-offline-banner]', navigator.onLine === false);

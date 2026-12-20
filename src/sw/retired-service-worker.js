@@ -1,6 +1,6 @@
 // The service worker to ship if offline reading is ever removed. The build
 // writes this as dist/sw.js when astro.config.mjs has `offline({ retired:
-// true })` (see src/integrations/offline.mjs).
+// true })` (see src/integrations/offline.ts).
 //
 // A worker that is already on a visitor's device keeps serving its saved
 // pages until it is replaced: deleting sw.js from the site does not remove

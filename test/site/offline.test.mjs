@@ -1,5 +1,5 @@
 // What the build puts in the service worker's install list
-// (src/integrations/offline.mjs), checked against small fake dist/ folders.
+// (src/integrations/offline.ts), checked against small fake dist/ folders.
 // test/build/offline.test.mjs checks the real build.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { precacheList, precachePages, referencedFiles, retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.mjs';
-import { APP_ICONS, MARK, renderAppIcon } from '../../src/utils/appIcons.mjs';
-import { appIconHref } from '../../src/utils/appIconPaths.mjs';
+import { precacheList, precachePages, referencedFiles, retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.ts';
+import { APP_ICONS, MARK, renderAppIcon } from '../../src/utils/appIcons.ts';
+import { appIconHref } from '../../src/utils/appIconPaths.ts';
 import { pngSize } from '../png.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -184,12 +184,12 @@ test('should draw every app icon at its declared size, from the favicon mark', a
 
   const favicon = fs.readFileSync(path.join(root, 'public/favicon.svg'), 'utf8');
   for (const [, d] of MARK.matchAll(/ d="([^"]+)"/g)) {
-    assert.ok(favicon.includes(d), `public/favicon.svg no longer has the path ${d}; update MARK in appIcons.mjs`);
+    assert.ok(favicon.includes(d), `public/favicon.svg no longer has the path ${d}; update MARK in appIcons.ts`);
   }
 });
 
 test('should not load the icon renderer into every page', () => {
-  // Layout.astro runs for every page; importing appIcons.mjs there would
+  // Layout.astro runs for every page; importing appIcons.ts there would
   // pull Satori and resvg into each render.
   const layout = fs.readFileSync(path.join(root, 'src/layouts/Layout.astro'), 'utf8');
   assert.doesNotMatch(layout, /from '[^']*(appIcons|ogImage)\.mjs'/);

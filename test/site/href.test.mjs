@@ -8,7 +8,7 @@
 // safety net for inbound links rather than load-bearing for our own nav.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeHref } from '../../src/utils/href.mjs';
+import { normalizeHref } from '../../src/utils/href.ts';
 
 test('should add the trailing slash that directory-format pages publish', () => {
   for (const [input, expected] of [

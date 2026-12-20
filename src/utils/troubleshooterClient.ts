@@ -5,7 +5,7 @@
 // The address stays in charge. An answer is still a plain link, so this only
 // reacts to the fragment changing, which keeps the back button, reload and a
 // copied link all working.
-import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle } from './troubleshooting.mjs';
+import { nextTrail, parseAnchor, previousStep, rememberPath, stepAnchor, stepPageTitle } from './troubleshooting.ts';
 
 /** @param {HTMLElement} flow @returns {HTMLElement[]} */
 const stepsOf = (flow) => [...flow.querySelectorAll('[data-ts-step]')];

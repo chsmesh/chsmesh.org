@@ -1,8 +1,8 @@
-// The schema.org data pages hand to search engines (src/utils/structuredData.mjs).
+// The schema.org data pages hand to search engines (src/utils/structuredData.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { guideArticleData, jsonLdText, localDateTime, meetupEventData, organizationData } from '../../src/utils/structuredData.mjs';
-import { parseMeetupDate } from '../../src/utils/meetupDates.mjs';
+import { guideArticleData, jsonLdText, localDateTime, meetupEventData, organizationData } from '../../src/utils/structuredData.ts';
+import { parseMeetupDate } from '../../src/utils/meetupDates.ts';
 
 const site = {
   title: 'CHS Mesh',

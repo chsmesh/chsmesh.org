@@ -1,4 +1,4 @@
-import { normalizeHref } from './href.mjs';
+import { normalizeHref } from './href.ts';
 
 /**
  * Rehype plugin: canonicalize internal links written in markdown prose.

@@ -5,7 +5,7 @@ import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
 import { getCtaClass } from '../utils/cta';
 import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks';
-import { parseAnchor, stepAnchor } from '../utils/troubleshooting.mjs';
+import { parseAnchor, stepAnchor } from '../utils/troubleshooting.ts';
 
 const page = await getGlobal('troubleshooting', 'troubleshooting');
 const site = await getGlobal('site', 'site');
@@ -195,7 +195,7 @@ const BACK_LABEL = 'Back one step';
 </Layout>
 
 <script>
-  import { enhanceTroubleshooter } from '../utils/troubleshooterClient.mjs';
+  import { enhanceTroubleshooter } from '../utils/troubleshooterClient.ts';
 
   const root = document.querySelector<HTMLElement>('[data-troubleshooter]');
   if (root) enhanceTroubleshooter(root);

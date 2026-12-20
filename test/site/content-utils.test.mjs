@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entry, setContent } from './support/astro-content.mjs';
-import * as meetupDates from '../../src/utils/meetupDates.mjs';
-import { shareCardVersion } from '../../src/utils/ogImage.mjs';
+import * as meetupDates from '../../src/utils/meetupDates.ts';
+import { shareCardVersion } from '../../src/utils/ogImage.ts';
 
 const { createLabelMap, getTaxonomyData, getTaxonomyLabels } = await import('../../src/utils/taxonomy.ts');
 const { guideShareCard, meetupShareCard } = await import('../../src/utils/shareCards.ts');
@@ -111,7 +111,7 @@ test('should build a meetup\'s share card with when and where', () => {
 test('should hand pages the meetup date helpers under utils/meetups', () => {
   const names = Object.keys(meetups).sort();
   assert.ok(names.length >= 10);
-  for (const name of names) assert.equal(meetups[name], meetupDates[name], `${name} must be the meetupDates.mjs export`);
+  for (const name of names) assert.equal(meetups[name], meetupDates[name], `${name} must be the meetupDates.ts export`);
   for (const name of ['formatMeetupDateTime', 'isPastMeetup', 'isUpcomingMeetup', 'parseMeetupDate', 'MEETUP_TIME_ZONE']) {
     assert.ok(names.includes(name), `${name} is used by the pages`);
   }

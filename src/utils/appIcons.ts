@@ -3,8 +3,8 @@
 // public/favicon.svg and served from /icons/<name>.png
 // (src/pages/icons/[name].png.ts). Generated rather than committed so the
 // sizes cannot drift from the favicon.
-import { APP_ICON_SPECS } from './appIconPaths.mjs';
-import { svgToPng } from './ogImage.mjs';
+import { APP_ICON_SPECS } from './appIconPaths.ts';
+import { svgToPng } from './ogImage.ts';
 
 const TEAL = '#0d9488';
 

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setContent } from './support/astro-content.mjs';
-import { normalizeHref as hrefNormalizeHref } from '../../src/utils/href.mjs';
+import { normalizeHref as hrefNormalizeHref } from '../../src/utils/href.ts';
 
 const { resolveLink, normalizeHref } = await import('../../src/utils/siteLinks.ts');
 const { getGlobal } = await import('../../src/utils/global.ts');

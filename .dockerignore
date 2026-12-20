@@ -2,7 +2,7 @@ node_modules
 dist
 dist-fixtures
 services
-# The site imports the shared meetup time zone and its helpers (src/utils/meetupDates.mjs).
+# The site imports the shared meetup time zone and its helpers (src/utils/meetupDates.ts).
 !services/submissions/time-zone.mjs
 docs
 # Not used by the build: tests, CI, editor and tool settings, generated types.

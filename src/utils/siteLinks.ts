@@ -1,4 +1,4 @@
-import { normalizeHref } from './href.mjs';
+import { normalizeHref } from './href.ts';
 
 export type SiteLinks = Record<string, string>;
 

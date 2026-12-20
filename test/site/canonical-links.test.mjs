@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeHref } from '../../src/utils/href.mjs';
-import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
-import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
+import { normalizeHref } from '../../src/utils/href.ts';
+import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.ts';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

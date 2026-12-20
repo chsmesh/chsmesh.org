@@ -10,8 +10,8 @@ import { resolveLink } from '../utils/siteLinks';
 import { getCtaClass } from '../utils/cta';
 import { isUpcomingMeetup } from '../utils/meetups';
 import { getBuilds } from '../utils/builds';
-import { appIconHref } from '../utils/appIconPaths.mjs';
-import { organizationData } from '../utils/structuredData.mjs';
+import { appIconHref } from '../utils/appIconPaths.ts';
+import { organizationData } from '../utils/structuredData.ts';
 
 // Get content collections
 const allMeetups = await getCollection('meetups');
@@ -23,7 +23,7 @@ const siteUrl = Astro.site ?? Astro.url.origin;
 
 // Sort and filter. The next three upcoming meetups are shown. Three more are
 // rendered hidden as spares: the page is only rebuilt on a merge, so
-// src/utils/meetupStatusClient.mjs hides a meetup once it has ended and
+// src/utils/meetupStatusClient.ts hides a meetup once it has ended and
 // brings the next one in.
 const MEETUP_SLOTS = 3;
 const now = new Date();

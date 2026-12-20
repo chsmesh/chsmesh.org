@@ -6,7 +6,7 @@
 //
 // Plain .mjs with no Astro imports so test/site/structured-data.test.mjs can
 // run it.
-import { isAllDayMeetup, MEETUP_TIME_ZONE } from './meetupDates.mjs';
+import { isAllDayMeetup, MEETUP_TIME_ZONE } from './meetupDates.ts';
 import { zonedDate, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
 
 const CONTEXT = 'https://schema.org';

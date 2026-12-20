@@ -1,7 +1,7 @@
 /**
  * Helpers for the troubleshooter at /troubleshooting/, shared by the content
  * schema, the page, its browser script and the tests. Plain JS for the same
- * reason as href.mjs: `npm test` imports it directly. Nothing here touches the DOM or the file system.
+ * reason as href.ts: `npm test` imports it directly. Nothing here touches the DOM or the file system.
  *
  * A flow is one starting problem ("I can't see any other nodes"): a JSON file
  * in src/content/troubleshooting/ holding a list of steps that point at each

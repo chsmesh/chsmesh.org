@@ -1,5 +1,5 @@
 // Names, sizes and URLs of the installed-app icons. Kept apart from the code
-// that draws them (appIcons.mjs) so Layout.astro can link an icon without
+// that draws them (appIcons.ts) so Layout.astro can link an icon without
 // loading the renderer into every page.
 
 /** @type {Record<string, { size: number, shape: 'round' | 'square' }>} */

@@ -1,5 +1,5 @@
 // Service worker for offline reading. This file is a template, not served as
-// is: the build (src/integrations/offline.mjs) writes dist/sw.js as four
+// is: the build (src/integrations/offline.ts) writes dist/sw.js as four
 // injected constants followed by this text:
 //
 //   VERSION      fingerprint of everything in PRECACHE; a deploy that changes
@@ -226,7 +226,7 @@ self.addEventListener('activate', (event) => {
       await Promise.all(old.map((name) => caches.delete(name)));
       await self.clients.claim();
       // Lets open pages show their "available offline" indicator
-      // (src/utils/offlineClient.mjs) without a reload.
+      // (src/utils/offlineClient.ts) without a reload.
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clients) client.postMessage({ type: 'offline-ready' });
     })()
@@ -297,7 +297,7 @@ async function servePage(event, url) {
 }
 
 // A page asks how it was served, so it can say "this is a saved copy" when the
-// device is online but the site was slow or failing (src/utils/offlineClient.mjs).
+// device is online but the site was slow or failing (src/utils/offlineClient.ts).
 // Best effort: the browser may stop the worker between the two, and then the
 // page simply shows nothing.
 self.addEventListener('message', (event) => {

@@ -1,4 +1,4 @@
-import { glossaryHref } from './glossary.mjs';
+import { glossaryHref } from './glossary.ts';
 
 /**
  * Rehype plugin: link the first mention of each glossary term in a guide to its
@@ -24,7 +24,7 @@ import { glossaryHref } from './glossary.mjs';
  * Each link is followed by a `<span role="tooltip">` holding the short
  * definition, and names it in `aria-describedby`, so a screen reader announces
  * the definition with the link. src/styles/glossary.css keeps the span
- * hidden until the link is hovered or focused; src/utils/glossaryClient.mjs
+ * hidden until the link is hovered or focused; src/utils/glossaryClient.ts
  * adds Escape to dismiss and a first-tap preview on touch screens. The span's
  * id carries the guide's file name, because the handbook puts several guides
  * on one page.
@@ -33,7 +33,7 @@ import { glossaryHref } from './glossary.mjs';
  * `unist-util-visit`, which is only a transitive dependency.
  *
  * @param {object} [options]
- * @param {import('./glossary.mjs').GlossaryTerm[]} [options.terms]
+ * @param {import('./glossary.ts').GlossaryTerm[]} [options.terms]
  * @param {(filePath: string) => boolean} [options.include]
  */
 export function rehypeGlossaryLinks(options = {}) {
@@ -139,12 +139,12 @@ const AFTER = '(?![\\p{L}\\p{N}_@])(?![.-][\\p{L}\\p{N}_])';
 
 /**
  * @typedef {object} NameMatcher
- * @property {import('./glossary.mjs').GlossaryTerm} entry
+ * @property {import('./glossary.ts').GlossaryTerm} entry
  * @property {RegExp} at  Sticky: matches this one name at `lastIndex` only.
  */
 
 /**
- * @param {{ name: string, entry: import('./glossary.mjs').GlossaryTerm }[]} names
+ * @param {{ name: string, entry: import('./glossary.ts').GlossaryTerm }[]} names
  * @returns {{ candidates: RegExp, names: NameMatcher[] } | null}
  */
 function buildMatcher(names) {

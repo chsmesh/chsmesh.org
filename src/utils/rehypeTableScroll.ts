@@ -11,7 +11,7 @@
  * less markup, but it strips the table semantics in some screen readers.
  *
  * The tree is walked directly rather than with `unist-util-visit`, for the
- * reason given in rehypeCanonicalLinks.mjs.
+ * reason given in rehypeCanonicalLinks.ts.
  */
 export function rehypeTableScroll() {
   /** @param {any} node */

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
-import { startPolling } from '../../src/utils/statusClient.mjs';
+import { startPolling } from '../../src/utils/statusClient.ts';
 
 const { initStatusPage, ago, RENDERER_NAMES } = await import('../../src/utils/statusPageClient.ts');
 const { isPaused, parseSummary } = await import('../../src/utils/statusSummary.ts');

@@ -110,7 +110,7 @@ Prioritise in this order.
   non-atomically, an MQTT reconnect loop with no backoff, a crash on a
   malformed packet, anything that writes to the mesh (its login is
   read-only by design).
-- Service worker (`src/sw/`, `src/integrations/offline.mjs`): a precache list
+- Service worker (`src/sw/`, `src/integrations/offline.ts`): a precache list
   naming files the build doesn't emit, a cache that never expires old
   deploys, a fetch handler that serves stale HTML forever or caches `/api/`
   or `/admin/`.
@@ -127,7 +127,7 @@ Prioritise in this order.
 - Labels hand-written in a component instead of `getTaxonomyLabels()`; page
   copy loaded with `getEntry('global', …) ?? ''` instead of `getGlobal()`;
   hand-written `btn-*` classes instead of `getCtaClass()`; a `/downloads/…`
-  path not from `src/utils/downloads.mjs`; a community link hard-coded instead
+  path not from `src/utils/downloads.ts`; a community link hard-coded instead
   of an `@links.<key>` token.
 - A setting that lives in two places (the lychee pin in `ci.yml` and
   `links.yml`, the Node version in `.nvmrc`, `engines`, the workflows and the
@@ -141,7 +141,7 @@ Prioritise in this order.
 **Repo conventions that cause bugs** (`.github/copilot-instructions.md` is
 the source)
 - Internal links without a trailing `/` (`trailingSlash: 'always'`).
-- A rehype plugin added anywhere but `src/utils/rehypePlugins.mjs`.
+- A rehype plugin added anywhere but `src/utils/rehypePlugins.ts`.
 - Whitespace-sensitive templates broken by assuming `compressHTML` strips it.
 - Print: a screen-only element without `no-print`.
 - A new dependency in a service (they have none on purpose), or one added to

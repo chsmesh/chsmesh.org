@@ -3,10 +3,10 @@ import { defineConfig, passthroughImageService } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { unified } from '@astrojs/markdown-remark';
-import { siteRehypePlugins } from './src/utils/rehypePlugins.mjs';
-import { loadGlossaryTerms } from './src/utils/glossary.mjs';
-import { HANDBOOK_PATH } from './src/utils/downloads.mjs';
-import offline, { OFFLINE_PATH } from './src/integrations/offline.mjs';
+import { siteRehypePlugins } from './src/utils/rehypePlugins.ts';
+import { loadGlossaryTerms } from './src/utils/glossary.ts';
+import { HANDBOOK_PATH } from './src/utils/downloads.ts';
+import offline, { OFFLINE_PATH } from './src/integrations/offline.ts';
 
 const glossaryTerms = loadGlossaryTerms(new URL('./src/content/glossary/', import.meta.url));
 
@@ -25,7 +25,7 @@ export default defineConfig({
       // Nor does the page shown to an offline visitor.
       filter: (page) => !page.includes('/admin') && ![HANDBOOK_PATH, OFFLINE_PATH].includes(new URL(page).pathname),
     }),
-    // Writes dist/sw.js once the pages exist - see src/integrations/offline.mjs.
+    // Writes dist/sw.js once the pages exist - see src/integrations/offline.ts.
     offline(),
   ],
   // Astro 7 strips the whitespace between inline elements by default ('jsx').
@@ -35,7 +35,7 @@ export default defineConfig({
     // The rehype plugins below need the unified (remark/rehype) processor, not
     // Astro's default one.
     processor: unified({
-      // See src/utils/rehypePlugins.mjs for the list and its order.
+      // See src/utils/rehypePlugins.ts for the list and its order.
       rehypePlugins: siteRehypePlugins({ glossaryTerms }),
     }),
     // The default theme (github-dark) draws comments at 3.05:1, below WCAG AA.

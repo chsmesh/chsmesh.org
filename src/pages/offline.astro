@@ -7,8 +7,8 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
-import { HANDBOOK_PATH } from '../utils/downloads.mjs';
-import { TROUBLESHOOTING_PATH } from '../utils/troubleshooting.mjs';
+import { HANDBOOK_PATH } from '../utils/downloads.ts';
+import { TROUBLESHOOTING_PATH } from '../utils/troubleshooting.ts';
 
 const offline = await getGlobal('offline', 'offline');
 const handbook = await getGlobal('handbook', 'handbook');

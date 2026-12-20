@@ -96,7 +96,7 @@ const isTime = (value: unknown): value is string => typeof value === 'string' &&
  * Checked here: the fields the page reads outside the section renderers
  * (generatedAt, lastMessageAt, collector), where a bad value would break the
  * whole page. The sections themselves are not checked one field at a time:
- * each is drawn by its own renderer under renderEach (statusClient.mjs), so a
+ * each is drawn by its own renderer under renderEach (statusClient.ts), so a
  * section the page cannot read is hidden and the rest still shows.
  */
 export function isSummary(value: unknown): value is Summary {

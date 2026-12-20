@@ -281,7 +281,7 @@ export const shareCardVersion = (card) => createHash('sha256').update(JSON.strin
 
 /**
  * Rasterize an SVG that needs no fonts to a PNG `width` pixels wide. Also used
- * for the app icons (src/utils/appIcons.mjs).
+ * for the app icons (src/utils/appIcons.ts).
  * @param {string} svg
  * @param {number} width
  * @returns {Promise<Uint8Array<ArrayBuffer>>}

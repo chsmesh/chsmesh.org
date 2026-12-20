@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../astro.config.mjs';
-import { siteRehypePlugins } from '../../src/utils/rehypePlugins.mjs';
-import { loadGlossaryTerms } from '../../src/utils/glossary.mjs';
-import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.mjs';
-import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.mjs';
+import { siteRehypePlugins } from '../../src/utils/rehypePlugins.ts';
+import { loadGlossaryTerms } from '../../src/utils/glossary.ts';
+import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.ts';
+import { rehypeGlossaryLinks } from '../../src/utils/rehypeGlossaryLinks.ts';
 
 const rehypePlugins = config.markdown.processor.options.rehypePlugins;
 

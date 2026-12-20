@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
-import { glossaryLetter, glossaryParagraphs, glossarySearchText } from '../utils/glossary.mjs';
+import { glossaryLetter, glossaryParagraphs, glossarySearchText } from '../utils/glossary.ts';
 
 const glossaryPage = await getGlobal('glossary', 'glossary');
 const entries = (await getCollection('glossary')).sort((a, b) =>
@@ -36,7 +36,7 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
         </div>
       ) : (
         <>
-          {/* Shown by src/utils/glossaryClient.mjs: without the script there is nothing to filter with. */}
+          {/* Shown by src/utils/glossaryClient.ts: without the script there is nothing to filter with. */}
           <div
             class="glossary-search"
             data-glossary-search
@@ -125,7 +125,7 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
 </Layout>
 
 <script>
-  import { enhanceGlossarySearch } from '../utils/glossaryClient.mjs';
+  import { enhanceGlossarySearch } from '../utils/glossaryClient.ts';
 
   const root = document.querySelector<HTMLElement>('[data-glossary]');
   if (root) enhanceGlossarySearch(root);
