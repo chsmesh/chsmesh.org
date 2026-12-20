@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeServiceEnvelope, decryptPacket, readFields, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
-import { createStore, parseTopic, resolveOptions, DEFAULTS } from '../../services/status/store.mjs';
+import { createStore, parseTopic, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
@@ -337,4 +337,31 @@ test('options override the defaults; unusable caps and bounds fall back to them'
   assert.equal(opt.retentionDays, 3);
   assert.equal(opt.positionBounds, DEFAULTS.positionBounds);
   assert.equal(resolveOptions({ positionBounds: null }).positionBounds, null, 'null turns the regional check off');
+});
+
+test('the uploader is the gateway the topic names, else the envelope claims, else null', () => {
+  const packet = parseTopic(topic('LongFast', '!3d506c26'), ROOT);
+  assert.equal(uploaderOf(packet, { gatewayId: '!11111111' }), '!3d506c26');
+  const map = parseTopic(`${ROOT}/2/map/`, ROOT);
+  assert.equal(uploaderOf(map, { gatewayId: '!11111111' }), '!11111111', 'a map report names no gateway in its topic');
+  assert.equal(uploaderOf(map, { gatewayId: 'LongFast' }), null);
+  assert.equal(uploaderOf(map, {}), null);
+});
+
+test('only LongFast packets are decoded, whether they arrive decoded or encrypted', () => {
+  const encrypted = env('text').packet;
+  const decoded = env('textDecoded').packet;
+  assert.equal(publicData({ channel: 'LongFast' }, encrypted).portnum, PORTNUM.TEXT_MESSAGE_APP);
+  assert.equal(publicData({ channel: 'LongFast' }, decoded), decoded.decoded);
+  assert.equal(publicData({ channel: 'LoCoChat' }, decoded), null);
+  assert.equal(publicData({ channel: 'LongFast' }, env('locoChat').packet), null, 'a packet the default key does not open');
+});
+
+test('saved pairs are restored through the filter, revived, and a missing list restores nothing', () => {
+  const map = new Map([['keep', 1]]);
+  restoreEntries(map, [['a', 2], ['b', 'x'], ['c', 3]], (key, value) => Number.isFinite(value) && key !== 'c', (value) => value * 10);
+  assert.deepEqual([...map], [['keep', 1], ['a', 20]]);
+  restoreEntries(map, undefined);
+  restoreEntries(map, [['d', 4]]);
+  assert.deepEqual([...map], [['keep', 1], ['a', 20], ['d', 4]]);
 });
