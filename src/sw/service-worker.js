@@ -51,23 +51,48 @@ const SAVED_TIMEOUT_MS = 3000;
 // wrong answer on a connection that is merely slow. Wait much longer for it.
 const UNSAVED_TIMEOUT_MS = 10000;
 
-/** Client id -> 'saved' | 'offline-page', for navigations answered from the cache. */
+/** @typedef {'saved' | 'offline-page'} Fallback How a navigation was answered from the cache. */
+
+/** @type {Map<string, Fallback>} Client id -> how its navigation was answered from the cache. */
 const servedFallback = new Map();
 
-/** Pages are directories ("/guides/x/"); anything with an extension is a file. */
+/**
+ * Pages are directories ("/guides/x/"); anything with an extension is a file.
+ *
+ * @param {string} pathname
+ */
 const looksLikeFile = (pathname) => /\.[a-z0-9]+$/i.test(pathname);
 
-/** Cache key of a page: no query string, and the slash nginx would redirect to. */
+/**
+ * Cache key of a page: no query string, and the slash nginx would redirect to.
+ *
+ * @param {string} pathname
+ */
 const pageKey = (pathname) => (pathname.endsWith('/') ? pathname : pathname + '/');
 
-/** Cache key of anything else: the path, with its query string. */
+/**
+ * Cache key of anything else: the path, with its query string.
+ *
+ * @param {URL} url
+ */
 const fileKey = (url) => url.pathname + url.search;
 
+/** @param {Response} response */
 const cacheable = (response) => response.ok && response.type === 'basic' && !response.redirected;
 
+/**
+ * @template T
+ * @param {number} ms
+ * @param {T} [value]
+ * @returns {Promise<T | undefined>}
+ */
 const after = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
 
-/** The saved copy under `key`, or undefined - also when storage is unusable. */
+/**
+ * The saved copy under `key`, or undefined - also when storage is unusable.
+ *
+ * @param {string} key
+ */
 async function matchSaved(key) {
   try {
     return (await caches.match(key, { cacheName: CACHE })) || (await caches.match(key, { cacheName: RUNTIME_CACHE }));
@@ -79,6 +104,10 @@ async function matchSaved(key) {
 /**
  * Save a copy of `response` under `key` without holding the response back:
  * the write finishes in the background, and a failure is dropped.
+ *
+ * @param {FetchEvent} event
+ * @param {string} key
+ * @param {Response} response
  */
 function save(event, key, response) {
   if (!cacheable(response)) return;
@@ -105,22 +134,22 @@ function save(event, key, response) {
 async function pruneRuntime() {
   try {
     const runtime = await caches.open(RUNTIME_CACHE);
-    const path = (request) => new URL(request.url).pathname;
+    const path = (/** @type {Request} */ request) => new URL(request.url).pathname;
     const runtimeKeys = await runtime.keys();
     const unused = runtimeKeys.filter((request) => path(request).startsWith('/_astro/'));
     if (unused.length === 0) return;
 
     const current = await caches.open(CACHE);
-    const pages = (cache, keys) => keys.filter((request) => path(request).endsWith('/')).map((request) => cache.match(request));
+    const pages = (/** @type {Cache} */ cache, /** @type {readonly Request[]} */ keys) => keys.filter((request) => path(request).endsWith('/')).map((request) => cache.match(request));
     const responses = await Promise.all([...pages(runtime, runtimeKeys), ...pages(current, await current.keys())]);
-    const texts = await Promise.all(responses.filter(Boolean).map((response) => response.text()));
+    const texts = await Promise.all(/** @type {Response[]} */ (responses.filter(Boolean)).map((response) => response.text()));
 
     while (texts.length > 0) {
-      const text = texts.pop();
+      const text = /** @type {string} */ (texts.pop());
       for (let index = unused.length - 1; index >= 0; index--) {
-        const pathname = path(unused[index]);
+        const pathname = path(/** @type {Request} */ (unused[index]));
         if (!text.includes(pathname.slice(pathname.lastIndexOf('/') + 1))) continue;
-        const [request] = unused.splice(index, 1);
+        const [request] = /** @type {[Request]} */ (unused.splice(index, 1));
         if (!/\.(?:js|css)$/.test(pathname)) continue;
         const response = await runtime.match(request);
         if (response) texts.push(await response.text());
@@ -132,9 +161,15 @@ async function pruneRuntime() {
   }
 }
 
+/** @param {ArrayBuffer} buffer */
 const hex = (buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** Whether `response` holds exactly the bytes the build has for `url`. */
+/**
+ * Whether `response` holds exactly the bytes the build has for `url`.
+ *
+ * @param {string} url
+ * @param {Response} response
+ */
 async function unchanged(url, response) {
   if (!response.ok) return false;
   // The name of a hashed file says what is in it.
@@ -148,6 +183,9 @@ async function unchanged(url, response) {
 /**
  * A copy of `url` that an earlier version (or a visit) already saved and that
  * still matches this build, or undefined. Any failure means "download it".
+ *
+ * @param {string} url
+ * @param {string[]} cacheNames
  */
 async function alreadySaved(url, cacheNames) {
   for (const name of cacheNames) {
@@ -166,6 +204,8 @@ async function alreadySaved(url, cacheNames) {
  * cache. A tab still showing a page from before the deploy may yet ask for
  * them (a lazy image, a script chunk), and the server no longer has them.
  * pruneRuntime drops them at the next version, unless a saved page uses them.
+ *
+ * @param {string[]} oldNames
  */
 async function keepHashedFiles(oldNames) {
   try {
@@ -253,6 +293,10 @@ self.addEventListener('fetch', (event) => {
 /**
  * Answer a page navigation: the network, unless it is too slow or failing and
  * there is a saved copy (or, for a page never saved, the offline page).
+ *
+ * @param {FetchEvent} event
+ * @param {URL} url
+ * @returns {Promise<Response>}
  */
 async function servePage(event, url) {
   const key = pageKey(url.pathname);
@@ -274,12 +318,12 @@ async function servePage(event, url) {
   event.waitUntil(network.catch(() => {}));
 
   // What the page is told it got, if it asks (see the message listener).
-  const note = (kind) => {
+  const note = (/** @type {Fallback} */ kind) => {
     const id = event.resultingClientId;
     if (!id) return;
     servedFallback.set(id, kind);
     // The page asks once, as it loads. Do not let unasked notes pile up.
-    if (servedFallback.size > 50) servedFallback.delete(servedFallback.keys().next().value);
+    if (servedFallback.size > 50) servedFallback.delete(/** @type {string} */ (servedFallback.keys().next().value));
   };
   const fallback = async () => {
     note(cached ? 'saved' : 'offline-page');
@@ -302,11 +346,17 @@ async function servePage(event, url) {
 // page simply shows nothing.
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'served-how' || !event.source) return;
-  const fallback = servedFallback.get(event.source.id) ?? null;
-  servedFallback.delete(event.source.id);
+  // Only a page (a Client) sends this. Anything else has no id, and gets null.
+  const fallback = servedFallback.get(/** @type {Client} */ (event.source).id) ?? null;
+  servedFallback.delete(/** @type {Client} */ (event.source).id);
   event.source.postMessage({ type: 'served', fallback });
 });
 
+/**
+ * @param {FetchEvent} event
+ * @param {string} key
+ * @returns {Promise<Response>}
+ */
 async function cacheFirst(event, key) {
   const cached = await matchSaved(key);
   if (cached) return cached;
@@ -315,6 +365,11 @@ async function cacheFirst(event, key) {
   return response;
 }
 
+/**
+ * @param {FetchEvent} event
+ * @param {string} key
+ * @returns {Promise<Response>}
+ */
 async function networkFirst(event, key) {
   try {
     const response = await fetch(event.request);

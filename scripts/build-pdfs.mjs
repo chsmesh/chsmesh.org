@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * Render the offline PDFs from an already-built site: one per guide, plus the
  * field handbook. Run it after `astro build` (`npm run build:pdf`); the
@@ -24,6 +25,7 @@ import {
   guidePdfName,
 } from '../src/utils/downloads.ts';
 
+/** @type {Record<string, string>} */
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -95,7 +97,7 @@ export function pdfJobs(distDir) {
 export function resolveRequestPath(distDir, urlPath) {
   let decoded;
   try {
-    decoded = decodeURIComponent(urlPath.split('?')[0].split('#')[0]);
+    decoded = decodeURIComponent(urlPath.replace(/[?#].*/s, ''));
   } catch {
     return null;
   }

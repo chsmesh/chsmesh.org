@@ -119,7 +119,7 @@ listed under Infrastructure, ask in the Discord or open a pull request against
 3. Reference any related issues with `Fixes #123`
 4. Ensure `npm test` passes locally
 5. Ensure `npm run build` succeeds locally, then `npm run test:build` (it checks the built site in `dist/`)
-6. Ensure `npm run check` (Astro type and content-schema check) passes locally
+6. Ensure `npm run check` (Astro type and content-schema check, plus the service worker's type check) passes locally
 7. Add screenshots for UI changes
 8. Wait for feedback and review
 

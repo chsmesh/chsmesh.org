@@ -16,7 +16,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "precheck": "node scripts/check-install.mjs",
-    "check": "astro check --minimumFailingSeverity hint",
+    "check": "astro check --minimumFailingSeverity hint && tsc --noEmit -p src/sw",
     "check:links": "scripts/check-links.sh internal",
     "check:links:external": "scripts/check-links.sh external",
     "check:links:manual": "scripts/check-links.sh manual",
