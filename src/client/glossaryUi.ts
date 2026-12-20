@@ -29,7 +29,7 @@ export function glossaryMatches(searchText: string, query: string): boolean {
  * src/styles/glossary.css reads. Listeners are delegated, so links added or changed later
  * (the handbook rewrites their hrefs) need nothing extra.
  */
-export function enhanceGlossaryTooltips(doc: Document = document) {
+export function setUpGlossaryTooltips({ root: doc = document }: { root?: Document } = {}) {
   doc.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') dismissShowing(doc);
   });
@@ -123,7 +123,7 @@ function onClick(doc: Document, event: MouseEvent, pointerType: string) {
  * first, so "Related" links and links from guides always arrive. `root` is
  * the element holding the search box and the list.
  */
-export function enhanceGlossarySearch(root: HTMLElement, win: Window = window) {
+export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: Window }) {
   const doc = win.document;
   const box = root.querySelector<HTMLElement>('[data-glossary-search]');
   const input = root.querySelector<HTMLInputElement>('[data-glossary-input]');

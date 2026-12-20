@@ -125,8 +125,8 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
 </Layout>
 
 <script>
-  import { enhanceGlossarySearch } from '../client/glossaryUi.ts';
+  import { setUpGlossarySearch } from '../client/glossaryUi.ts';
 
   const root = document.querySelector<HTMLElement>('[data-glossary]');
-  if (root) enhanceGlossarySearch(root);
+  if (root) setUpGlossarySearch({ root });
 </script>

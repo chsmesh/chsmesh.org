@@ -10,12 +10,13 @@
 export const COPIED_MS = 2000;
 
 export interface CopyButtonOptions {
+  root?: ParentNode;
   clipboard?: { writeText?: (text: string) => Promise<void> };
   setTimeout?: (callback: () => void, ms: number) => unknown;
 }
 
 /** Returns how many buttons were set up. */
-export function setUpCopyButtons(root: ParentNode = document, options: CopyButtonOptions = {}): number {
+export function setUpCopyButtons({ root = document, ...options }: CopyButtonOptions = {}): number {
   const clipboard = options.clipboard ?? globalThis.navigator?.clipboard;
   const later = options.setTimeout ?? setTimeout;
   const writeText = clipboard?.writeText?.bind(clipboard);

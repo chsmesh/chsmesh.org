@@ -351,8 +351,8 @@ const formConfigJson = JSON.stringify({
 <script>
   // Hoisted and bundled by Astro, so it is served as an external file and
   // satisfies `script-src 'self'`.
-  import { initSubmissionForms } from '../client/form/submissionForm.ts';
+  import { setUpSubmissionForms } from '../client/form/submissionForm.ts';
   // Module scripts run deferred, once the document has been parsed, so the
   // forms are already there.
-  initSubmissionForms();
+  setUpSubmissionForms();
 </script>

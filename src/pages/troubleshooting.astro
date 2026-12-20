@@ -195,8 +195,8 @@ const BACK_LABEL = 'Back one step';
 </Layout>
 
 <script>
-  import { enhanceTroubleshooter } from '../client/troubleshooter.ts';
+  import { setUpTroubleshooter } from '../client/troubleshooter.ts';
 
   const root = document.querySelector<HTMLElement>('[data-troubleshooter]');
-  if (root) enhanceTroubleshooter(root);
+  if (root) setUpTroubleshooter({ root });
 </script>

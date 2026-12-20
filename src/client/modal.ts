@@ -130,7 +130,7 @@ function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
   }
 }
 
-export function initModals() {
+export function setUpModals() {
   document.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
 
   // Open modal

@@ -5,7 +5,7 @@
 
 const DESKTOP_QUERY = '(min-width: 1024px)'; // Tailwind `lg`, where the menu button disappears
 
-export function setUpMobileMenu(win: Window & typeof globalThis = window) {
+export function setUpMobileMenu({ win = window }: { win?: Window & typeof globalThis } = {}) {
   const doc = win.document;
 
   const getMenu = () => {

@@ -4,7 +4,7 @@
 // troubleshooting.test.mjs covers the trail logic the script builds on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enhanceTroubleshooter } from '../../src/client/troubleshooter.ts';
+import { setUpTroubleshooter } from '../../src/client/troubleshooter.ts';
 import { stepAnchor } from '../../src/utils/troubleshooting.ts';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
 
@@ -101,7 +101,7 @@ function page({ hash = '', stored = {}, storage = 'working' } = {}) {
 
 test('should show only the problem list until a problem is chosen', () => {
   const ts = page();
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   assert.equal(ts.showing(), 'problems');
   assert.ok('enhanced' in ts.root.dataset, 'the stylesheet is told the script is running');
   assert.equal(ts.win.history.scrollRestoration, 'manual');
@@ -110,7 +110,7 @@ test('should show only the problem list until a problem is chosen', () => {
 
 test('should open a flow at its first question, one step at a time', async () => {
   const ts = page();
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   await ts.go('#radio');
   assert.equal(ts.showing(), 'radio/power');
   assert.equal(ts.trail('radio'), null, 'nothing has been answered yet');
@@ -125,7 +125,7 @@ test('should open a flow at its first question, one step at a time', async () =>
 
 test('should list each answer given, and a fix that was tried, with links back', async () => {
   const ts = page();
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   for (const step of ['power', 'charge', 'region', 'set-region']) await ts.go(`#${stepAnchor('radio', step)}`);
   assert.equal(ts.showing(), 'radio/set-region');
   assert.deepEqual(ts.trail('radio'), ['Does it turn on? No', 'Tried: Charge it', 'Is the region set? No']);
@@ -135,7 +135,7 @@ test('should list each answer given, and a fix that was tried, with links back',
 
 test('should drop the later answers when the visitor goes back to an earlier step', async () => {
   const ts = page();
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   for (const step of ['power', 'region', 'ask']) await ts.go(`#${stepAnchor('radio', step)}`);
   assert.deepEqual(ts.trail('radio'), ['Does it turn on? Yes', 'Is the region set? Yes']);
   await ts.go(`#${stepAnchor('radio', 'region')}`);
@@ -145,20 +145,20 @@ test('should drop the later answers when the visitor goes back to an earlier ste
 
 test('should start a new trail for a step reached from a link someone was sent', () => {
   const ts = page({ hash: `#${stepAnchor('radio', 'set-region')}` });
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   assert.equal(ts.showing(), 'radio/set-region');
   assert.equal(ts.trail('radio'), null, 'the answers that would have led here are unknown');
 });
 
 test('should fall back to the first question for a step that does not exist', () => {
   const ts = page({ hash: `#${stepAnchor('radio', 'gone')}` });
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   assert.equal(ts.showing(), 'radio/power');
 });
 
 test('should show the problem list for a fragment that names no flow', async () => {
   const ts = page({ hash: '#radio' });
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   assert.equal(ts.showing(), 'radio/power');
 
   await ts.go('#somewhere-else');
@@ -176,7 +176,7 @@ test('should show the problem list for a fragment that names no flow', async () 
 
 test('should switch flows and keep each flow\'s own answers', async () => {
   const ts = page();
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   await ts.go('#radio');
   await ts.go(`#${stepAnchor('radio', 'region')}`);
   await ts.go('#app');
@@ -188,12 +188,12 @@ test('should switch flows and keep each flow\'s own answers', async () => {
 
 test('should bring the answers back after a reload, from the tab\'s storage', async () => {
   const first = page();
-  enhanceTroubleshooter(first.root, first.win);
+  setUpTroubleshooter({ root: first.root, win: first.win });
   for (const step of ['power', 'region', 'ask']) await first.go(`#${stepAnchor('radio', step)}`);
   assert.deepEqual(JSON.parse(first.saved.get('troubleshooter:radio')), ['power', 'region', 'ask']);
 
   const reloaded = page({ hash: `#${stepAnchor('radio', 'ask')}`, stored: { radio: ['power', 'region', 'ask'] } });
-  enhanceTroubleshooter(reloaded.root, reloaded.win);
+  setUpTroubleshooter({ root: reloaded.root, win: reloaded.win });
   assert.equal(reloaded.showing(), 'radio/ask');
   assert.deepEqual(reloaded.trail('radio'), ['Does it turn on? Yes', 'Is the region set? Yes']);
 });
@@ -201,7 +201,7 @@ test('should bring the answers back after a reload, from the tab\'s storage', as
 test('should ignore a stored path that names a step the flow no longer has', () => {
   for (const stored of [['power', 'removed-step', 'ask'], 'not a list', [1, 2]]) {
     const ts = page({ hash: `#${stepAnchor('radio', 'ask')}`, stored: { radio: stored } });
-    enhanceTroubleshooter(ts.root, ts.win);
+    setUpTroubleshooter({ root: ts.root, win: ts.win });
     assert.equal(ts.showing(), 'radio/ask');
     assert.equal(ts.trail('radio'), null, JSON.stringify(stored));
   }
@@ -209,7 +209,7 @@ test('should ignore a stored path that names a step the flow no longer has', () 
 
 test('should work without storage, as in a private window', async () => {
   const ts = page({ storage: 'blocked' });
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   await ts.go('#radio');
   await ts.go(`#${stepAnchor('radio', 'region')}`);
   assert.equal(ts.showing(), 'radio/region');
@@ -218,7 +218,7 @@ test('should work without storage, as in a private window', async () => {
 
 test('should show every step of every problem for printing, then narrow again', async () => {
   const ts = page();
-  enhanceTroubleshooter(ts.root, ts.win);
+  setUpTroubleshooter({ root: ts.root, win: ts.win });
   await ts.go('#radio');
   await ts.go(`#${stepAnchor('radio', 'region')}`);
 
@@ -243,11 +243,11 @@ test('should leave a page without the troubleshooter markup alone', () => {
   const document = new FakeDocument();
   const win = Object.assign(new FakeEventTarget(), { document, location: { hash: '' }, history: {}, sessionStorage: {} });
   const empty = h(document, 'div', {}, h(document, 'h2', {}, 'Nothing here yet'));
-  enhanceTroubleshooter(empty, win);
+  setUpTroubleshooter({ root: empty, win: win });
   assert.ok(!('enhanced' in empty.dataset));
   assert.equal(win.listeners.size, 0);
 
   const noFlows = h(document, 'div', {}, h(document, 'div', { 'data-ts-problems': true }));
-  enhanceTroubleshooter(noFlows, win);
+  setUpTroubleshooter({ root: noFlows, win: win });
   assert.ok(!('enhanced' in noFlows.dataset));
 });

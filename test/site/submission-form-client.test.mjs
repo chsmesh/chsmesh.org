@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
-const { initSubmissionForms } = await import('../../src/client/form/submissionForm.ts');
+const { setUpSubmissionForms } = await import('../../src/client/form/submissionForm.ts');
 const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
 
 const CONFIG = {
@@ -83,7 +83,7 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
     },
   });
   t.mock.method(console, 'error', () => {});
-  initSubmissionForms();
+  setUpSubmissionForms();
   const submit = () => form.dispatch('submit', { preventDefault() {} });
   return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, resets: () => resets };
 }

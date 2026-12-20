@@ -1,5 +1,5 @@
 // Browser side of SubmissionForm.astro. The component's script is emitted once
-// per page however many forms it renders, so initSubmissionForms() walks
+// per page however many forms it renders, so setUpSubmissionForms() walks
 // every `<script type="application/json" data-form-config>` data block and
 // sets up the form each one describes.
 import { track } from '../analytics.ts';
@@ -235,7 +235,7 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
 }
 
 /** Set up every submission form on the page from its JSON data block. */
-export function initSubmissionForms(): void {
+export function setUpSubmissionForms(): void {
   document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     let parsed;
     try {

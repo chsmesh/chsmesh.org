@@ -116,7 +116,7 @@ function showEverything(root: HTMLElement, problems: HTMLElement, flows: HTMLEle
 }
 
 /** `root` is the element holding the problem list and the flows. */
-export function enhanceTroubleshooter(root: HTMLElement, win: Window = window) {
+export function setUpTroubleshooter({ root, win = window }: { root: HTMLElement; win?: Window }) {
   const doc = win.document;
   const problems = root.querySelector<HTMLElement>('[data-ts-problems]');
   const flows = [...root.querySelectorAll<HTMLElement>('[data-ts-flow]')];

@@ -18,7 +18,7 @@ function page() {
 
   const desktop = new FakeEventTarget();
   const win = { document, Node: FakeElement, Element: FakeElement, matchMedia: () => desktop };
-  setUpMobileMenu(win);
+  setUpMobileMenu({ win });
   const isOpen = () => button.getAttribute('aria-expanded') === 'true';
   const fire = (type, event) => document.dispatch(type, event);
   return { document, button, menu, link, outside, openIcon, closeIcon, desktop, isOpen, fire };
