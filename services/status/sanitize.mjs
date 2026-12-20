@@ -1,0 +1,115 @@
+// Checks applied to self-reported, unauthenticated mesh input before the store
+// keeps any of it: node and gateway ids, names, coordinates, upload topics and
+// feeder report fields. Pure: no I/O, no state; tested in
+// test/status/sanitize.test.mjs.
+
+import { nodeId } from './mesh.mjs';
+
+const MINUTE = 60_000;
+
+export const POSITION_DECIMALS = 2; // decimal places kept of a position, about 1 km
+export const NAME_MAX = Object.freeze({ long: 40, short: 8 }); // characters kept of a node's names
+export const FEED_SKEW_MS = 5 * MINUTE; // a feeder clock this far ahead is still believed
+export const MAX_HOPS = 7; // the most hops a Meshtastic packet can travel
+
+// A gateway is named by its node id. Anything else in that slot (part of a
+// channel name containing '/', for example) must never be stored.
+export const GATEWAY_ID = /^![0-9a-f]{8}$/;
+
+/** The node id `s` names, lower-cased, or '' when it is not one. */
+export const gatewayId = (s) => {
+  const id = String(s ?? '').toLowerCase();
+  return GATEWAY_ID.test(id) ? id : '';
+};
+
+// C0 and C1 control characters, DEL, the line and paragraph separators, and
+// the Unicode bidi controls (ALM, LRM, RLM, embeddings, overrides, isolates).
+// A node name carrying these could reorder or hide the text around it.
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+
+/**
+ * A name from the mesh made safe to show: control and bidi characters removed,
+ * trimmed, and cut to `max` characters (code points, so an emoji is never
+ * split). Returns '' when nothing usable is left.
+ */
+export function cleanName(s, max) {
+  if (typeof s !== 'string') return '';
+  return Array.from(s.replace(UNSAFE_NAME_CHARS, '').trim()).slice(0, max).join('').trim();
+}
+
+/** Position rounded to `d` decimal places; null stays null. */
+export const roundPosition = (x, d = POSITION_DECIMALS) => (x === null || x === undefined ? null : Math.round(x * 10 ** d) / 10 ** d);
+
+/** A real coordinate: finite, latitude -90..90, longitude -180..180. */
+export const isCoordinate = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
+/** Inside `bounds` ({ south, west, north, east }), edges included. */
+export const inBounds = (lat, lon, b) => lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east;
+
+/** A real coordinate inside the region; `bounds` null means anywhere. */
+export const inRegion = (lat, lon, bounds) => isCoordinate(lat, lon) && (!bounds || inBounds(lat, lon, bounds));
+
+/** A usable region box: finite edges, on the globe, south of north and west of east. */
+export const validBounds = (b) =>
+  !!b && [b.south, b.west, b.north, b.east].every(Number.isFinite) && b.south >= -90 && b.north <= 90 && b.west >= -180 && b.east <= 180 && b.south < b.north && b.west < b.east;
+
+/**
+ * Parse STATUS_POSITION_BOUNDS: "south,west,north,east" in degrees, or "off"
+ * for no regional check (null). Returns undefined when it is not usable, so
+ * the caller can warn and keep the default.
+ */
+export function parseBounds(text) {
+  const s = String(text ?? '').trim().toLowerCase();
+  if (s === 'off' || s === 'none') return null;
+  const parts = s.split(',').map((x) => x.trim());
+  if (parts.length !== 4 || parts.some((x) => x === '')) return undefined;
+  const [south, west, north, east] = parts.map(Number);
+  const b = { south, west, north, east };
+  return validBounds(b) ? b : undefined;
+}
+
+/**
+ * Parse an upload topic under the root: <root>/2/e/<channel>/<gateway> or
+ * <root>/2/map/... Returns null for anything else (JSON, stat, feeders).
+ * The gateway is the last segment, so a channel name may contain '/'; it is
+ * null unless it is a node id.
+ */
+export function parseTopic(topic, root) {
+  if (!topic.startsWith(`${root}/`)) return null;
+  const parts = topic.slice(root.length + 1).split('/');
+  if (parts[0] !== '2') return null;
+  if (parts[1] === 'e' && parts.length >= 4) {
+    return { kind: 'packet', channel: parts.slice(2, -1).join('/'), gateway: gatewayId(parts.at(-1)) || null };
+  }
+  if (parts[1] === 'map') return { kind: 'map' };
+  return null;
+}
+
+/**
+ * How many relays a packet took to reach the gateway, from its hop_start and
+ * hop_limit, capped at MAX_HOPS; null when unknown (hop_start 0 or less than
+ * hop_limit).
+ */
+export const hopCount = (hopStart, hopLimit) => (hopStart > 0 && hopStart >= hopLimit ? Math.min(hopStart - hopLimit, MAX_HOPS) : null);
+
+/** A node id in a feeder report (a number or "!xxxxxxxx"), or null. */
+export function feedNodeId(v) {
+  if (typeof v === 'number') return Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null;
+  const s = String(v ?? '').toLowerCase();
+  return GATEWAY_ID.test(s) ? s : null;
+}
+
+/**
+ * A feeder's own timestamp (epoch seconds) as ms, or null when it is missing,
+ * ahead of `t` by more than FEED_SKEW_MS, or older than `maxAgeMs`. Feeders
+ * spool reports while offline and send them later, so the time a report
+ * arrives says nothing about when the reception happened.
+ */
+export function feedTime(seconds, t, maxAgeMs) {
+  const ms = Number(seconds) * 1000;
+  if (!Number.isFinite(ms) || ms <= 0 || ms > t + FEED_SKEW_MS || t - ms > maxAgeMs) return null;
+  return Math.min(ms, t);
+}
+
+/** An SNR or RSSI reading that was actually taken (0 means none). */
+export const hasSignal = (x) => typeof x === 'number' && Number.isFinite(x) && x !== 0;
