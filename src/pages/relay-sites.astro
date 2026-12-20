@@ -7,8 +7,8 @@ import { resolveLink } from '../utils/siteLinks';
 import { getGlobal } from '../utils/global';
 import { getCtaClass, getCtaLinkAttrs, type CtaVariant } from '../utils/cta';
 
-const page = await getGlobal('relay-sites', 'relay-sites');
-const site = await getGlobal('site', 'site');
+const page = await getGlobal('relay-sites');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const resolveCtas = (ctas: { label: string; href: string; variant?: CtaVariant }[]) =>
   ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));

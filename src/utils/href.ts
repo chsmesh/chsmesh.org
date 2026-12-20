@@ -7,9 +7,11 @@
 /**
  * True for any href that points off-site or within the current page, and so
  * must never be rewritten: absolute URLs, protocol-relative URLs, non-HTTP
- * schemes such as `mailto:` and `tel:`, and bare fragments.
+ * schemes such as `mailto:` and `tel:`, and bare fragments. This is wider than
+ * `isExternalHref` in siteLinks.ts, which asks whether a link opens in a new
+ * tab (only http and https do).
  */
-const isExternalHref = (href: string): boolean =>
+const isOffPageOrOffSite = (href: string): boolean =>
   href.startsWith('#') || href.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(href);
 
 /**
@@ -30,7 +32,7 @@ const isExternalHref = (href: string): boolean =>
  * not directory-format pages.
  */
 export const normalizeHref = (href: string): string => {
-  if (!href || isExternalHref(href) || !href.startsWith('/')) return href;
+  if (!href || isOffPageOrOffSite(href) || !href.startsWith('/')) return href;
 
   // Split the path off from ?query / #fragment so the slash lands before them.
   const suffixStart = href.search(/[?#]/);

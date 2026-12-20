@@ -1,6 +1,6 @@
 // The parts of the status page's script (src/client/statusPage.ts) that decide
 // when to ask the status service and what to do when part of an answer cannot
-// be shown. Kept free of page markup so test/site/status-client.test.mjs can
+// be shown. Kept free of page markup so test/site/status-polling.test.mjs can
 // run them against fakes.
 
 /**
@@ -54,8 +54,8 @@ export function renderEach<T>(
 export interface PollingOptions {
   refresh: () => Promise<unknown>;
   intervalMs?: number;
-  document?: Pick<Document, 'hidden' | 'addEventListener'>;
-  window?: Pick<Window, 'addEventListener'>;
+  /** The page: whether it is visible, and the connection events. */
+  win?: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'hidden' | 'addEventListener'> };
   setInterval?: (callback: () => void, ms: number) => unknown;
   now?: () => number;
 }
@@ -69,11 +69,11 @@ export interface PollingOptions {
 export function startPolling({
   refresh,
   intervalMs = 60_000,
-  document: doc = globalThis.document,
-  window: win = globalThis.window,
+  win = window,
   setInterval: every = globalThis.setInterval,
   now = Date.now,
 }: PollingOptions): { refreshNow: () => Promise<unknown> } {
+  const doc = win.document;
   let running: Promise<unknown> | null = null;
   let lastRun = -Infinity;
 

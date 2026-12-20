@@ -9,8 +9,8 @@
 //
 // All three start `hidden`, so a browser without service workers shows none of them.
 
-const show = (selector: string, visible: boolean) => {
-  for (const element of document.querySelectorAll<HTMLElement>(selector)) element.hidden = !visible;
+const show = (doc: Document, selector: string, visible: boolean) => {
+  for (const element of doc.querySelectorAll<HTMLElement>(selector)) element.hidden = !visible;
 };
 
 /** Every cache the worker makes starts with this (src/sw/service-worker.js). */
@@ -32,22 +32,23 @@ export const readableOffline = (pathname: string): boolean => !LIVE_ONLY.some((p
  * The site was slow or failing and the worker answered from the cache. Offline
  * the other banner already says why; this one is for a device that is online.
  */
-export function showFallback(fallback: 'saved' | 'offline-page' | null | undefined) {
-  if (!fallback || navigator.onLine === false) return;
-  for (const banner of document.querySelectorAll<HTMLElement>('[data-fallback-banner]')) {
+export function showFallback(fallback: 'saved' | 'offline-page' | null | undefined, win: Window = window) {
+  if (!fallback || win.navigator.onLine === false) return;
+  for (const banner of win.document.querySelectorAll<HTMLElement>('[data-fallback-banner]')) {
     for (const text of banner.querySelectorAll<HTMLElement>('[data-fallback]')) text.hidden = text.dataset.fallback !== fallback;
-    banner.querySelector('button')?.addEventListener('click', () => location.reload());
+    banner.querySelector('button')?.addEventListener('click', () => win.location.reload());
     banner.hidden = false;
   }
 }
 
-async function updateIndicator() {
+async function updateIndicator(win: Window) {
   try {
-    if (!readableOffline(location.pathname)) return;
+    const { pathname } = win.location;
+    if (!readableOffline(pathname)) return;
     // A saved copy only opens offline if a worker is there to serve it.
-    const registration = await navigator.serviceWorker.getRegistration();
-    const saved = registration?.active && (await caches.match(pageKey(location.pathname)));
-    show('[data-offline-indicator]', Boolean(saved));
+    const registration = await win.navigator.serviceWorker.getRegistration();
+    const saved = registration?.active && (await win.caches.match(pageKey(pathname)));
+    show(win.document, '[data-offline-indicator]', Boolean(saved));
   } catch {
     // Storage can be blocked (private windows); the page works without it.
   }
@@ -60,10 +61,11 @@ async function updateIndicator() {
  * worker off visitors' devices if offline reading is ever removed; see
  * `retired` in src/integrations/offline.ts for the other half.
  */
-export function setUpOffline({ enabled }: { enabled: boolean }) {
-  const updateBanner = () => show('[data-offline-banner]', navigator.onLine === false);
-  window.addEventListener('online', updateBanner);
-  window.addEventListener('offline', updateBanner);
+export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?: Window }) {
+  const { navigator, caches } = win;
+  const updateBanner = () => show(win.document, '[data-offline-banner]', navigator.onLine === false);
+  win.addEventListener('online', updateBanner);
+  win.addEventListener('offline', updateBanner);
   updateBanner();
 
   if (!('serviceWorker' in navigator)) return;
@@ -79,11 +81,11 @@ export function setUpOffline({ enabled }: { enabled: boolean }) {
 
   // The worker posts this once a new version has saved everything.
   navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data?.type === 'offline-ready') updateIndicator();
-    if (event.data?.type === 'served') showFallback(event.data.fallback);
+    if (event.data?.type === 'offline-ready') updateIndicator(win);
+    if (event.data?.type === 'served') showFallback(event.data.fallback, win);
   });
   // Ask the worker that served this page whether it had to use the cache.
   navigator.serviceWorker.controller?.postMessage({ type: 'served-how' });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
-  updateIndicator();
+  updateIndicator(win);
 }

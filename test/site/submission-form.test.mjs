@@ -62,16 +62,17 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
   form.reset = () => resets++;
   const error = h(document, 'div', { id: 'guide-form-error', class: 'hidden' });
   const success = h(document, 'div', { id: 'guide-form-success', class: 'hidden' }, h(document, 'p', { 'data-success-text': true }));
-  const data = { config: CONFIG, submitUrl: '/api/submit/guide', discordUrl: 'https://discord.gg/example' };
+  const data = { config: CONFIG, submitUrl: '/api/submit/guide', turnstileSiteKey: turnstile ? 'test-site-key' : '', turnstileAction: 'submit-guide', discordUrl: 'https://discord.gg/example' };
   document.body.append(h(document, 'script', { type: 'application/json', 'data-form-config': true }, JSON.stringify(data)), form, error, success);
 
   const requests = [];
   const navigator = { onLine: online };
-  const win = Object.assign(new FakeEventTarget(), { matchMedia: () => ({ matches: false }) });
+  const win = Object.assign(new FakeEventTarget(), { document, navigator, matchMedia: () => ({ matches: false }) });
   setGlobals(t, {
+    // The widget helpers (turnstileWidget.ts, turnstileLoader.ts) still use
+    // the page globals; setUpSubmissionForms itself reads only `win`.
     document,
     window: win,
-    navigator,
     FormData: FakeFormData,
     HTMLFormElement: FakeElement,
     HTMLButtonElement: FakeElement,
@@ -83,7 +84,7 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
     },
   });
   t.mock.method(console, 'error', () => {});
-  setUpSubmissionForms();
+  setUpSubmissionForms({ win });
   const submit = () => form.dispatch('submit', { preventDefault() {} });
   return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, resets: () => resets };
 }

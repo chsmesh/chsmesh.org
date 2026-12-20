@@ -42,7 +42,8 @@ function setBackgroundInert(modal: HTMLElement, inert: boolean) {
     return;
   }
   const inerted: HTMLElement[] = [];
-  for (let node: HTMLElement = modal; node !== document.body && node.parentElement; node = node.parentElement) {
+  const { body } = modal.ownerDocument;
+  for (let node: HTMLElement = modal; node !== body && node.parentElement; node = node.parentElement) {
     for (const sibling of Array.from(node.parentElement.children)) {
       if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
       if (['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(sibling.tagName)) continue;
@@ -63,7 +64,7 @@ function nameDialog(modal: HTMLElement) {
 }
 
 export function openModal(modal: HTMLElement) {
-  const opener = document.activeElement;
+  const opener = modal.ownerDocument.activeElement;
   if (opener instanceof HTMLElement) {
     openerByModal.set(modal, opener);
   } else {
@@ -71,7 +72,7 @@ export function openModal(modal: HTMLElement) {
   }
 
   modal.classList.remove('hidden');
-  document.body.classList.add('modal-open');
+  modal.ownerDocument.body.classList.add('modal-open');
   setBackgroundInert(modal, true);
   // For what the dialog holds: a form clears the messages of its last visit.
   modal.dispatchEvent(new CustomEvent('modal:open'));
@@ -90,7 +91,7 @@ export function openModal(modal: HTMLElement) {
 export function closeModal(modal: HTMLElement) {
   if (modal.classList.contains('hidden')) return;
   modal.classList.add('hidden');
-  document.body.classList.remove('modal-open');
+  modal.ownerDocument.body.classList.remove('modal-open');
   // Before focus goes back: the opener is inert until this runs.
   setBackgroundInert(modal, false);
   modal.dispatchEvent(new CustomEvent('modal:close'));
@@ -113,7 +114,7 @@ function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
     return;
   }
 
-  const active = document.activeElement;
+  const active = modal.ownerDocument.activeElement;
 
   if (!(active instanceof HTMLElement) || !modal.contains(active)) {
     e.preventDefault();
@@ -130,14 +131,15 @@ function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
   }
 }
 
-export function setUpModals() {
-  document.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
+/** `root` is the page: dialogs are found by id, and Escape and Tab are heard anywhere in it. */
+export function setUpModals({ root: doc = document }: { root?: Document } = {}) {
+  doc.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
 
   // Open modal
-  document.querySelectorAll('[data-modal-open]').forEach((trigger) => {
+  doc.querySelectorAll('[data-modal-open]').forEach((trigger) => {
     trigger.addEventListener('click', () => {
       const modalId = trigger.getAttribute('data-modal-open');
-      const modal = modalId ? document.getElementById(modalId) : null;
+      const modal = modalId ? doc.getElementById(modalId) : null;
       if (modal) {
         openModal(modal);
         // Same id that SubmissionForm sends with form-submit, so the two match up.
@@ -148,10 +150,10 @@ export function setUpModals() {
   });
 
   // Close modal (close button and backdrop)
-  document.querySelectorAll('[data-modal-close]').forEach((trigger) => {
+  doc.querySelectorAll('[data-modal-close]').forEach((trigger) => {
     trigger.addEventListener('click', () => {
       const modalId = trigger.getAttribute('data-modal-close');
-      const modal = modalId ? document.getElementById(modalId) : null;
+      const modal = modalId ? doc.getElementById(modalId) : null;
       if (modal) {
         closeModal(modal);
       }
@@ -159,10 +161,10 @@ export function setUpModals() {
   });
 
   // Escape closes, Tab stays trapped inside the open dialog
-  document.addEventListener('keydown', (e) => {
+  doc.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' && e.key !== 'Tab') return;
 
-    const openModalEl = document.querySelector<HTMLElement>('.modal:not(.hidden)');
+    const openModalEl = doc.querySelector<HTMLElement>('.modal:not(.hidden)');
     if (!openModalEl) return;
 
     if (e.key === 'Escape') {

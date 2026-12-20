@@ -14,9 +14,9 @@ import { getTaxonomyData } from '../utils/taxonomy';
 import { glossaryParagraphs } from '../utils/glossary.ts';
 import { handbookGlossaryId, handbookGuideId, handbookPdfHref } from '../utils/downloads.ts';
 
-const handbook = await getGlobal('handbook', 'handbook');
-const guidesDetail = await getGlobal('guides-detail', 'guides-detail');
-const glossaryPage = await getGlobal('glossary', 'glossary');
+const handbook = await getGlobal('handbook');
+const guidesDetail = await getGlobal('guides-detail');
+const glossaryPage = await getGlobal('glossary');
 
 // Same order as the guides index: by category as the taxonomy lists them, then
 // by each guide's `order`.

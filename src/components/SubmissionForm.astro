@@ -1,7 +1,7 @@
 ---
 import { getGlobal } from '../utils/global';
 import { getTaxonomyData } from '../utils/taxonomy';
-import { CONTROL_CLASS, type FormConfig, type FormField } from '../utils/formContract.ts';
+import { CONTROL_CLASS, type FormConfig, type FormConfigBlock, type FormField } from '../utils/formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -14,7 +14,7 @@ const { config: authored, headingLevel = 2 } = Astro.props;
 const { kind } = authored;
 const TitleTag = `h${headingLevel}` as 'h2' | 'h3';
 const GroupTitleTag = `h${headingLevel + 1}` as 'h3' | 'h4';
-const site = await getGlobal('site', 'site');
+const site = await getGlobal('site');
 const taxonomy = await getTaxonomyData();
 
 // A field with `optionsFrom` gets its select options from the taxonomy, so the
@@ -82,7 +82,7 @@ const formConfigJson = JSON.stringify({
   turnstileSiteKey,
   turnstileAction,
   discordUrl: site.links?.discord ?? '',
-}).replace(/</g, '\\u003c');
+} satisfies FormConfigBlock).replace(/</g, '\\u003c');
 ---
 
 <div class="card card-body">

@@ -281,7 +281,8 @@ Edge cases:
 - **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
   is read only by the pages that render a form, and `glossary.ts` reads its
   JSON with `node:fs`. A `src/utils/` module with Node imports must never be
-  imported from `src/client/`.
+  imported from `src/client/` or an Astro `<script>` block, directly or
+  through another module; `test/site/module-layout.test.mjs` checks this too.
 - **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
   stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
   `Layout.astro` can link an icon without loading the renderer.
@@ -356,6 +357,16 @@ lets that one file into the site's image build and keeps the rest of
 Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
 comment and a test that compares the two copies.
+
+The guide and resource category and difficulty keys follow the same rule.
+`src/content/taxonomies/default.md` owns them: it sets each key's label,
+icon and order, and the submission forms build their options from it. Three
+copies are checked against it key for key: the content schema's enums
+(`src/utils/taxonomyKeys.ts`) and the CMS select options
+(`public/admin/config.yml`) by `test/site/taxonomy-keys.test.mjs`, and the
+submission service's `SPECS` (`services/submissions/specs.mjs`) by
+`test/submissions/taxonomy.test.mjs`. To add a key, add it to the taxonomy,
+then to each copy.
 
 ### Adding Content
 

@@ -8,7 +8,7 @@ interface Props {
 }
 
 const { class: className } = Astro.props;
-const offline = await getGlobal('offline', 'offline');
+const offline = await getGlobal('offline');
 ---
 
 <span data-offline-indicator hidden class:list={['inline-flex items-center gap-1 text-sm no-print', className]}>

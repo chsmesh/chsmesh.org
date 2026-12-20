@@ -12,8 +12,8 @@ import { getCtaClass } from '../utils/cta';
 import { resolveLink } from '../utils/siteLinks';
 
 const allResources = await getCollection('resources');
-const resourcesPage = await getGlobal('resources', 'resources');
-const site = await getGlobal('site', 'site');
+const resourcesPage = await getGlobal('resources');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const emptyCta = {
   ...resourcesPage.empty.cta,

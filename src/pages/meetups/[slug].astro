@@ -18,7 +18,7 @@ export async function getStaticPaths() {
 const { meetup } = Astro.props;
 const { Content } = await render(meetup);
 const { title, date, location, address, description, rsvpLink, coordinates, maxAttendees, recurring } = meetup.data;
-const meetupsDetail = await getGlobal('meetups-detail', 'meetups-detail');
+const meetupsDetail = await getGlobal('meetups-detail');
 const labels = await getTaxonomyLabels();
 // A meetup with nothing under its frontmatter gets no notes section, rather
 // than an empty band of padding.
@@ -33,7 +33,7 @@ const formattedDate = formatMeetupDate(date);
 const formattedTime = isAllDayMeetup(meetup.data) ? undefined : formatMeetupTime(date);
 const formattedEnd = formatMeetupEnd(meetup.data);
 const shareCard = meetupShareCard(meetup);
-const site = await getGlobal('site', 'site');
+const site = await getGlobal('site');
 const structuredData = meetupEventData(meetup.data, {
   site,
   siteUrl: Astro.site ?? Astro.url.origin,

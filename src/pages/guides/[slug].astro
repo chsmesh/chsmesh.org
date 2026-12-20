@@ -22,7 +22,7 @@ export async function getStaticPaths() {
 const { guide } = Astro.props;
 const { Content } = await render(guide);
 const { title, description, difficulty, category, readingTime, prerequisites, lastUpdated, author, meshSettings } = guide.data;
-const guidesDetail = await getGlobal('guides-detail', 'guides-detail');
+const guidesDetail = await getGlobal('guides-detail');
 const labels = await getTaxonomyLabels();
 const difficultyLabel = labels.guideDifficulties[difficulty] ?? difficulty;
 const categoryLabel = labels.guideCategories[category] ?? category;
@@ -48,7 +48,7 @@ const NEXT_LABEL = 'Next guide';
 const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', encodeURIComponent(title));
 // Straight to this guide's file in GitHub's editor, not the repo home page.
 const improveUrl = guidesDetail.feedback.improveUrl.replace('{path}', guide.filePath ?? '');
-const site = await getGlobal('site', 'site');
+const site = await getGlobal('site');
 const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : undefined;
 const structuredData = guideArticleData(guide.data, {
   site,

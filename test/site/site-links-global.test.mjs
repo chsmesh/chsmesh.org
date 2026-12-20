@@ -42,25 +42,25 @@ test('should not treat text that merely mentions a token as one', () => {
 test('should return the data of a global entry of the expected type', async () => {
   const site = { type: 'site', name: 'CHS Mesh', links: LINKS };
   setContent({ global: { site, home: { type: 'home', heading: 'Welcome' } } });
-  assert.deepEqual(await getGlobal('site', 'site'), site);
-  assert.deepEqual(await getGlobal('home', 'home'), { type: 'home', heading: 'Welcome' });
+  assert.deepEqual(await getGlobal('site'), site);
+  assert.deepEqual(await getGlobal('home'), { type: 'home', heading: 'Welcome' });
 });
 
 test('should fail the build, naming the file, when a global entry is missing', async () => {
   setContent({ global: { site: { type: 'site' } } });
-  await assert.rejects(getGlobal('about', 'about'), (error) => {
+  await assert.rejects(getGlobal('about'), (error) => {
     assert.ok(error instanceof Error);
     assert.match(error.message, /"about"/);
     assert.match(error.message, /src\/content\/global\/about\.md/);
     return true;
   });
   setContent({});
-  await assert.rejects(getGlobal('site', 'site'), /src\/content\/global\/site\.md/);
+  await assert.rejects(getGlobal('site'), /src\/content\/global\/site\.md/);
 });
 
 test('should fail the build when a global entry declares another type', async () => {
   setContent({ global: { about: { type: 'home', heading: 'Copied from the home page' } } });
-  await assert.rejects(getGlobal('about', 'about'), (error) => {
+  await assert.rejects(getGlobal('about'), (error) => {
     assert.match(error.message, /"about"/);
     assert.match(error.message, /"home"/, 'says what the file declares');
     assert.match(error.message, /src\/content\/global\/about\.md/);
