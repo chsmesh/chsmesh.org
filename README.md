@@ -265,7 +265,9 @@ module, and put it in the folder for that answer:
 
 Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
 imports neither, so a build-only dependency cannot reach the browser bundle
-by way of a shared helper. Astro components stay in `src/components/`, and
+by way of a shared helper. An Astro `<script>` block is browser code, so it
+may not import `src/build/` either; `test/site/module-layout.test.mjs` checks
+all of this. Astro components stay in `src/components/`, and
 `src/integrations/` keeps its name because Astro calls these hooks
 integrations.
 
