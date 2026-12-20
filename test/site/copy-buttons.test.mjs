@@ -1,8 +1,8 @@
-// The copy buttons on the mesh settings card (src/client/copyClient.ts).
+// The copy buttons on the mesh settings card (src/client/copyButtons.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setUpCopyButtons } from '../../src/client/copyClient.ts';
+import { setUpCopyButtons } from '../../src/client/copyButtons.ts';
 import { readStyles } from './support/styles.mjs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');

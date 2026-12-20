@@ -1,4 +1,4 @@
-// The parts of the status page's script (src/client/statusPageClient.ts) that decide
+// The parts of the status page's script (src/client/statusPage.ts) that decide
 // when to ask the status service and what to do when part of an answer cannot
 // be shown. Kept free of page markup so test/site/status-client.test.mjs can
 // run them against fakes.

@@ -240,8 +240,8 @@ const canonicalUrl = new URL(currentPath, Astro.site);
          next (as it would not under Astro's ClientRouter). -->
     <script>
       import { loadAnalytics } from '../client/analytics.ts';
-      import { setUpMobileMenu } from '../client/mobileMenuClient.ts';
-      import { setUpOffline } from '../client/offlineClient.ts';
+      import { setUpMobileMenu } from '../client/mobileMenu.ts';
+      import { setUpOffline } from '../client/offlineUi.ts';
 
       // Umami analytics (self-hosted, cookieless). Loaded from a script so
       // visitors who send Do Not Track or Global Privacy Control are skipped.

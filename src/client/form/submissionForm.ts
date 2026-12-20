@@ -4,7 +4,7 @@
 // sets up the form each one describes.
 import { track } from '../analytics.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
-import { initFormTurnstile, TOKEN_FIELD } from './formTurnstile.ts';
+import { initFormTurnstile, TOKEN_FIELD } from './turnstileWidget.ts';
 import { initPhotoField, type PhotoField } from './photoField.ts';
 import {
   applyPayloadRules,

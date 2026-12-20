@@ -90,7 +90,7 @@ phone's home screen. Nothing is committed for this; `npm run build` writes it:
 | Service worker, `/sw.js` | Written into `dist/` when the build finishes by `src/integrations/offline.ts`, from the worker in `src/sw/service-worker.js` |
 | Web app manifest | `public/manifest.webmanifest` |
 | App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/build/appIcons.ts`) |
-| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/client/offlineClient.ts` |
+| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/client/offlineUi.ts` |
 | Page for a URL that was never saved | `src/pages/offline.astro`, copy in `src/content/global/offline.md` |
 
 How it behaves:
@@ -121,7 +121,7 @@ How it behaves:
   unavailable while the browser is offline. `/status/` shows an offline
   notice in place of its numbers and loads them once the connection is back;
   it never gets the "Available offline" badge (`LIVE_ONLY` in
-  `src/client/offlineClient.ts`).
+  `src/client/offlineUi.ts`).
 
 A new page is saved automatically. To keep one out of the install download,
 add it to `NOT_PRECACHED` in `src/integrations/offline.ts`.
@@ -363,7 +363,7 @@ of the form `#<file name>` sends the visitor to another problem. The schema runs
 build fail when a step leads to an id that does not exist, a path loops, or a
 step cannot be reached. Without JavaScript the page lists every step in file
 order with the answers as links between them; the script in
-`src/client/troubleshooterClient.ts` narrows that to one step at a time. The
+`src/client/troubleshooter.ts` narrows that to one step at a time. The
 labels around the steps are in `src/content/global/troubleshooting.md`.
 
 ## Deployment

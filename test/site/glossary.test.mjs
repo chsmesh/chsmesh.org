@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { glossaryLetter, glossarySearchText, loadGlossaryTerms } from '../../src/utils/glossary.ts';
-import { glossaryMatches } from '../../src/client/glossaryClient.ts';
+import { glossaryMatches } from '../../src/client/glossaryUi.ts';
 import rehypeRaw from 'rehype-raw';
 import { rehypeCanonicalLinks } from '../../src/build/rehypeCanonicalLinks.ts';
 import { rehypeGlossaryLinks } from '../../src/build/rehypeGlossaryLinks.ts';

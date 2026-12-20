@@ -1,9 +1,9 @@
-// The header's menu button on narrow screens (src/client/mobileMenuClient.ts),
+// The header's menu button on narrow screens (src/client/mobileMenu.ts),
 // against a fake DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, FakeEventTarget, h } from './support/fake-dom.mjs';
-import { setUpMobileMenu } from '../../src/client/mobileMenuClient.ts';
+import { setUpMobileMenu } from '../../src/client/mobileMenu.ts';
 
 function page() {
   const document = new FakeDocument();

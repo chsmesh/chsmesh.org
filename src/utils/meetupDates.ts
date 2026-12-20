@@ -127,7 +127,7 @@ export function meetupEndsAt(data: MeetupDates): Date {
 
 /**
  * A meetup is over when its end time passes, not when it starts. `nowMs` is
- * epoch milliseconds, as in meetupHasEnded (meetupStatusClient.ts), which
+ * epoch milliseconds, as in meetupHasEnded (meetupStatus.ts), which
  * makes the same decision in the browser.
  */
 export const isPastMeetup = (data: MeetupDates, nowMs: number = Date.now()): boolean =>

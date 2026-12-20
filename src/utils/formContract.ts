@@ -1,6 +1,6 @@
 // The shape of a submission form config (src/utils/formConfigs.ts): what
 // SubmissionForm.astro renders from and, after it reaches the browser as JSON,
-// what submissionFormClient.ts and its helpers read. Declared once here so the
+// what submissionForm.ts and its helpers read. Declared once here so the
 // build side and the browser side cannot drift apart.
 import type { TaxonomyData } from './taxonomy.ts';
 

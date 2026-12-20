@@ -211,8 +211,8 @@ test('components and pages do not hard-code colours', () => {
 });
 
 test('the status map markers and the Turnstile widget follow the theme', () => {
-  const status = read('src/client/statusPageClient.ts');
+  const status = read('src/client/statusPage.ts');
   assert.match(status, /className: n\.infrastructure \? 'map-marker map-marker-infra' : 'map-marker'/);
   assert.match(css, /\.map-marker \{\s*stroke: var\(--color-map-marker-ring\);\s*fill: var\(--color-map-marker\);/);
-  assert.match(read('src/client/form/formTurnstile.ts'), /theme: 'auto'/);
+  assert.match(read('src/client/form/turnstileWidget.ts'), /theme: 'auto'/);
 });

@@ -4,7 +4,7 @@
 // are passed in, so test/site/status-page-client.test.mjs can run it against
 // a fake DOM.
 import type * as Leaflet from 'leaflet';
-import { fetchSummary, renderEach, startPolling } from './statusClient.ts';
+import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
 
 export const SUMMARY_URL = '/api/status/summary';

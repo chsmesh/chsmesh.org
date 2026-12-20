@@ -1,4 +1,4 @@
-// The status page (src/client/statusPageClient.ts) against a fake DOM, a
+// The status page (src/client/statusPage.ts) against a fake DOM, a
 // stand-in for Leaflet and a fake status service: what each section shows,
 // what happens when one cannot be shown, and the notice shown when the
 // service cannot be reached. Also the summary contract (src/client/statusSummary.ts).
@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
-import { startPolling } from '../../src/client/statusClient.ts';
+import { startPolling } from '../../src/client/statusPolling.ts';
 
-const { initStatusPage, ago, RENDERER_NAMES } = await import('../../src/client/statusPageClient.ts');
+const { initStatusPage, ago, RENDERER_NAMES } = await import('../../src/client/statusPage.ts');
 const { isPaused, parseSummary } = await import('../../src/client/statusSummary.ts');
 
 const NOW = Date.now();

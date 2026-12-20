@@ -18,7 +18,7 @@ import {
   meetupEndsAt,
   parseMeetupDate,
 } from '../../src/utils/meetupDates.ts';
-import { meetupHasEnded, nextMeetupEnd } from '../../src/client/meetupStatusClient.ts';
+import { meetupHasEnded, nextMeetupEnd } from '../../src/client/meetupStatus.ts';
 
 const iso = (value) => parseMeetupDate(value)?.toISOString() ?? null;
 const meetup = (date, endDate) => ({ date: parseMeetupDate(date), ...(endDate ? { endDate: parseMeetupDate(endDate) } : {}) });

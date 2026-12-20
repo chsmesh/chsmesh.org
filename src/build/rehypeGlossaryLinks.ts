@@ -25,7 +25,7 @@ import { glossaryHref, type GlossaryTerm } from '../utils/glossary.ts';
  * Each link is followed by a `<span role="tooltip">` holding the short
  * definition, and names it in `aria-describedby`, so a screen reader announces
  * the definition with the link. src/styles/glossary.css keeps the span
- * hidden until the link is hovered or focused; src/client/glossaryClient.ts
+ * hidden until the link is hovered or focused; src/client/glossaryUi.ts
  * adds Escape to dismiss and a first-tap preview on touch screens. The span's
  * id carries the guide's file name, because the handbook puts several guides
  * on one page.

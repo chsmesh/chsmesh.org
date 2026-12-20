@@ -32,7 +32,7 @@
    It is hidden with `display: none`, which keeps it out of the page's reading
    order while the link's aria-describedby still announces it. It shows while
    the term is hovered or focused and stays while the pointer is on the tooltip
-   itself. src/client/glossaryClient.ts sets `data-tip` on the link: "closed"
+   itself. src/client/glossaryUi.ts sets `data-tip` on the link: "closed"
    after Escape, "open" after a first tap on a touch screen.
 
    The tooltip has no `top`, so it keeps its natural vertical position: as a

@@ -4,7 +4,7 @@ interface Props {
   id: string;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   // The dialog's accessible name: the id of a heading inside it, or a label
-  // when it has no visible title. With neither, modalClient.ts names the
+  // when it has no visible title. With neither, modal.ts names the
   // dialog after the first `[data-modal-title]` or heading in the slot
   // (SubmissionForm marks its title that way).
   labelledby?: string;
@@ -145,7 +145,7 @@ const sizeClasses = {
 <script>
   // Hoisted and bundled by Astro, so it is served as an external file and
   // runs once the page has been parsed.
-  import { initModals } from '../client/modalClient.ts';
+  import { initModals } from '../client/modal.ts';
 
   initModals();
 </script>

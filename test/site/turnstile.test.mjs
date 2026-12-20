@@ -26,7 +26,7 @@ function fakeDocument() {
 
 // The module keeps one promise for the page, so each test loads its own copy.
 let copy = 0;
-const load = async () => import(`../../src/client/form/turnstileClient.ts?copy=${copy++}`);
+const load = async () => import(`../../src/client/form/turnstileLoader.ts?copy=${copy++}`);
 
 test('should add the Turnstile script once, however many forms ask', async () => {
   const { loadTurnstile, TURNSTILE_SRC } = await load();
@@ -65,6 +65,6 @@ test('should load Turnstile from the origin the CSP allows, without rendering by
 
 test('should load Turnstile only from the form script', () => {
   assert.doesNotMatch(read('src/layouts/Layout.astro'), /challenges\.cloudflare\.com|turnstile/i);
-  assert.match(read('src/client/form/formTurnstile.ts'), /loadTurnstile\(\)/);
-  assert.match(read('src/client/form/submissionFormClient.ts'), /initFormTurnstile\(/);
+  assert.match(read('src/client/form/turnstileWidget.ts'), /loadTurnstile\(\)/);
+  assert.match(read('src/client/form/submissionForm.ts'), /initFormTurnstile\(/);
 });
