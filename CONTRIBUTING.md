@@ -129,6 +129,10 @@ pull request changes anything outside the content paths, it also builds the
 Docker images and smoke tests the served site. Running these locally first
 saves a round trip.
 
+Claude also reviews pull requests and leaves comments on anything it finds:
+automatically for branches in this repository, and on a maintainer's request
+for pull requests from forks. See "Claude code review" in the README.
+
 A link to a page or `#anchor` that does not exist fails CI. With
 [lychee](https://lychee.cli.rs/guides/getting-started/) installed, `npm run check:links`
 runs the same check locally after a build. Links to other sites are checked

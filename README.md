@@ -497,6 +497,29 @@ skipped job counts as passing in `ci-ok`. Pushes to `main` and pull requests
 from a `release/**` branch always run every job. Every test suite also runs
 once on Node 24, the version after the one the site ships on.
 
+#### Claude code review
+
+`.github/workflows/claude-code-review.yml` has Claude review a pull request
+once, when it is opened, reopened or marked ready, following
+`.github/claude-review/REVIEW.md`. It posts inline comments and a summary
+comment. Bigger changes, and changes to the services, nginx, the images, the
+workflows, the service worker, the CMS or the content schema, get a deeper
+review split over subagents. It is not a required check.
+
+- Comment `@claude review` on a pull request to review it again, or
+  `@claude review deep` for the deeper review. Only people with write access
+  can ask.
+- Add the `review:deep` label to force the deeper review (remove and re-add it
+  to run again).
+- Dependabot pull requests, pull requests from forks and `cms/` branches (CMS
+  drafts and form submissions) are not reviewed automatically; ask with a
+  comment if you want one.
+
+The job fails if the review ended without reporting a result, or without
+reading every changed file, so a green check means the review actually ran.
+It needs the Claude GitHub App on the repository and a
+`CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`).
+
 CI does **not** push or deploy images. A separate workflow,
 `.github/workflows/deploy.yml`, starts the release once CI has passed on
 `main`; see [Release and deploy (Komodo)](#release-and-deploy-komodo).
