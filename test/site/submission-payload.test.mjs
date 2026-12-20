@@ -79,7 +79,16 @@ const reply = (status, body) => new Response(body === undefined ? null : JSON.st
 
 test('rejectionMessage explains each refusal, linking Discord only for unknown ones', async () => {
   assert.deepEqual(await rejectionMessage(reply(400, { errors: ['a', 'b', 'c', 'd'] })), { message: 'Please check: a; b; c.', discord: false });
-  assert.equal((await rejectionMessage(reply(400))).message, 'The verification check failed. Please try again.');
+  const verification = await rejectionMessage(reply(400, { ok: false, error: 'verification failed, please retry' }));
+  assert.deepEqual(verification, { message: 'The verification check failed. Please try again.', discord: false });
+  // A 400 the visitor cannot fix (the service could not read the request) is
+  // not blamed on the verification check.
+  for (const unreadable of [reply(400, { ok: false, error: 'body is not valid JSON' }), reply(400)]) {
+    const { message, discord } = await rejectionMessage(unreadable);
+    assert.doesNotMatch(message, /verification/);
+    assert.match(message, /error 400/);
+    assert.equal(discord, true);
+  }
   assert.equal((await rejectionMessage(reply(413))).discord, false);
   assert.equal((await rejectionMessage(reply(429))).discord, false);
   const unknown = await rejectionMessage(reply(502));

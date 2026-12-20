@@ -104,12 +104,21 @@ export const UNEXPECTED_MESSAGE = `Something went wrong and this was not sent. $
  * adds a link to the Discord server.
  */
 export async function rejectionMessage(response: Response): Promise<{ message: string; discord: boolean }> {
-  const detail: { errors?: unknown } | null = await response.json().catch(() => null);
-  if (response.status === 400 && Array.isArray(detail?.errors) && detail.errors.length > 0) {
-    return { message: `Please check: ${detail.errors.slice(0, 3).join('; ')}.`, discord: false };
+  const detail: { errors?: unknown; error?: unknown } | null = await response.json().catch(() => null);
+  if (response.status === 400) {
+    // services/submissions answers 400 with an `errors` list for fields that
+    // need fixing, with "verification failed, please retry" when the
+    // Turnstile token is refused, and with "body is not valid JSON" for a
+    // request it cannot read. Only the first two are something the visitor
+    // can fix; anything else falls through to the general message below.
+    if (Array.isArray(detail?.errors) && detail.errors.length > 0) {
+      return { message: `Please check: ${detail.errors.slice(0, 3).join('; ')}.`, discord: false };
+    }
+    if (typeof detail?.error === 'string' && /verification/i.test(detail.error)) {
+      return { message: 'The verification check failed. Please try again.', discord: false };
+    }
   }
   const known: Record<number, string> = {
-    400: 'The verification check failed. Please try again.',
     413: 'That is too much to send at once. Try fewer photos.',
     429: 'Too many submissions from your connection. Please try again in an hour.',
   };
