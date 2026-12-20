@@ -12,8 +12,8 @@ import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
 import { isPastMeetup } from '../../utils/meetupDates.ts';
 
 const allMeetups = await getCollection('meetups');
-const meetupsPage = await getGlobal('meetups', 'meetups');
-const site = await getGlobal('site', 'site');
+const meetupsPage = await getGlobal('meetups');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const emptyCta = {
   ...meetupsPage.empty.cta,

@@ -16,8 +16,8 @@ import { organizationData } from '../utils/structuredData.ts';
 // Get content collections
 const allMeetups = await getCollection('meetups');
 const allGuides = await getCollection('guides');
-const home = await getGlobal('home', 'home');
-const site = await getGlobal('site', 'site');
+const home = await getGlobal('home');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const siteUrl = Astro.site ?? Astro.url.origin;
 

@@ -7,9 +7,9 @@ import { getCtaClass } from '../utils/cta';
 
 // Page copy comes from src/content/global/status.md; the numbers come from the
 // status service (services/status) at runtime, so this page builds without it.
-const page = await getGlobal('status', 'status');
+const page = await getGlobal('status');
 const stats = page.stats;
-const site = await getGlobal('site', 'site');
+const site = await getGlobal('site');
 const externalMaps = page.externalMaps.links.map((link) => ({
   ...link,
   href: resolveLink(link.href, site.links),
