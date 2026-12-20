@@ -4,12 +4,12 @@ import Hero from '../../components/Hero.astro';
 import GuideCard from '../../components/GuideCard.astro';
 import Modal from '../../components/Modal.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
-import { guideFormConfig } from '../../utils/formConfigs';
+import { guideFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
-import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy';
-import { getGlobal } from '../../utils/global';
-import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
-import { resolveLink } from '../../utils/siteLinks';
+import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy.ts';
+import { getGlobal } from '../../utils/global.ts';
+import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta.ts';
+import { resolveLink } from '../../utils/siteLinks.ts';
 import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.ts';
 
 const allGuides = await getCollection('guides');

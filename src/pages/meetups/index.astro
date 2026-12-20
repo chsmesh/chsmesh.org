@@ -5,11 +5,11 @@ import MeetupCard from '../../components/MeetupCard.astro';
 import Modal from '../../components/Modal.astro';
 import ExternalLinkIcon from '../../components/ExternalLinkIcon.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
-import { meetupFormConfig } from '../../utils/formConfigs';
+import { meetupFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
 import { isExternalHref, resolveLink } from '../../utils/siteLinks.ts';
-import { getGlobal } from '../../utils/global';
-import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
+import { getGlobal } from '../../utils/global.ts';
+import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta.ts';
 import { isPastMeetup } from '../../utils/meetupDates.ts';
 
 const allMeetups = await getCollection('meetups');

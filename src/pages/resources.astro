@@ -4,12 +4,12 @@ import Hero from '../components/Hero.astro';
 import ResourceCard from '../components/ResourceCard.astro';
 import Modal from '../components/Modal.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
-import { resourceFormConfig } from '../utils/formConfigs';
+import { resourceFormConfig } from '../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
-import { createLabelMap, getTaxonomyData } from '../utils/taxonomy';
-import { getGlobal } from '../utils/global';
-import { getCtaClass } from '../utils/cta';
-import { resolveLink } from '../utils/siteLinks';
+import { createLabelMap, getTaxonomyData } from '../utils/taxonomy.ts';
+import { getGlobal } from '../utils/global.ts';
+import { getCtaClass } from '../utils/cta.ts';
+import { resolveLink } from '../utils/siteLinks.ts';
 
 const allResources = await getCollection('resources');
 const resourcesPage = await getGlobal('resources');

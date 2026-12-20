@@ -1,10 +1,10 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { getCollection, render } from 'astro:content';
-import { getTaxonomyLabels } from '../../utils/taxonomy';
-import { getGlobal } from '../../utils/global';
+import { getTaxonomyLabels } from '../../utils/taxonomy.ts';
+import { getGlobal } from '../../utils/global.ts';
 import { formatMeetupDate, formatMeetupEnd, formatMeetupTime, isAllDayMeetup, isPastMeetup, meetupEndsAt } from '../../utils/meetupDates.ts';
-import { meetupShareCard } from '../../build/shareCards';
+import { meetupShareCard } from '../../build/shareCards.ts';
 import { meetupEventData } from '../../utils/structuredData.ts';
 
 export async function getStaticPaths() {

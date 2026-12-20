@@ -2,8 +2,8 @@
 import { render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import BuildCard from '../../components/BuildCard.astro';
-import { getBuilds, resolveHardware, splitPhotos } from '../../utils/builds';
-import { getGlobal } from '../../utils/global';
+import { getBuilds, resolveHardware, splitPhotos } from '../../utils/builds.ts';
+import { getGlobal } from '../../utils/global.ts';
 
 export async function getStaticPaths() {
   const builds = await getBuilds();

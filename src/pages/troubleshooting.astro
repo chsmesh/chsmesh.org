@@ -2,9 +2,9 @@
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
-import { getGlobal } from '../utils/global';
-import { getCtaClass } from '../utils/cta';
-import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks';
+import { getGlobal } from '../utils/global.ts';
+import { getCtaClass } from '../utils/cta.ts';
+import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks.ts';
 import { parseAnchor, stepAnchor } from '../utils/troubleshooting.ts';
 
 const page = await getGlobal('troubleshooting');

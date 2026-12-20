@@ -3,8 +3,8 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { renderShareCard } from '../../../build/ogImage.ts';
-import { guideShareCard } from '../../../build/shareCards';
-import { getTaxonomyLabels } from '../../../utils/taxonomy';
+import { guideShareCard } from '../../../build/shareCards.ts';
+import { getTaxonomyLabels } from '../../../utils/taxonomy.ts';
 
 export const getStaticPaths = (async () => {
   const guides = await getCollection('guides');

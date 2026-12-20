@@ -1,9 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
-import { resolveLink } from '../utils/siteLinks';
-import { getGlobal } from '../utils/global';
-import { getCtaClass, getCtaLinkAttrs } from '../utils/cta';
+import { resolveLink } from '../utils/siteLinks.ts';
+import { getGlobal } from '../utils/global.ts';
+import { getCtaClass, getCtaLinkAttrs } from '../utils/cta.ts';
 
 const about = await getGlobal('about');
 const site = await getGlobal('site');

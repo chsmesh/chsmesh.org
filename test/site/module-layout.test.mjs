@@ -172,3 +172,17 @@ test('browser code never reaches a module that imports a Node built-in', () => {
   assert.ok(starts.length > 0, 'found browser code to check');
   assert.deepEqual(nodeReachableFrom(starts, read, isFile), []);
 });
+
+// README "TypeScript and plain JavaScript": import another module with its
+// `.ts` extension. Node runs these modules directly (tests, scripts), and it
+// only resolves a relative import that names the file.
+test('every relative import of a TypeScript module under src/ names its .ts extension', () => {
+  const missing = [];
+  for (const file of files('src', /\.(ts|astro)$/)) {
+    for (const specifier of relativeImports(readFileSync(join(root, file), 'utf8'))) {
+      if (/\.[a-z]+$/i.test(specifier)) continue;
+      if (existsSync(resolve(root, dirname(file), `${specifier}.ts`))) missing.push(`${file}: '${specifier}'`);
+    }
+  }
+  assert.deepEqual(missing, [], `add the .ts extension:\n${missing.join('\n')}`);
+});
