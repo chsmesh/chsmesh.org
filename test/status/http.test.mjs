@@ -442,3 +442,11 @@ test('housekeeping prunes and saves every five minutes, and stops at shutdown', 
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(fs.readdirSync(svc.dataDir), [], 'no save after shutdown');
 });
+
+test('a site-locations entry outside the configured region is warned about in the log', (t) => {
+  const { lines } = build(t, {
+    env: { STATUS_POSITION_BOUNDS: '32,-81,33,-79' },
+    locations: [{ id: '!fb5105a5', kind: 'router', lat: 34.0, lon: -80.0 }],
+  });
+  assert.ok(lines.includes('warn: site-locations.json: !fb5105a5 is outside the region; not shown.'), lines.join('\n'));
+});

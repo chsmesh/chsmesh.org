@@ -153,6 +153,12 @@ Only the node's owner adds it, by pull request to
   already rounded to it; a test fails on finer coordinates or extra fields.
 - An entry with a bad id or kind, or outside the region, is ignored with a
   warning in the service log.
+- The spot is labelled with the site's name from `infrastructure.json`, or
+  else the node ID. The name the node broadcasts is never used, because anyone
+  can broadcast any name.
+- A listed node is kept however long it stays quiet. It reads "Down" after
+  24 h without being heard. One the collector has never heard reads "Not yet
+  seen" for 7 days, then "Down".
 
 Rebuild and redeploy the status image. Removing the entry removes the spot.
 

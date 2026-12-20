@@ -119,3 +119,71 @@ test('snapshot draws only listed sites, quiet ones too, at the rounded spot', ()
   now.advance(2 * 24 * 3600_000);
   assert.equal(store.snapshot().sites[1].status, 'down');
 });
+
+test('a listed site is labelled from infrastructure.json or by id, never by its broadcast name', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const store = createStore({
+    infrastructure: [{ id: '!fb5105a5', name: 'LoCoMT-MtP1' }],
+    locations: [
+      { id: '!fb5105a5', kind: 'router', lat: 32.83, lon: -79.86 },
+      { id: '!e20c4c89', kind: 'router', lat: 32.78, lon: -79.93 },
+    ],
+    root: ROOT,
+    now,
+  });
+  // The nodeinfo fixture is !e20c4c89 broadcasting its own long name.
+  store.ingest(topic('LongFast', '!3d506c26'), env('nodeinfo'));
+  const s = store.snapshot();
+  assert.ok(s.nodes.find((n) => n.id === '!e20c4c89')?.name, 'the fixture does carry a broadcast name');
+  assert.deepEqual(s.sites.map((x) => x.name), ['LoCoMT-MtP1', '!e20c4c89']);
+});
+
+test('a quiet listed site is kept and reads "down", never "unseen" again', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const store = createStore({
+    locations: [
+      { id: '!3d506c26', kind: 'gateway', lat: 32.81, lon: -80.04 },
+      { id: '!e20c4c89', kind: 'router', lat: 32.78, lon: -79.93 },
+    ],
+    root: ROOT,
+    now,
+    options: { maxNodes: 1, maxGateways: 1 },
+  });
+  store.ingest(topic('LongFast', '!3d506c26'), env('nodeinfo'));
+  // Other gateways and nodes fill the maps; the listed entries stay.
+  store.ingest(topic('LongFast', '!7b91d1d4'), env('position'));
+  store.ingest(topic('LongFast', '!7b91d1d5'), env('position'));
+  assert.deepEqual(store.snapshot().sites.map((x) => x.status), ['up', 'up']);
+
+  now.advance((DEFAULTS.retentionDays + 1) * 24 * 3600_000);
+  store.prune();
+  const s = store.snapshot();
+  assert.deepEqual(s.sites.map((x) => x.status), ['down', 'down']);
+  assert.ok(s.sites.every((x) => x.lastHeard), 'the last time heard is still known');
+});
+
+test('a listed site never heard reads "unseen" for the grace period, then "down", across a restart', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const locations = [{ id: '!fb5105a5', kind: 'router', lat: 32.83, lon: -79.86 }];
+  const store = createStore({ locations, root: ROOT, now });
+  assert.equal(store.snapshot().sites[0].status, 'unseen');
+
+  now.advance((DEFAULTS.unseenGraceDays - 1) * 24 * 3600_000);
+  const restarted = createStore({ locations, root: ROOT, now });
+  assert.ok(restarted.load(JSON.parse(JSON.stringify(store.serialize()))));
+  assert.equal(restarted.snapshot().sites[0].status, 'unseen');
+
+  now.advance(2 * 24 * 3600_000);
+  assert.equal(restarted.snapshot().sites[0].status, 'down');
+});
+
+test('a rejected site-locations entry is reported through warn', () => {
+  const warnings = [];
+  createStore({
+    locations: [{ id: '!fb5105a5', kind: 'router', lat: 40.7, lon: -74.0 }],
+    root: ROOT,
+    options: { positionBounds: BOUNDS },
+    warn: (msg) => warnings.push(msg),
+  });
+  assert.deepEqual(warnings, ['site-locations.json: !fb5105a5 is outside the region; not shown.']);
+});

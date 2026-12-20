@@ -144,7 +144,7 @@ export function createService(config = readConfig(), deps = {}) {
   const FEED_TOPICS = config.feedTopics;
   const STATE_FILE = path.join(config.dataDir, 'status-state.json');
 
-  const store = createStore({ infrastructure: deps.infrastructure ?? loadInfrastructure(console), locations: deps.locations ?? loadLocations(console), root: MQTT_ROOT, now, options: config.storeOptions });
+  const store = createStore({ infrastructure: deps.infrastructure ?? loadInfrastructure(console), locations: deps.locations ?? loadLocations(console), root: MQTT_ROOT, now, options: config.storeOptions, warn: (msg) => console.warn(msg) });
 
   // ---------------------------------------------------------------------------
   // Persistence: a single JSON file, written atomically. A missing or

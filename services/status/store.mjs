@@ -15,7 +15,7 @@
 // Everything arriving over MQTT is self-reported and unauthenticated: any
 // client that can publish to the broker can claim any sender id, gateway id,
 // name or position. So the state is bounded by hard caps (DEFAULTS.max*),
-// listed sites are labelled from infrastructure.json rather than the mesh,
+// listed sites are labelled from infrastructure.json (or by id) rather than the mesh,
 // names are cleaned (cleanName) and positions outside the region are dropped.
 
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
@@ -37,7 +37,7 @@ export const DEFAULTS = Object.freeze({
   unseenGraceDays: 7, // a listed site never heard for this long after it was added counts as "down"
   // Hard caps, sized for a metro mesh (a few thousand nodes, a few hundred
   // gateways). When one is full the least recently heard entry makes room;
-  // sites listed in infrastructure.json are never evicted.
+  // sites listed in infrastructure.json or site-locations.json are never evicted.
   maxNodes: 5000,
   maxGateways: 500,
   maxHeardBy: 32, // gateway links kept per node
@@ -124,7 +124,7 @@ export function parseTopic(topic, root) {
   return null;
 }
 
-export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {} } = {}) {
+export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {}, warn = () => {} } = {}) {
   const opt = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) };
   for (const k of ['maxNodes', 'maxGateways', 'maxHeardBy', 'maxSeen', 'maxSnapshotNodes']) {
     if (!Number.isInteger(opt[k]) || opt[k] < 1) opt[k] = DEFAULTS[k];
@@ -132,7 +132,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   if (opt.positionBounds !== null && !validBounds(opt.positionBounds)) opt.positionBounds = DEFAULTS.positionBounds;
   const infra = new Map(infrastructure.map((s) => [s.id.toLowerCase(), s]));
   // Owner-opted-in approximate locations (site-locations.json), already rounded.
-  const siteLocations = cleanLocations(locations, { bounds: opt.positionBounds });
+  const siteLocations = cleanLocations(locations, { bounds: opt.positionBounds, warn });
+  const siteIds = new Set(siteLocations.map((l) => l.id));
+  // Sites on either list keep their node and gateway entries: neither prune()
+  // nor a full map drops them, so a quiet site reads "down", not "unseen".
+  const kept = (id) => infra.has(id) || siteIds.has(id);
 
   // node id -> { id, longName, shortName, role, hw, firstHeard, lastHeard, pos, telemetry,
   //              heardBy: {gw: { at, hops, hopsAt }} } (hops = fewest relays that gateway saw
@@ -158,6 +162,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // infra id -> when this collector started tracking the site, so a site that
   // is never heard ages from "unseen" to "down" instead of staying grey forever
   const infraSince = new Map([...infra.keys()].map((id) => [id, startedAt]));
+  // site-locations id -> when this collector started tracking it, for the same
+  // "unseen" to "down" ageing (sites also in infrastructure.json use infraSince)
+  const siteSince = new Map([...siteIds].map((id) => [id, startedAt]));
 
   // last id byte -> Set(ids) of every listed site, known node and known
   // gateway, so a relay byte is resolved without scanning every node
@@ -189,7 +196,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   const evict = (map, max, keep) => {
     if (map.size <= max) return;
     for (const id of map.keys()) {
-      if (infra.has(id) || id === keep) continue;
+      if (kept(id) || id === keep) continue;
       map.delete(id);
       indexDrop(id);
       if (map.size <= max) return;
@@ -471,7 +478,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     // A gateway link is only ever read inside the active window.
     const linkCutoff = t - opt.activeHours * HOUR;
     for (const [id, n] of nodes) {
-      if (n.lastHeard < cutoff && !infra.has(id)) {
+      if (n.lastHeard < cutoff && !kept(id)) {
         nodes.delete(id);
         indexDrop(id);
         continue;
@@ -479,7 +486,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       for (const [gw, v] of Object.entries(n.heardBy)) if (linkAt(v) < linkCutoff) delete n.heardBy[gw];
     }
     for (const [id, g] of gateways) {
-      if (g.lastUpload < cutoff) {
+      if (g.lastUpload < cutoff && !kept(id)) {
         gateways.delete(id);
         indexDrop(id);
       } else for (const k of Object.keys(g.uploads)) if (Number(k) < cutoff) delete g.uploads[k];
@@ -552,12 +559,15 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       const g = gateways.get(loc.id);
       const lastSeen = site ? (site.lastHeard ? Date.parse(site.lastHeard) : null) : Math.max(nodes.get(loc.id)?.lastHeard ?? 0, g?.lastUpload ?? 0) || null;
       const age = lastSeen ? t - lastSeen : Infinity;
+      const unseen = t - (siteSince.get(loc.id) ?? startedAt) <= opt.unseenGraceDays * DAY ? 'unseen' : 'down';
       return {
         id: loc.id,
-        name: label(loc.id),
+        // The configured name, else the node id: the popup says the owner
+        // shared this spot, so it never shows a name broadcast over the mesh.
+        name: infra.get(loc.id)?.name || loc.id,
         kind: loc.kind,
         ...siteIcon(loc.kind, g ? t - g.lastUpload <= DAY : false),
-        status: site ? site.status : lastSeen === null ? 'unseen' : age <= opt.routerUpHours * HOUR ? 'up' : age <= DAY ? 'stale' : 'down',
+        status: site ? site.status : lastSeen === null ? unseen : age <= opt.routerUpHours * HOUR ? 'up' : age <= DAY ? 'stale' : 'down',
         lastHeard: lastSeen ? new Date(lastSeen).toISOString() : null,
         pos: { ...loc.pos },
         approximate: true,
@@ -652,6 +662,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       infraBlocks: [...infraBlocks.entries()].map(([id, set]) => [id, [...set]]),
       infraLast: [...infraLast.entries()],
       infraSince: [...infraSince.entries()],
+      siteSince: [...siteSince.entries()],
       infraFeed: [...infraFeed.entries()],
       lastFeedAt,
     };
@@ -695,6 +706,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     // collector started. A site missing from newer state was just added.
     if (!state.infraSince) for (const id of infra.keys()) infraSince.set(id, startedAt);
     for (const [id, ms] of state.infraSince ?? []) if (infra.has(id)) infraSince.set(id, ms);
+    // State saved before siteSince existed predates site-locations.json, so
+    // its sites were just added and keep the time set above.
+    for (const [id, ms] of state.siteSince ?? []) if (siteIds.has(id) && Number.isFinite(ms)) siteSince.set(id, ms);
     for (const [id, ms] of state.infraFeed ?? []) if (infra.has(id) && Number.isFinite(ms)) infraFeed.set(id, ms);
     lastFeedAt = state.lastFeedAt ?? null;
     prune();
