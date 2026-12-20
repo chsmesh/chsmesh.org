@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import net from 'node:net';
 import { createServer, readConfig, configWarnings } from '../../services/submissions/server.mjs';
-import { HONEYPOT_FIELD, SPECS, pullRequestLabels } from '../../services/submissions/lib.mjs';
+import { HONEYPOT_FIELD, SPECS } from '../../services/submissions/specs.mjs';
+import { pullRequestLabels } from '../../services/submissions/pull-request.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 const ORIGIN = 'https://example.test';
