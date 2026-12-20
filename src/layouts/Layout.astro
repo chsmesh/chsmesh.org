@@ -9,7 +9,7 @@ import { resolveSiteLink } from '../utils/siteLinks';
 import { jsonLdText } from '../utils/structuredData.ts';
 
 // The default public/og-image.png and the per-page cards from
-// src/utils/ogImage.ts are this size. A page that shares something else (a
+// src/build/ogImage.ts are this size. A page that shares something else (a
 // build shares its cover photo) passes that image's own type and size. Declared here rather than
 // imported from that module, which would pull the renderer into every page.
 const OG_IMAGE_WIDTH = 1200;
@@ -239,9 +239,9 @@ const canonicalUrl = new URL(currentPath, Astro.site);
          so nothing here depends on the header surviving from one page to the
          next (as it would not under Astro's ClientRouter). -->
     <script>
-      import { loadAnalytics } from '../utils/analytics.ts';
-      import { setUpMobileMenu } from '../utils/mobileMenuClient.ts';
-      import { setUpOffline } from '../utils/offlineClient.ts';
+      import { loadAnalytics } from '../client/analytics.ts';
+      import { setUpMobileMenu } from '../client/mobileMenuClient.ts';
+      import { setUpOffline } from '../client/offlineClient.ts';
 
       // Umami analytics (self-hosted, cookieless). Loaded from a script so
       // visitors who send Do Not Track or Global Privacy Control are skipped.

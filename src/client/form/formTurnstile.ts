@@ -2,9 +2,9 @@
 //
 // Turnstile is loaded and rendered lazily, the first time someone opens or
 // touches the form: a page view alone never contacts Cloudflare. The script is
-// loaded with ?render=explicit (src/utils/turnstileClient.ts), so nothing
+// loaded with ?render=explicit (src/client/form/turnstileClient.ts), so nothing
 // renders until mount() below asks for it.
-import { loadTurnstile } from '../utils/turnstileClient.ts';
+import { loadTurnstile } from './turnstileClient.ts';
 
 // The subset of the Turnstile client API this form uses.
 // https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/

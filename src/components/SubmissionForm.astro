@@ -1,7 +1,7 @@
 ---
 import { getGlobal } from '../utils/global';
 import { getTaxonomyData } from '../utils/taxonomy';
-import { CONTROL_CLASS, type FormConfig, type FormField } from './formContract.ts';
+import { CONTROL_CLASS, type FormConfig, type FormField } from '../utils/formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -351,7 +351,7 @@ const formConfigJson = JSON.stringify({
 <script>
   // Hoisted and bundled by Astro, so it is served as an external file and
   // satisfies `script-src 'self'`.
-  import { initSubmissionForms } from './submissionFormClient.ts';
+  import { initSubmissionForms } from '../client/form/submissionFormClient.ts';
   // Module scripts run deferred, once the document has been parsed, so the
   // forms are already there.
   initSubmissionForms();

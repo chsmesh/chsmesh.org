@@ -1,11 +1,11 @@
-// The Turnstile check on a submission form (src/components/formTurnstile.ts):
+// The Turnstile check on a submission form (src/client/form/formTurnstile.ts):
 // nothing loads until the form is used, the widget renders once, and a used
 // token is reset.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, h, setGlobals } from './support/fake-dom.mjs';
 
-const { initFormTurnstile, TOKEN_FIELD } = await import('../../src/components/formTurnstile.ts');
+const { initFormTurnstile, TOKEN_FIELD } = await import('../../src/client/form/formTurnstile.ts');
 
 /** A form with a Turnstile slot, inside a modal, and a fake Turnstile API. */
 function setup(t, { slot = true } = {}) {

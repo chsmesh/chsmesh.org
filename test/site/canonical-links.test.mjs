@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeHref } from '../../src/utils/href.ts';
-import { rehypeCanonicalLinks } from '../../src/utils/rehypeCanonicalLinks.ts';
-import { siteRehypePlugins } from '../../src/utils/rehypePlugins.ts';
+import { rehypeCanonicalLinks } from '../../src/build/rehypeCanonicalLinks.ts';
+import { siteRehypePlugins } from '../../src/build/rehypePlugins.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -2,8 +2,8 @@
 // from the meetup page's og:image (src/pages/meetups/[slug].astro).
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { renderShareCard } from '../../../utils/ogImage.ts';
-import { meetupShareCard } from '../../../utils/shareCards';
+import { renderShareCard } from '../../../build/ogImage.ts';
+import { meetupShareCard } from '../../../build/shareCards';
 
 export const getStaticPaths = (async () => {
   const meetups = await getCollection('meetups');

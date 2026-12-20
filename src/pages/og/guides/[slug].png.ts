@@ -2,8 +2,8 @@
 // from the guide page's og:image (src/pages/guides/[slug].astro).
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { renderShareCard } from '../../../utils/ogImage.ts';
-import { guideShareCard } from '../../../utils/shareCards';
+import { renderShareCard } from '../../../build/ogImage.ts';
+import { guideShareCard } from '../../../build/shareCards';
 import { getTaxonomyLabels } from '../../../utils/taxonomy';
 
 export const getStaticPaths = (async () => {

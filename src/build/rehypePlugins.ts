@@ -1,6 +1,6 @@
 import type { RehypePlugins } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
-import type { GlossaryTerm } from './glossary.ts';
+import type { GlossaryTerm } from '../utils/glossary.ts';
 import { rehypeCanonicalLinks } from './rehypeCanonicalLinks.ts';
 import { rehypeGlossaryLinks } from './rehypeGlossaryLinks.ts';
 import { rehypeResourceBody } from './rehypeResourceBody.ts';

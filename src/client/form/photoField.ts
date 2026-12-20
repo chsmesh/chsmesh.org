@@ -7,7 +7,7 @@
 // the device. The submissions service strips metadata again on its side; it is
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
-import { CONTROL_CLASS } from './formContract.ts';
+import { CONTROL_CLASS } from '../../utils/formContract.ts';
 
 // Longest edge of an uploaded photo, in pixels.
 const MAX_EDGE = 1600;

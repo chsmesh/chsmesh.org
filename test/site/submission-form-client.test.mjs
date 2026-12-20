@@ -1,12 +1,12 @@
-// Submitting a form (src/components/submissionFormClient.ts) against a fake
+// Submitting a form (src/client/form/submissionFormClient.ts) against a fake
 // DOM and a fake submissions service: what is sent, and what the person sees
 // when it works, when they are offline and when the service says no.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
-const { initSubmissionForms } = await import('../../src/components/submissionFormClient.ts');
-const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE } = await import('../../src/components/submissionPayload.ts');
+const { initSubmissionForms } = await import('../../src/client/form/submissionFormClient.ts');
+const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
 
 const CONFIG = {
   id: 'guide-form',

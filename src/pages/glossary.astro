@@ -36,7 +36,7 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
         </div>
       ) : (
         <>
-          {/* Shown by src/utils/glossaryClient.ts: without the script there is nothing to filter with. */}
+          {/* Shown by src/client/glossaryClient.ts: without the script there is nothing to filter with. */}
           <div
             class="glossary-search"
             data-glossary-search
@@ -125,7 +125,7 @@ const letterId = (letter: string) => (letter === '#' ? 'letter-other' : `letter-
 </Layout>
 
 <script>
-  import { enhanceGlossarySearch } from '../utils/glossaryClient.ts';
+  import { enhanceGlossarySearch } from '../client/glossaryClient.ts';
 
   const root = document.querySelector<HTMLElement>('[data-glossary]');
   if (root) enhanceGlossarySearch(root);

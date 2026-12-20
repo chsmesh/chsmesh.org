@@ -3,7 +3,7 @@
 
 /* Glossary */
 
-/* A term auto-linked in a guide (src/utils/rehypeGlossaryLinks.ts). The dotted
+/* A term auto-linked in a guide (src/build/rehypeGlossaryLinks.ts). The dotted
    underline tells it apart from an ordinary link: it explains a word rather
    than leading somewhere new. */
 /* Containing blocks for the tooltip below: the paragraph or list item a term
@@ -32,7 +32,7 @@
    It is hidden with `display: none`, which keeps it out of the page's reading
    order while the link's aria-describedby still announces it. It shows while
    the term is hovered or focused and stays while the pointer is on the tooltip
-   itself. src/utils/glossaryClient.ts sets `data-tip` on the link: "closed"
+   itself. src/client/glossaryClient.ts sets `data-tip` on the link: "closed"
    after Escape, "open" after a first tap on a touch screen.
 
    The tooltip has no `top`, so it keeps its natural vertical position: as a

@@ -1,4 +1,4 @@
-// The photo picker in the submission form (src/components/photoField.ts),
+// The photo picker in the submission form (src/client/form/photoField.ts),
 // run against a fake DOM, canvas and image decoder: what the form is handed
 // to send, and when it is told to wait.
 import test from 'node:test';
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { FakeDocument, h, setGlobals } from './support/fake-dom.mjs';
 import { SPECS } from '../../services/submissions/lib.mjs';
 
-const { initPhotoField, MAX_BYTES } = await import('../../src/components/photoField.ts');
+const { initPhotoField, MAX_BYTES } = await import('../../src/client/form/photoField.ts');
 
 /** A stand-in for a File: only what the fake decoder below reads. */
 const file = (name, { width = 4000, height = 3000, bytes = 200_000, broken = false } = {}) => ({ name, width, height, bytes, broken });

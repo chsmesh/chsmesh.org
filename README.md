@@ -89,8 +89,8 @@ phone's home screen. Nothing is committed for this; `npm run build` writes it:
 | --- | --- |
 | Service worker, `/sw.js` | Written into `dist/` when the build finishes by `src/integrations/offline.ts`, from the worker in `src/sw/service-worker.js` |
 | Web app manifest | `public/manifest.webmanifest` |
-| App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/utils/appIcons.ts`) |
-| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/utils/offlineClient.ts` |
+| App icons, `/icons/*.png` | Drawn at build time from the favicon mark (`src/build/appIcons.ts`) |
+| "Available offline" badge and offline banner | `src/components/OfflineIndicator.astro` and `Layout.astro`, driven by `src/client/offlineClient.ts` |
 | Page for a URL that was never saved | `src/pages/offline.astro`, copy in `src/content/global/offline.md` |
 
 How it behaves:
@@ -121,7 +121,7 @@ How it behaves:
   unavailable while the browser is offline. `/status/` shows an offline
   notice in place of its numbers and loads them once the connection is back;
   it never gets the "Available offline" badge (`LIVE_ONLY` in
-  `src/utils/offlineClient.ts`).
+  `src/client/offlineClient.ts`).
 
 A new page is saved automatically. To keep one out of the install download,
 add it to `NOT_PRECACHED` in `src/integrations/offline.ts`.
@@ -163,7 +163,7 @@ home page's `pageTitle` does, is used as written.
 Each guide and meetup gets its own share card, so a link pasted into Discord,
 Signal or Facebook shows the guide's title, difficulty and category, or the
 meetup's title, date and time (Charleston time) and venue. The cards are drawn
-at build time by `src/utils/ogImage.ts` (Satori for layout, the WebAssembly
+at build time by `src/build/ogImage.ts` (Satori for layout, the WebAssembly
 build of resvg for the PNG) with the Inter font from `@fontsource/inter`, all
 read from `node_modules`, so the build fetches nothing. Apps cache a share
 image by its URL, so each `og:image` URL ends in a `?v=` fingerprint of the
@@ -328,7 +328,7 @@ submission form save) is read as exactly that moment. A date on its own
 }
 ```
 The first mention of each term or alias in a guide links to its entry
-automatically (`src/utils/rehypeGlossaryLinks.ts`), with the short definition
+automatically (`src/build/rehypeGlossaryLinks.ts`), with the short definition
 as a hover tooltip. Matching ignores case (except for an alias written in all capitals, which
 must match exactly) and accepts a plural "s"; headings, code and existing links
 are skipped. A file name starting with `_` is treated as a draft. Restart `npm run dev` after editing the
@@ -363,7 +363,7 @@ of the form `#<file name>` sends the visitor to another problem. The schema runs
 build fail when a step leads to an id that does not exist, a path loops, or a
 step cannot be reached. Without JavaScript the page lists every step in file
 order with the answers as links between them; the script in
-`src/utils/troubleshooterClient.ts` narrows that to one step at a time. The
+`src/client/troubleshooterClient.ts` narrows that to one step at a time. The
 labels around the steps are in `src/content/global/troubleshooting.md`.
 
 ## Deployment
@@ -442,7 +442,7 @@ Related behaviours worth knowing:
 
 ### Analytics
 
-`src/utils/analytics.ts` loads the cookieless Umami tracker from the layout.
+`src/client/analytics.ts` loads the cookieless Umami tracker from the layout.
 It loads only on `chsmesh.org` (so local dev and previews stay out of the
 stats), and is skipped entirely for visitors who send Do Not Track or Global
 Privacy Control. Besides page views it records three events:

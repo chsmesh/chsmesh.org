@@ -6,10 +6,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entry, setContent } from './support/astro-content.mjs';
 import { formatMeetupDateTime } from '../../src/utils/meetupDates.ts';
-import { shareCardVersion } from '../../src/utils/ogImage.ts';
+import { shareCardVersion } from '../../src/build/ogImage.ts';
 
 const { createLabelMap, getTaxonomyData, getTaxonomyLabels } = await import('../../src/utils/taxonomy.ts');
-const { guideShareCard, meetupShareCard } = await import('../../src/utils/shareCards.ts');
+const { guideShareCard, meetupShareCard } = await import('../../src/build/shareCards.ts');
 const { getCtaClass } = await import('../../src/utils/cta.ts');
 
 const TAXONOMY = {

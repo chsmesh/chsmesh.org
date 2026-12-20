@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { precacheList, precachePages, referencedFiles, retiredServiceWorkerSource, serviceWorkerSource } from '../../src/integrations/offline.ts';
-import { APP_ICONS, MARK, renderAppIcon } from '../../src/utils/appIcons.ts';
+import { APP_ICONS, MARK, renderAppIcon } from '../../src/build/appIcons.ts';
 import { appIconHref } from '../../src/utils/appIconPaths.ts';
 import { pngSize } from '../png.mjs';
 

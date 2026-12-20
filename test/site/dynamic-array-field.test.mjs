@@ -1,10 +1,10 @@
 // The "add another" lists in the submission form
-// (src/components/dynamicArrayField.ts), against a fake DOM.
+// (src/client/form/dynamicArrayField.ts), against a fake DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, h, setGlobals } from './support/fake-dom.mjs';
 
-const { initDynamicArrayFields } = await import('../../src/components/dynamicArrayField.ts');
+const { initDynamicArrayFields } = await import('../../src/client/form/dynamicArrayField.ts');
 
 const LINKS = {
   name: 'links',

@@ -2,7 +2,7 @@
 // per page however many forms it renders, so initSubmissionForms() walks
 // every `<script type="application/json" data-form-config>` data block and
 // sets up the form each one describes.
-import { track } from '../utils/analytics.ts';
+import { track } from '../analytics.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
 import { initFormTurnstile, TOKEN_FIELD } from './formTurnstile.ts';
 import { initPhotoField, type PhotoField } from './photoField.ts';
@@ -15,7 +15,7 @@ import {
   UNEXPECTED_MESSAGE,
   UNREACHABLE_MESSAGE,
 } from './submissionPayload.ts';
-import type { FormConfig } from './formContract.ts';
+import type { FormConfig } from '../../utils/formContract.ts';
 
 // A failure with a message written for the person submitting. `discord`
 // adds a link to the Discord server: for failures that trying again will

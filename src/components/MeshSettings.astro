@@ -3,7 +3,7 @@
 // with its QR code. Everything comes from src/content/global/mesh.md, so the
 // guides that show it (`meshSettings: true`) never restate a setting.
 import { getGlobal } from '../utils/global';
-import { qrPath } from '../utils/qr.ts';
+import { qrPath } from '../build/qr.ts';
 
 const mesh = await getGlobal('mesh', 'mesh');
 const qr = qrPath(mesh.share.url);
@@ -13,7 +13,7 @@ const reviewed = mesh.reviewed?.toLocaleDateString('en-US', {
   day: 'numeric',
   timeZone: 'UTC',
 });
-// The copy buttons. Shown by src/utils/copyClient.ts where the browser can
+// The copy buttons. Shown by src/client/copyClient.ts where the browser can
 // copy; left out of print and the PDFs.
 const COPY_KEY = 'Copy key';
 const COPY_LINK = 'Copy link';
@@ -121,7 +121,7 @@ const COPY_FAILED = 'Could not copy';
 </aside>
 
 <script>
-  import { setUpCopyButtons } from '../utils/copyClient.ts';
+  import { setUpCopyButtons } from '../client/copyClient.ts';
 
   setUpCopyButtons();
 </script>

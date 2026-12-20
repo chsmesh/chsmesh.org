@@ -142,7 +142,7 @@ Prioritise in this order.
 **Repo conventions that cause bugs** (`.github/copilot-instructions.md` is
 the source)
 - Internal links without a trailing `/` (`trailingSlash: 'always'`).
-- A rehype plugin added anywhere but `src/utils/rehypePlugins.ts`.
+- A rehype plugin added anywhere but `src/build/rehypePlugins.ts`.
 - Whitespace-sensitive templates broken by assuming `compressHTML` strips it.
 - Print: a screen-only element without `no-print`.
 - A new dependency in a service (they have none on purpose), or one added to

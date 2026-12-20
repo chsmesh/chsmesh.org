@@ -23,7 +23,7 @@ const siteUrl = Astro.site ?? Astro.url.origin;
 
 // Sort and filter. The next three upcoming meetups are shown. Three more are
 // rendered hidden as spares: the page is only rebuilt on a merge, so
-// src/utils/meetupStatusClient.ts hides a meetup once it has ended and
+// src/client/meetupStatusClient.ts hides a meetup once it has ended and
 // brings the next one in.
 const MEETUP_SLOTS = 3;
 const nowMs = Date.now();

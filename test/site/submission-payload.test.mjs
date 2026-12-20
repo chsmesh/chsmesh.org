@@ -1,12 +1,12 @@
 // How SubmissionForm.astro turns typed values into what it sends
-// (src/components/submissionPayload.ts), using the real form configs.
+// (src/client/form/submissionPayload.ts), using the real form configs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { applyPayloadRules, applyTransformRules, formValues, rejectionMessage, OFFLINE_MESSAGE } = await import(
-  '../../src/components/submissionPayload.ts'
+  '../../src/client/form/submissionPayload.ts'
 );
-const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/components/formConfigs.ts');
+const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/formConfigs.ts');
 
 /** What one form sends for the given typed values, before the timestamp and token. */
 function payloadFor(config, entries, now = new Date('2026-03-04T05:06:07Z')) {
