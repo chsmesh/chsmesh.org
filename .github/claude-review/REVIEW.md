@@ -78,12 +78,13 @@ Prioritise in this order.
   location that skips the raw-path check or the per-client and total rate
   limits. A change that serves hidden files or `.git`.
 - Submissions service: a public endpoint is the attack surface. Input not
-  validated by `validate()`/`SPECS` in `lib.mjs`; a body read without the size
-  cap; Turnstile, honeypot or rate limiting bypassed on a path; user text put
-  into YAML, Markdown, a PR body or a Discord message without the escaping the
-  existing helpers do; a branch or file path built from user input outside
-  `slugify()`/`workflowBranch()`; an uploaded image not rebuilt by
-  `images.mjs` (metadata such as EXIF/GPS reaching the repository).
+  validated by `validate()`/`SPECS` (`validate.mjs`, `specs.mjs`); a body read
+  without the size cap; Turnstile, honeypot or rate limiting bypassed on a
+  path; user text put into YAML, Markdown, a PR body or a Discord message
+  without the escaping the existing helpers do; a branch or file path built
+  from user input outside `slugify()`/`workflowBranch()`; an uploaded image
+  not rebuilt by `images.mjs` (metadata such as EXIF/GPS reaching the
+  repository).
 - Contact details (the submitter's email) or anything else private reaching
   the pull request, the repository, logs or the client. A street address
   field on any form, or relay-host details below neighborhood level
@@ -121,7 +122,7 @@ Prioritise in this order.
 - A new or changed content field needs all three: the zod schema in
   `src/content.config.ts`, the CMS field in `public/admin/config.yml`, and the
   content files (plus the submission `SPECS` in
-  `services/submissions/lib.mjs` if the form collects it).
+  `services/submissions/specs.mjs` if the form collects it).
 - Navigation is `src/content/global/navigation.md`; the footer is
   `footer.md`. A change to one that was meant for both.
 - Labels hand-written in a component instead of `getTaxonomyLabels()`; page

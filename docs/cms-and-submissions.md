@@ -211,7 +211,7 @@ Three layers reduce spam before it reaches the queue:
    most 20 pull requests an hour, and it stops accepting content submissions
    while 25 are still open and waiting for review, answering 503 until the
    queue is worked down. Both numbers are constants at the top of
-   `services/submissions/server.mjs`.
+   `services/submissions/submit.mjs`.
 2. **A honeypot field.** Bots that fill every input are dropped silently.
    A relay host offer that trips it is still delivered, titled
    "Possible spam", because nothing else would record it.
@@ -225,7 +225,11 @@ The site remains fully static. nginx serves the built HTML and proxies a
 single path prefix, `/api/`, to two small Node services on the same Docker
 network. The submissions service handles form submissions and the GitHub
 sign-in for the CMS. It has no dependencies beyond Node 22 and lives in
-`services/submissions/`. The status service (`services/status/`) answers
+`services/submissions/`: `server.mjs` reads the settings and routes,
+`submit.mjs` and `oauth.mjs` handle the two route families, `github.mjs`,
+`discord.mjs` and `turnstile.mjs` talk to those services, and `specs.mjs`
+(what each form may send) and `validate.mjs` check every payload. `lib.mjs`
+re-exports the pure helpers for the tests. The status service (`services/status/`) answers
 `/api/status/` for the Network Status page and is covered in
 [status.md](status.md).
 
@@ -332,7 +336,7 @@ ever on a public address, add it with `set_real_ip_from` in `nginx.conf`.
 - `location ^~ /api/submit/build` is the same proxy with a 13 MB body limit
   and a 60 second timeout, because build submissions carry their photos
   base64-encoded in the JSON body. The service enforces the same limit
-  (`maxBodyBytes` on the `build` kind in `services/submissions/lib.mjs`);
+  (`maxBodyBytes` on the `build` kind in `services/submissions/specs.mjs`);
   change the two together. Uploads are buffered in the nginx container's
   `/tmp` tmpfs.
 - `location ^~ /admin/` serves the CMS with `Cache-Control: no-store` and

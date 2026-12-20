@@ -1,0 +1,287 @@
+// The service's focused modules, tested directly: what lib.mjs re-exports,
+// what the image ships, and the parts http.test.mjs only reaches through a
+// whole request (the HTTP helpers, the upstream clients, the route pieces).
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+
+import * as lib from '../../services/submissions/lib.mjs';
+import * as timeZone from '../../services/submissions/time-zone.mjs';
+import * as util from '../../services/submissions/util.mjs';
+import * as specs from '../../services/submissions/specs.mjs';
+import * as validation from '../../services/submissions/validate.mjs';
+import * as contentFile from '../../services/submissions/content-file.mjs';
+import * as pullRequest from '../../services/submissions/pull-request.mjs';
+import * as discord from '../../services/submissions/discord.mjs';
+import * as turnstile from '../../services/submissions/turnstile.mjs';
+import * as request from '../../services/submissions/request.mjs';
+import { send, readJson, clientIp, UPSTREAM_TIMEOUT_MS } from '../../services/submissions/http.mjs';
+import { createGitHub, GITHUB_API } from '../../services/submissions/github.mjs';
+import { createOAuthHandlers, parseCookies, CALLBACK_JS } from '../../services/submissions/oauth.mjs';
+import { createSubmitHandler } from '../../services/submissions/submit.mjs';
+
+const SERVICE = fileURLToPath(new URL('../../services/submissions/', import.meta.url));
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const quietLog = () => {
+  const lines = [];
+  return { lines, log: Object.fromEntries(['log', 'warn', 'error'].map((level) => [level, (line) => lines.push(`${level}: ${line}`)])) };
+};
+const noFetch = async (url) => {
+  throw new Error(`unexpected outbound call: ${url}`);
+};
+
+/** A stand-in for http.ServerResponse that records what send() wrote. */
+function fakeResponse() {
+  return {
+    headersSent: false,
+    writeHead(status, headers) {
+      this.status = status;
+      this.headers = headers;
+      this.headersSent = true;
+    },
+    end(body = '') {
+      this.body = String(body);
+    },
+  };
+}
+
+test('lib.mjs re-exports every helper from the module that owns it', () => {
+  const owners = [timeZone, util, specs, validation, contentFile, pullRequest, discord, turnstile, request];
+  const expected = [
+    'SITE_TIME_ZONE', 'zonedDate', 'zonedDateTime', 'inTimeZone', 'zoneOffsetMinutes',
+    'isPlainObject', 'SPECS', 'KINDS', 'CONTACT_KINDS', 'HONEYPOT_FIELD', 'trippedHoneypot', 'validate',
+    'slugify', 'yamlLines', 'renderMarkdown', 'buildFile',
+    'CMS_LABEL_PREFIX', 'SUBMISSION_STATUS', 'workflowBranch', 'pullRequestLabels', 'summarise', 'pullRequestBody',
+    'submissionNotice', 'contactNotice', 'turnstileVerdict', 'parseRequestTarget', 'rateLimitKey', 'createRateLimiter',
+  ];
+  assert.deepEqual(Object.keys(lib).sort(), [...expected].sort());
+  for (const name of expected) {
+    const owner = owners.find((module) => Object.hasOwn(module, name));
+    assert.ok(owner, `${name} has an owning module`);
+    assert.equal(lib[name], owner[name], `lib.${name} is the owning module's export`);
+  }
+});
+
+test('the image copies every module server.mjs loads, and the runtime never loads lib.mjs', () => {
+  const loaded = new Set();
+  const visit = (file) => {
+    if (loaded.has(file)) return;
+    loaded.add(file);
+    const source = fs.readFileSync(path.join(SERVICE, file), 'utf8');
+    for (const match of source.matchAll(/^(?:import|export)\s[^;]*?from\s+'\.\/([^']+)';/gm)) visit(match[1]);
+  };
+  visit('server.mjs');
+
+  const copy = fs.readFileSync(path.join(SERVICE, 'Dockerfile'), 'utf8').match(/^COPY (.+) \.\/$/m);
+  assert.ok(copy, 'the Dockerfile has one COPY line into the work directory');
+  const copied = new Set(copy[1].split(/\s+/));
+  for (const file of loaded) assert.ok(copied.has(file), `the Dockerfile must COPY ${file}`);
+  for (const file of copied) assert.ok(fs.existsSync(path.join(SERVICE, file)), `the Dockerfile copies ${file}, which does not exist`);
+  assert.ok(!loaded.has('lib.mjs'), 'lib.mjs is the tests\' import surface; the service imports the focused modules');
+  assert.ok(loaded.has('time-zone.mjs') && loaded.has('images.mjs'));
+});
+
+test('util: plain objects and byte sizes', () => {
+  assert.equal(util.isPlainObject({}), true);
+  for (const value of [null, [], 'x', 1, undefined]) assert.equal(util.isPlainObject(value), false);
+  assert.equal(util.formatBytes(1536), '2 kB');
+  assert.equal(util.formatBytes(1.5 * 1024 * 1024), '1.5 MB');
+  assert.equal(util.formatBytes(1024 * 1024), '1 MB');
+});
+
+test('validate: the named length limits sit exactly where they did', () => {
+  const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
+  const errorsFor = (extra) => validation.validate('resource', resource(extra)).errors;
+
+  const local = 'a'.repeat(254 - '@b.example'.length);
+  assert.deepEqual(errorsFor({ submitterEmail: `${local}@b.example` }), []);
+  assert.deepEqual(errorsFor({ submitterEmail: `a${local}@b.example` }), ['submitterEmail must be an email address']);
+
+  const url = (length) => `https://e.example/${'a'.repeat(length - 'https://e.example/'.length)}`;
+  assert.deepEqual(errorsFor({ image: url(2000) }), []);
+  assert.deepEqual(errorsFor({ image: url(2001) }), ['image must be an http(s) URL']);
+  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: url(2001) }] }), ['links[0].url must be an http(s) URL']);
+
+  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(80), url: 'https://e.example' }] }), []);
+  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(81), url: 'https://e.example' }] }), ['links[0].label is required (max 80 characters)']);
+  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: 'https://e.example', type: 'shop' }] }), ['links[0].type is invalid']);
+  assert.deepEqual(validation.validate('resource', resource({ links: [{ label: 'x', url: 'https://e.example', type: 'docs' }] })).data.links, [
+    { label: 'x', url: 'https://e.example', type: 'docs' },
+  ]);
+});
+
+test('validate: every photo is checked and reported in order, and only good ones are kept', () => {
+  const { errors } = validation.validate('build', {
+    title: 'T',
+    builder: 'B',
+    description: 'D',
+    submitterEmail: 'a@b.example',
+    photos: [{ data: 'not base64!' }, {}, { data: Buffer.from('GIF89a....').toString('base64') }],
+  });
+  assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
+});
+
+test('http: send answers JSON or HTML, never cached, with an exact length', () => {
+  const res = fakeResponse();
+  send(res, 201, { ok: true, note: 'é' }, { allow: 'POST' });
+  assert.equal(res.status, 201);
+  assert.equal(res.headers['content-type'], 'application/json; charset=utf-8');
+  assert.equal(res.headers['cache-control'], 'no-store');
+  assert.equal(res.headers.allow, 'POST');
+  assert.equal(res.headers['content-length'], Buffer.byteLength(res.body));
+  assert.deepEqual(JSON.parse(res.body), { ok: true, note: 'é' });
+
+  const page = fakeResponse();
+  send(page, 200, '<p>hi</p>');
+  assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
+  assert.equal(page.body, '<p>hi</p>');
+});
+
+test('http: readJson parses, treats an empty body as {}, and refuses bad or oversized bodies', async () => {
+  const body = (...chunks) => Readable.from(chunks.map((chunk) => Buffer.from(chunk)));
+  assert.deepEqual(await readJson(body('{"a":', '1}'), 100), { a: 1 });
+  assert.deepEqual(await readJson(body(), 100), {});
+  await assert.rejects(readJson(body('{nope'), 100), { status: 400, message: 'body is not valid JSON' });
+  await assert.rejects(readJson(body('x'.repeat(60), 'x'.repeat(60)), 100), { status: 413, message: 'payload too large' });
+});
+
+test('http: the client is the address nginx reports, else the socket', () => {
+  assert.equal(clientIp({ headers: { 'x-real-ip': '203.0.113.9' }, socket: { remoteAddress: '127.0.0.1' } }), '203.0.113.9');
+  assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');
+  assert.equal(clientIp({ headers: {}, socket: {} }), 'unknown');
+  assert.equal(UPSTREAM_TIMEOUT_MS, 15_000);
+});
+
+test('github: requests carry the token and API version; a missing GET is null and a failure has a status', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('/missing')) return json({ message: 'Not Found' }, 404);
+    if (url.endsWith('/broken')) return new Response('x'.repeat(500), { status: 500 });
+    return json({ ok: 1 });
+  };
+  const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', hasContact: true, fetch, log: quietLog().log });
+
+  assert.deepEqual(await gh.request('/repos/o/r/thing', { method: 'POST', body: { a: 1 } }), { ok: 1 });
+  assert.equal(calls[0].url, `${GITHUB_API}/repos/o/r/thing`);
+  assert.equal(calls[0].init.headers.authorization, 'Bearer secret-token');
+  assert.equal(calls[0].init.headers['x-github-api-version'], '2022-11-28');
+  assert.equal(calls[0].init.headers['content-type'], 'application/json');
+  assert.equal(calls[0].init.body, '{"a":1}');
+
+  assert.equal(await gh.request('/missing'), null);
+  await assert.rejects(gh.request('/missing', { method: 'DELETE' }), { status: 404 });
+  const error = await gh.request('/broken').catch((caught) => caught);
+  assert.equal(error.status, 500);
+  assert.ok(error.message.length < 400, 'the upstream body is truncated in the message');
+});
+
+test('github: only pull requests titled by this service count toward the review queue', async () => {
+  let listed;
+  const fetch = async (url) => {
+    listed = url;
+    return json([{ title: 'Guide submission: A' }, { title: 'Build submission: B' }, { title: 'fix: typo' }, { title: 'Relay host offer submission: C' }, {}]);
+  };
+  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'release/x', hasContact: false, fetch, log: quietLog().log });
+  assert.equal(await gh.openSubmissionCount(), 2);
+  assert.equal(listed, `${GITHUB_API}/repos/o/r/pulls?state=open&base=release%2Fx&per_page=100`);
+
+  const broken = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', hasContact: false, fetch: async () => json({ message: 'nope' }), log: quietLog().log });
+  await assert.rejects(broken.openSubmissionCount(), /could not list open pull requests/);
+});
+
+test('turnstile: no secret lets everything through; a bad token or an unreachable Cloudflare does not', async () => {
+  const open = turnstile.createTurnstileVerifier({ secret: '', siteOrigin: 'https://e.example', fetch: noFetch, log: quietLog().log });
+  assert.equal(await open(undefined, '1.2.3.4', 'guide'), true);
+
+  const { lines, log } = quietLog();
+  const verify = turnstile.createTurnstileVerifier({ secret: 's', siteOrigin: 'https://e.example', fetch: noFetch, log });
+  assert.equal(await verify('x'.repeat(2049), '1.2.3.4', 'guide'), false, 'longer than Cloudflare issues');
+  assert.equal(await verify('', '1.2.3.4', 'guide'), false);
+  assert.equal(await verify('token', '1.2.3.4', 'guide'), false, 'a failed siteverify call fails closed');
+  assert.ok(lines.some((line) => line.startsWith('error: Turnstile: siteverify request failed')));
+
+  let sent;
+  const good = turnstile.createTurnstileVerifier({
+    secret: 's',
+    siteOrigin: 'https://e.example',
+    fetch: async (url, init) => {
+      sent = { url, body: JSON.parse(init.body) };
+      return json({ success: true, hostname: 'e.example', action: 'submit-meetup' });
+    },
+    log,
+  });
+  assert.equal(await good('x'.repeat(2048), '1.2.3.4', 'meetup'), true);
+  assert.equal(sent.url, turnstile.SITEVERIFY_URL);
+  assert.deepEqual(sent.body, { secret: 's', response: 'x'.repeat(2048), remoteip: '1.2.3.4' });
+  assert.equal(await good('token', '1.2.3.4', 'guide'), false, 'a token for another form is refused');
+});
+
+test('discord: no webhook means no notice; a refused contact offer throws', async () => {
+  const none = discord.createDiscordNotifier({ webhookUrl: '', fetch: noFetch, log: quietLog().log });
+  assert.equal(await none.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
+
+  const { lines, log } = quietLog();
+  const posts = [];
+  const refusing = discord.createDiscordNotifier({
+    webhookUrl: 'https://discord.test/hook',
+    fetch: async (url, init) => {
+      posts.push({ url, body: JSON.parse(init.body) });
+      return new Response(null, { status: 429 });
+    },
+    log,
+  });
+  assert.equal(await refusing.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
+  assert.ok(lines.includes('error: Discord webhook responded 429'));
+  await assert.rejects(refusing.notifyContact('host', { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' }), /Discord webhook responded 429/);
+  assert.deepEqual(posts.map((post) => post.url), ['https://discord.test/hook', 'https://discord.test/hook']);
+  assert.deepEqual(posts[1].body.allowed_mentions, { parse: [] });
+});
+
+test('oauth: cookies parse leniently and the callback script is self-contained', () => {
+  assert.deepEqual(parseCookies('a=1; chsmesh_oauth_state=abc=def; bad=%E0%A4%A; =x; empty='), { a: '1', chsmesh_oauth_state: 'abc=def', bad: '%E0%A4%A' });
+  assert.deepEqual(parseCookies(), {});
+  assert.match(CALLBACK_JS, /event\.origin !== origin/);
+  assert.doesNotMatch(CALLBACK_JS, /postMessage\([^)]*'\*'\)/, 'the token is never posted to any origin');
+});
+
+test('oauth: sign-in stays off until it is configured, and starts at GitHub when it is', () => {
+  const url = new URL('http://localhost/api/auth');
+  const off = createOAuthHandlers({ siteOrigin: '', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo' }, { fetch: noFetch });
+  const res = fakeResponse();
+  off.start({}, res, url);
+  assert.equal(res.status, 503);
+
+  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo' }, { fetch: noFetch });
+  const started = fakeResponse();
+  on.start({}, started, url);
+  assert.equal(started.status, 302);
+  const location = new URL(started.headers.location);
+  assert.equal(`${location.origin}${location.pathname}`, 'https://github.com/login/oauth/authorize');
+  assert.equal(location.searchParams.get('redirect_uri'), 'https://e.example/api/auth/callback');
+  assert.match(started.headers['set-cookie'], /^chsmesh_oauth_state=[0-9a-f]{32}; Path=\/api\/auth; Max-Age=600; HttpOnly; Secure; SameSite=Lax$/);
+});
+
+test('submit: requests that cannot be a submission are answered before any slot, body or upstream call', async () => {
+  const config = { siteOrigin: 'https://e.example', githubToken: 't', discordWebhookUrl: '' };
+  const unused = new Proxy({}, { get: (_, name) => () => assert.fail(`unexpected call to ${String(name)}`) });
+  const submit = createSubmitHandler(config, { github: unused, discord: unused, verifyTurnstile: unused, log: quietLog().log, now: Date.now });
+  try {
+    const answer = async (req, kind) => {
+      const res = fakeResponse();
+      await submit.handle({ headers: {}, socket: {}, ...req }, res, kind);
+      return [res.status, JSON.parse(res.body), res.headers.allow];
+    };
+    assert.deepEqual(await answer({ method: 'POST' }, 'node'), [404, { ok: false, error: 'unknown submission kind' }, undefined]);
+    assert.deepEqual(await answer({ method: 'GET' }, 'guide'), [405, { ok: false, error: 'method not allowed' }, 'POST']);
+    assert.deepEqual(await answer({ method: 'POST', headers: { origin: 'https://evil.example' } }, 'guide'), [403, { ok: false, error: 'cross-origin submissions are not accepted' }, undefined]);
+    assert.deepEqual(await answer({ method: 'POST' }, 'host'), [503, { ok: false, error: 'submissions are temporarily unavailable' }, undefined]);
+  } finally {
+    submit.stop();
+  }
+});

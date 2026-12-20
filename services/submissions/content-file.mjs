@@ -1,0 +1,164 @@
+// The repository file for an accepted submission: its slug, and the markdown
+// with YAML front matter the Astro content collections expect. Pure, no I/O.
+
+import { isPlainObject } from './util.mjs';
+
+const SLUG_MAX = 60;
+
+export function slugify(input) {
+  return String(input)
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, SLUG_MAX)
+    .replace(/-+$/g, '') || 'submission';
+}
+
+// ---------------------------------------------------------------------------
+// Serialisation. A tiny YAML emitter is enough: keys are ours, strings are
+// written as JSON strings (valid YAML double-quoted scalars), and only the
+// shapes the content schemas use (scalars, lists, objects) are supported.
+
+function scalar(value) {
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  throw new TypeError(`Unsupported YAML scalar: ${typeof value}`);
+}
+
+export function yamlLines(value, indent = 0) {
+  const pad = '  '.repeat(indent);
+  const lines = [];
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (isPlainObject(item)) {
+        const inner = yamlLines(item, indent + 1);
+        lines.push(`${pad}- ${inner[0].trimStart()}`, ...inner.slice(1));
+      } else if (Array.isArray(item)) {
+        throw new TypeError('Nested lists are not supported');
+      } else {
+        lines.push(`${pad}- ${scalar(item)}`);
+      }
+    }
+    return lines;
+  }
+  for (const [key, item] of Object.entries(value)) {
+    if (item === undefined || item === null) continue;
+    if (Array.isArray(item)) {
+      if (item.length === 0) lines.push(`${pad}${key}: []`);
+      else lines.push(`${pad}${key}:`, ...yamlLines(item, indent + 1));
+    } else if (isPlainObject(item)) {
+      lines.push(`${pad}${key}:`, ...yamlLines(item, indent + 1));
+    } else {
+      lines.push(`${pad}${key}: ${scalar(item)}`);
+    }
+  }
+  return lines;
+}
+
+export function renderMarkdown(frontmatter, body = '') {
+  const trimmed = body.replace(/\r\n/g, '\n').trim();
+  return `---\n${yamlLines(frontmatter).join('\n')}\n---\n${trimmed ? `\n${trimmed}\n` : ''}`;
+}
+
+/**
+ * Build the repository file for a validated submission.
+ * `today` is an ISO date (YYYY-MM-DD) injected by the caller for testability.
+ */
+export function buildFile(kind, data, { slug, today }) {
+  switch (kind) {
+    case 'guide':
+      return {
+        path: `src/content/guides/${slug}.md`,
+        title: data.title,
+        content: renderMarkdown(
+          {
+            title: data.title,
+            description: data.description,
+            difficulty: data.difficulty,
+            category: data.category,
+            order: 999,
+            prerequisites: data.prerequisites ?? [],
+            lastUpdated: today,
+            author: data.author,
+          },
+          data.content
+        ),
+      };
+    case 'meetup':
+      return {
+        path: `src/content/meetups/${slug}.md`,
+        title: data.title,
+        content: renderMarkdown(
+          {
+            title: data.title,
+            date: data.date,
+            endDate: data.endDate,
+            location: data.location,
+            address: data.address,
+            description: data.description,
+            featured: false,
+            rsvpLink: data.rsvpLink,
+            coordinates: data.coordinates,
+            maxAttendees: data.maxAttendees,
+          },
+          data.content ?? data.description
+        ),
+      };
+    case 'resource':
+      return {
+        path: `src/content/resources/${slug}.md`,
+        title: data.title,
+        content: renderMarkdown(
+          {
+            title: data.title,
+            description: data.description,
+            category: data.category,
+            order: 999,
+            featured: false,
+            links: data.links ?? [],
+            priceRange: data.priceRange,
+            pros: data.pros ?? [],
+            cons: data.cons ?? [],
+            image: data.image,
+          },
+          data.content ?? data.description
+        ),
+      };
+    case 'build': {
+      // Photos sit flat in the collection's media folder, named after the
+      // entry, and are referenced relative to the entry file: the shape the
+      // CMS writes for its own uploads (see `builds` in public/admin/config.yml)
+      // and the one Astro's image() schema helper resolves.
+      const photos = (data.photos ?? []).map((photo, index) => ({
+        name: `${slug}-${index + 1}.${photo.ext}`,
+        alt: photo.alt ?? `${data.title}, photo ${index + 1}`,
+        bytes: photo.bytes,
+      }));
+      return {
+        path: `src/content/builds/${slug}.md`,
+        title: data.title,
+        content: renderMarkdown(
+          {
+            title: data.title,
+            builder: data.builder,
+            description: data.description,
+            date: today,
+            featured: false,
+            photos: photos.map((photo) => ({ image: `../../assets/builds/${photo.name}`, alt: photo.alt })),
+            hardware: (data.hardware ?? []).map((name) => ({ name })),
+            area: data.area,
+            nodeName: data.nodeName,
+            mapLink: data.mapLink,
+          },
+          data.content
+        ),
+        attachments: photos.map((photo) => ({ path: `src/assets/builds/${photo.name}`, bytes: photo.bytes })),
+      };
+    }
+    default:
+      throw new Error(`Unknown submission kind ${kind}`);
+  }
+}

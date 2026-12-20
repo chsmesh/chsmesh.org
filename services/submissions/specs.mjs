@@ -1,0 +1,140 @@
+// What each public form may send: the field specs for every submission kind,
+// which kinds become pull requests and which are only forwarded, and the
+// honeypot trap field. Data only; validate.mjs applies the specs.
+
+import { SITE_TIME_ZONE } from './time-zone.mjs';
+import { isPlainObject } from './util.mjs';
+
+// ---------------------------------------------------------------------------
+// Field specs. Each kind lists the fields the public form sends; anything not
+// listed is dropped, so a submitter cannot smuggle extra front matter in.
+
+const string = (max = 200, extra = {}) => ({ type: 'string', max, ...extra });
+const text = (max = 20000, extra = {}) => ({ type: 'string', max, ...extra });
+const number = (min, max, extra = {}) => ({ type: 'number', min, max, ...extra });
+const oneOf = (values, extra = {}) => ({ type: 'enum', values, ...extra });
+const stringList = (maxItems = 20, maxLen = 200, extra = {}) => ({ type: 'stringList', maxItems, maxLen, ...extra });
+
+export const SPECS = {
+  guide: {
+    label: 'Guide',
+    collection: 'guides',
+    fields: {
+      title: string(120, { required: true }),
+      description: text(500, { required: true }),
+      content: text(60000, { required: true }),
+      category: oneOf(['getting-started', 'hardware', 'software', 'network', 'troubleshooting'], { required: true }),
+      difficulty: oneOf(['beginner', 'intermediate', 'advanced'], { required: true }),
+      author: string(80),
+      prerequisites: stringList(10, 200),
+      submitterEmail: { type: 'email', required: true },
+    },
+  },
+  meetup: {
+    label: 'Meetup',
+    collection: 'meetups',
+    fields: {
+      title: string(120, { required: true }),
+      description: text(1000, { required: true }),
+      content: text(20000),
+      date: { type: 'datetime', timeZone: SITE_TIME_ZONE, required: true },
+      endDate: { type: 'datetime', timeZone: SITE_TIME_ZONE },
+      location: string(160, { required: true }),
+      address: string(200),
+      coordinates: { type: 'coords' },
+      rsvpLink: { type: 'url' },
+      maxAttendees: number(1, 100000, { integer: true }),
+      submitterEmail: { type: 'email', required: true },
+    },
+  },
+  resource: {
+    label: 'Resource',
+    collection: 'resources',
+    fields: {
+      title: string(120, { required: true }),
+      description: text(1000, { required: true }),
+      content: text(20000),
+      category: oneOf(['devices', 'accessories', 'software', 'firmware', 'community'], { required: true }),
+      priceRange: string(40),
+      links: { type: 'links', maxItems: 10 },
+      pros: stringList(15, 200),
+      cons: stringList(15, 200),
+      image: { type: 'url' },
+      submitterEmail: { type: 'email', required: true },
+    },
+  },
+  // A member's build for the gallery at /builds/. The only kind that carries
+  // files: photos arrive base64-encoded in the JSON body and are committed
+  // next to the entry, stripped of metadata (see images.mjs).
+  build: {
+    label: 'Build',
+    collection: 'builds',
+    // 6 photos x 1.5 MB, base64-encoded (x 4/3), plus the text fields. Keep in
+    // step with client_max_body_size for /api/submit/build in nginx.conf.
+    maxBodyBytes: 13 * 1024 * 1024,
+    fields: {
+      title: string(120, { required: true }),
+      builder: string(80, { required: true }),
+      description: text(500, { required: true }),
+      content: text(20000),
+      photos: { type: 'photos', minItems: 1, maxItems: 6, maxBytes: 1.5 * 1024 * 1024, maxDimension: 4096, maxAlt: 160, required: true },
+      hardware: stringList(20, 120),
+      area: string(120),
+      nodeName: string(80),
+      mapLink: { type: 'url' },
+      submitterEmail: { type: 'email', required: true },
+    },
+  },
+  // An offer to host a relay node, from the form on /relay-sites/. Contact
+  // only: it describes a private person's or organisation's property, so it
+  // is forwarded to the moderators' Discord channel and never written to the
+  // (public) repository. The form asks for a neighborhood, not an address.
+  host: {
+    label: 'Relay host offer',
+    contactOnly: true,
+    fields: {
+      name: string(80, { required: true }),
+      organization: string(120),
+      siteType: oneOf(['business', 'church', 'school', 'home', 'tower', 'other'], { required: true }),
+      area: string(120, { required: true }),
+      height: string(120),
+      power: oneOf(['outlet', 'none', 'unsure']),
+      // Capped so it fits one Discord embed field (1024) even after escaping
+      // a little markdown; Discord is the only copy of an offer.
+      notes: text(1000),
+      phone: string(40),
+      submitterEmail: { type: 'email', required: true },
+    },
+    // Order and headings of the Discord notice.
+    contactLabels: {
+      name: 'Name',
+      organization: 'Organization',
+      siteType: 'Kind of site',
+      area: 'Neighborhood',
+      height: 'Height',
+      power: 'Power at the site',
+      notes: 'Notes',
+      submitterEmail: 'Email',
+      phone: 'Phone',
+    },
+  },
+};
+
+// Kinds that become a content file and a pull request.
+export const KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].collection);
+/**
+ * Name of the form's trap field (SubmissionForm.astro renders it off-screen).
+ * People never see it; a bot that fills every input does. Deliberately not a
+ * word a browser or password manager would autofill: the field used to be
+ * called `website`, which they can, and a filled trap is dropped unseen.
+ */
+export const HONEYPOT_FIELD = 'extra_details';
+
+/** True when the payload filled the trap field. */
+export function trippedHoneypot(payload) {
+  const value = isPlainObject(payload) ? payload[HONEYPOT_FIELD] : undefined;
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+// Kinds that are only forwarded to the moderators; nothing is published.
+export const CONTACT_KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].contactOnly);

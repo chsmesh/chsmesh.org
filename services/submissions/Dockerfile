@@ -4,7 +4,7 @@
 FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
 WORKDIR /app
-COPY package.json server.mjs lib.mjs images.mjs time-zone.mjs ./
+COPY package.json server.mjs http.mjs submit.mjs github.mjs oauth.mjs discord.mjs turnstile.mjs request.mjs specs.mjs validate.mjs content-file.mjs pull-request.mjs util.mjs images.mjs time-zone.mjs ./
 
 ENV NODE_ENV=production \
     PORT=3000

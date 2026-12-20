@@ -71,6 +71,26 @@ function keepJpegSegment(marker, payload) {
   return false;
 }
 
+// RST0-RST7: markers with no length, which may appear inside scan data.
+const isRestartMarker = (marker) => marker >= 0xd0 && marker <= 0xd7;
+
+// SOF0-SOF15, the frame headers that carry the image size. 0xC4 (DHT), 0xC8
+// (reserved) and 0xCC (DAC) share the range but are not frame headers.
+const isFrameHeader = (marker) => marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+
+// Where the entropy-coded data that starts at `pos` ends: at the next real
+// marker, 0xFF followed by anything but a stuffed zero, a restart marker or
+// a fill byte.
+function entropyDataEnd(buf, pos) {
+  for (;;) {
+    pos = buf.indexOf(0xff, pos);
+    if (pos === -1 || pos + 1 >= buf.length) fail('is not a complete JPEG');
+    const next = buf[pos + 1];
+    if (next !== 0x00 && next !== 0xff && !isRestartMarker(next)) return pos;
+    pos += next === 0xff ? 1 : 2;
+  }
+}
+
 function sanitizeJpeg(buf) {
   const out = [buf.subarray(0, 2)];
   let pos = 2;
@@ -89,7 +109,7 @@ function sanitizeJpeg(buf) {
       out.push(buf.subarray(pos, pos + 2));
       break; // anything after EOI is dropped
     }
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+    if (marker === 0x01 || isRestartMarker(marker)) {
       out.push(buf.subarray(pos, pos + 2));
       pos += 2;
       continue;
@@ -99,8 +119,7 @@ function sanitizeJpeg(buf) {
     const end = pos + 2 + length;
     if (length < 2 || end > buf.length) fail('is not a complete JPEG');
     const payload = buf.subarray(pos + 4, end);
-    const isFrameHeader = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-    if (isFrameHeader) {
+    if (isFrameHeader(marker)) {
       if (payload.length < 5) fail('is not a complete JPEG');
       height = payload.readUInt16BE(1);
       width = payload.readUInt16BE(3);
@@ -109,17 +128,9 @@ function sanitizeJpeg(buf) {
     if (keepJpegSegment(marker, payload)) out.push(buf.subarray(pos, end));
     pos = end;
     if (marker === 0xda) {
-      // Entropy-coded data runs to the next real marker: 0xFF followed by
-      // anything but a stuffed zero, a restart marker or a fill byte.
       scans += 1;
       const start = pos;
-      for (;;) {
-        pos = buf.indexOf(0xff, pos);
-        if (pos === -1 || pos + 1 >= buf.length) fail('is not a complete JPEG');
-        const next = buf[pos + 1];
-        if (next !== 0x00 && next !== 0xff && !(next >= 0xd0 && next <= 0xd7)) break;
-        pos += next === 0xff ? 1 : 2;
-      }
+      pos = entropyDataEnd(buf, pos);
       out.push(buf.subarray(start, pos));
     }
   }
@@ -172,6 +183,21 @@ function sanitizePng(buf) {
 // ---------------------------------------------------------------------------
 // WebP
 
+// The frame size a lossy (VP8) bitstream decodes to, after checking its
+// start code.
+function vp8Size(data) {
+  if (data.length < 10 || data[3] !== 0x9d || data[4] !== 0x01 || data[5] !== 0x2a) fail('is not a complete WebP');
+  return [data.readUInt16LE(6) & 0x3fff, data.readUInt16LE(8) & 0x3fff];
+}
+
+// The frame size a lossless (VP8L) bitstream decodes to, after checking its
+// signature byte.
+function vp8lSize(data) {
+  if (data.length < 5 || data[0] !== 0x2f) fail('is not a complete WebP');
+  const bits = data.readUInt32LE(1);
+  return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+}
+
 function sanitizeWebp(buf) {
   const declaredEnd = Math.min(buf.length, 8 + buf.readUInt32LE(4));
   const out = [];
@@ -200,19 +226,10 @@ function sanitizeWebp(buf) {
       height = 1 + data.readUIntLE(7, 3);
       hasCanvas = true;
       out.push(padded);
-    } else if (type === 'VP8 ') {
-      if (length < 10 || data[3] !== 0x9d || data[4] !== 0x01 || data[5] !== 0x2a) fail('is not a complete WebP');
+    } else if (type === 'VP8 ' || type === 'VP8L') {
+      // One bitstream per still image.
       if (hasData) fail('is not a complete WebP');
-      frameWidth = data.readUInt16LE(6) & 0x3fff;
-      frameHeight = data.readUInt16LE(8) & 0x3fff;
-      hasData = true;
-      out.push(padded);
-    } else if (type === 'VP8L') {
-      if (length < 5 || data[0] !== 0x2f) fail('is not a complete WebP');
-      const bits = data.readUInt32LE(1);
-      if (hasData) fail('is not a complete WebP');
-      frameWidth = (bits & 0x3fff) + 1;
-      frameHeight = ((bits >>> 14) & 0x3fff) + 1;
+      [frameWidth, frameHeight] = type === 'VP8 ' ? vp8Size(data) : vp8lSize(data);
       hasData = true;
       out.push(padded);
     } else if (type === 'ALPH' || type === 'ICCP') {
