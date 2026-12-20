@@ -398,7 +398,9 @@ test('a topic filter longer than an MQTT string can carry is refused', () => {
   assert.equal(isValidTopicFilter('a'.repeat(0x10000)), false);
 });
 
-test('it pings every half keepalive and gives up on a broker silent for 1.5 keepalives', async (t) => {
+// The timeout turns a regression into a failure: if the subscriber gave up
+// early, the next awaited PINGREQ would never arrive and the test would hang.
+test('it pings every half keepalive and gives up on a broker silent for 1.5 keepalives', { timeout: 5_000 }, async (t) => {
   // A broker that accepts the login, then never answers a PINGREQ.
   let pings = 0;
   let pinged = () => {};
