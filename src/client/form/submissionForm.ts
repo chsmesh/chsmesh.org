@@ -16,7 +16,7 @@ import {
   UNEXPECTED_MESSAGE,
   UNREACHABLE_MESSAGE,
 } from './submissionPayload.ts';
-import type { FormConfig } from '../../utils/formContract.ts';
+import type { FormConfig, FormConfigBlock } from '../../utils/formContract.ts';
 
 // A failure with a message written for the person submitting. `discord`
 // adds a link to the Discord server: for failures that trying again will
@@ -236,19 +236,14 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
 /** Set up every submission form on the page from its JSON data block. */
 export function setUpSubmissionForms(): void {
   document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
-    let parsed;
+    // Written by the build (SubmissionForm.astro), which fills in every field.
+    let block: FormConfigBlock;
     try {
-      parsed = JSON.parse(node.textContent || '');
+      block = JSON.parse(node.textContent ?? '');
     } catch (error) {
       console.error('Invalid submission form config', node.getAttribute('data-form-id'), error);
       return;
     }
-    if (!parsed || !parsed.config) return;
-    initForm(
-      parsed.config,
-      parsed.submitUrl || '',
-      { siteKey: parsed.turnstileSiteKey || '', action: parsed.turnstileAction || '' },
-      typeof parsed.discordUrl === 'string' ? parsed.discordUrl : ''
-    );
+    initForm(block.config, block.submitUrl, { siteKey: block.turnstileSiteKey, action: block.turnstileAction }, block.discordUrl);
   });
 }

@@ -1,7 +1,7 @@
 ---
 import { getGlobal } from '../utils/global';
 import { getTaxonomyData } from '../utils/taxonomy';
-import { CONTROL_CLASS, type FormConfig, type FormField } from '../utils/formContract.ts';
+import { CONTROL_CLASS, type FormConfig, type FormConfigBlock, type FormField } from '../utils/formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -82,7 +82,7 @@ const formConfigJson = JSON.stringify({
   turnstileSiteKey,
   turnstileAction,
   discordUrl: site.links?.discord ?? '',
-}).replace(/</g, '\\u003c');
+} satisfies FormConfigBlock).replace(/</g, '\\u003c');
 ---
 
 <div class="card card-body">
