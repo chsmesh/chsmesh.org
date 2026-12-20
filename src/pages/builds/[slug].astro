@@ -16,7 +16,7 @@ export async function getStaticPaths() {
 const { build } = Astro.props;
 const { Content } = await render(build);
 const { title, builder, description, date, area, nodeName, mapLink } = build.data;
-const { detail } = await getGlobal('builds', 'builds');
+const { detail } = await getGlobal('builds');
 const hardware = await resolveHardware(build);
 const { cover, morePhotos } = splitPhotos(build);
 const hasBody = (build.body ?? '').trim().length > 0;

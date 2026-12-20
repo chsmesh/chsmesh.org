@@ -13,9 +13,9 @@ import { resolveLink } from '../../utils/siteLinks';
 import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.ts';
 
 const allGuides = await getCollection('guides');
-const guidesPage = await getGlobal('guides', 'guides');
-const handbook = await getGlobal('handbook', 'handbook');
-const site = await getGlobal('site', 'site');
+const guidesPage = await getGlobal('guides');
+const handbook = await getGlobal('handbook');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const taxonomy = await getTaxonomyData();
 const guideCategoryTaxonomy = taxonomy.guideCategories;

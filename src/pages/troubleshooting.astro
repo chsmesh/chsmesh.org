@@ -7,8 +7,8 @@ import { getCtaClass } from '../utils/cta';
 import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks';
 import { parseAnchor, stepAnchor } from '../utils/troubleshooting.ts';
 
-const page = await getGlobal('troubleshooting', 'troubleshooting');
-const site = await getGlobal('site', 'site');
+const page = await getGlobal('troubleshooting');
+const site = await getGlobal('site');
 const discordHref = resolveLink('@links.discord', site.links);
 
 const flows = (await getCollection('troubleshooting')).sort(

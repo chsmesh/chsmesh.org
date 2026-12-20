@@ -3,17 +3,18 @@ import Layout from '../../layouts/Layout.astro';
 import Hero from '../../components/Hero.astro';
 import MeetupCard from '../../components/MeetupCard.astro';
 import Modal from '../../components/Modal.astro';
+import ExternalLinkIcon from '../../components/ExternalLinkIcon.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
 import { meetupFormConfig } from '../../utils/formConfigs';
 import { getCollection } from 'astro:content';
-import { resolveLink } from '../../utils/siteLinks';
+import { isExternalHref, resolveLink } from '../../utils/siteLinks.ts';
 import { getGlobal } from '../../utils/global';
 import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta';
 import { isPastMeetup } from '../../utils/meetupDates.ts';
 
 const allMeetups = await getCollection('meetups');
-const meetupsPage = await getGlobal('meetups', 'meetups');
-const site = await getGlobal('site', 'site');
+const meetupsPage = await getGlobal('meetups');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const emptyCta = {
   ...meetupsPage.empty.cta,
@@ -73,11 +74,9 @@ const pastMeetups = allMeetups
           </svg>
           <h2 class="heading-md text-xl font-semibold mb-2">{meetupsPage.empty.heading}</h2>
           <p class="text-neutral-600 mb-4">{meetupsPage.empty.body}</p>
-          <a href={emptyCta.href} target="_blank" rel="noopener noreferrer" class={getCtaClass(emptyCta.variant)}>
+          <a href={emptyCta.href} {...getCtaLinkAttrs(emptyCta.href)} class={getCtaClass(emptyCta.variant)}>
             {emptyCta.label}
-            <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-            </svg>
+            {isExternalHref(emptyCta.href) && <ExternalLinkIcon class="w-4 h-4 ml-2" />}
           </a>
         </div>
       </div>

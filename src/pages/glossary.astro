@@ -5,7 +5,7 @@ import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global';
 import { glossaryLetter, glossaryParagraphs, glossarySearchText } from '../utils/glossary.ts';
 
-const glossaryPage = await getGlobal('glossary', 'glossary');
+const glossaryPage = await getGlobal('glossary');
 const entries = (await getCollection('glossary')).sort((a, b) =>
   a.data.term.localeCompare(b.data.term, 'en', { sensitivity: 'base' })
 );

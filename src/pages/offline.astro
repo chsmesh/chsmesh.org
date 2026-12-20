@@ -10,10 +10,10 @@ import { getGlobal } from '../utils/global';
 import { HANDBOOK_PATH } from '../utils/downloads.ts';
 import { TROUBLESHOOTING_PATH } from '../utils/troubleshooting.ts';
 
-const offline = await getGlobal('offline', 'offline');
-const handbook = await getGlobal('handbook', 'handbook');
-const glossary = await getGlobal('glossary', 'glossary');
-const troubleshooting = await getGlobal('troubleshooting', 'troubleshooting');
+const offline = await getGlobal('offline');
+const handbook = await getGlobal('handbook');
+const glossary = await getGlobal('glossary');
+const troubleshooting = await getGlobal('troubleshooting');
 const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 ---
 

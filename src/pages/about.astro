@@ -5,8 +5,8 @@ import { resolveLink } from '../utils/siteLinks';
 import { getGlobal } from '../utils/global';
 import { getCtaClass, getCtaLinkAttrs } from '../utils/cta';
 
-const about = await getGlobal('about', 'about');
-const site = await getGlobal('site', 'site');
+const about = await getGlobal('about');
+const site = await getGlobal('site');
 const resolveHref = (href: string) => resolveLink(href, site.links);
 const getInvolvedCards = about.getInvolved.cards.map((card) => ({
   ...card,

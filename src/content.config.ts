@@ -4,6 +4,7 @@ import { z } from 'astro/zod';
 import { readFileSync } from 'node:fs';
 import type { Loader } from 'astro/loaders';
 import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
+import { GUIDE_CATEGORIES, GUIDE_DIFFICULTIES, RESOURCE_CATEGORIES } from './utils/taxonomyKeys.ts';
 import { validateFlow } from './utils/troubleshooting.ts';
 
 // Every collection is a folder under src/content/. A markdown entry's id is its
@@ -112,15 +113,9 @@ const guides = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
-    category: z.enum([
-      'getting-started',
-      'preparedness',
-      'hardware',
-      'software',
-      'network',
-      'troubleshooting',
-    ]),
+    // The keys come from src/content/taxonomies/default.md; see taxonomyKeys.ts.
+    difficulty: z.enum(GUIDE_DIFFICULTIES),
+    category: z.enum(GUIDE_CATEGORIES),
     order: z.number().default(0),
     readingTime: z.number().optional(), // in minutes
     prerequisites: z.array(z.string()).default([]),
@@ -141,13 +136,7 @@ const resources = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    category: z.enum([
-      'devices',
-      'accessories',
-      'software',
-      'firmware',
-      'community',
-    ]),
+    category: z.enum(RESOURCE_CATEGORIES),
     order: z.number().default(0),
     featured: z.boolean().default(false),
     links: z
@@ -337,6 +326,18 @@ const heroWithCtasSchema = heroSchema.extend({
   ctas: z.array(ctaSchema).default([]),
 });
 
+// A heading with a paragraph under it, alone or with one or more buttons.
+const sectionSchema = z.object({
+  heading: z.string(),
+  body: z.string(),
+});
+const sectionWithCtaSchema = sectionSchema.extend({
+  cta: ctaSchema,
+});
+const sectionWithCtasSchema = sectionSchema.extend({
+  ctas: z.array(ctaSchema).default([]),
+});
+
 // Global content - site metadata, navigation, and page copy
 const global = defineCollection({
   loader: markdown('global'),
@@ -365,10 +366,7 @@ const global = defineCollection({
           })
         )
         .default([]),
-      intro: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      intro: sectionSchema,
       features: z
         .array(
           z.object({
@@ -394,11 +392,7 @@ const global = defineCollection({
         heading: z.string(),
         cta: ctaSchema,
       }),
-      cta: z.object({
-        heading: z.string(),
-        body: z.string(),
-        ctas: z.array(ctaSchema).default([]),
-      }),
+      cta: sectionWithCtasSchema,
     }),
     z.object({
       type: z.literal('about'),
@@ -455,21 +449,14 @@ const global = defineCollection({
           })
         )
         .default([]),
-      contactCta: z.object({
-        heading: z.string(),
-        body: z.string(),
-        ctas: z.array(ctaSchema).default([]),
-      }),
+      contactCta: sectionWithCtasSchema,
     }),
     z.object({
       type: z.literal('relay-sites'),
       pageTitle: z.string(),
       pageDescription: z.string(),
       hero: heroWithCtasSchema,
-      intro: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      intro: sectionSchema,
       hosting: z.object({
         heading: z.string(),
         body: z.string(),
@@ -511,10 +498,7 @@ const global = defineCollection({
           )
           .default([]),
       }),
-      offer: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      offer: sectionSchema,
       faq: z.object({
         heading: z.string(),
         items: z
@@ -526,11 +510,7 @@ const global = defineCollection({
           )
           .default([]),
       }),
-      contactCta: z.object({
-        heading: z.string(),
-        body: z.string(),
-        ctas: z.array(ctaSchema).default([]),
-      }),
+      contactCta: sectionWithCtasSchema,
     }),
     z.object({
       type: z.literal('status'),
@@ -546,17 +526,15 @@ const global = defineCollection({
           })
         )
         .default([]),
-      infrastructure: z.object({ heading: z.string(), body: z.string() }),
-      activity: z.object({ heading: z.string(), body: z.string() }),
-      hops: z.object({ heading: z.string(), body: z.string() }),
-      map: z.object({
-        heading: z.string(),
-        body: z.string(),
+      infrastructure: sectionSchema,
+      activity: sectionSchema,
+      hops: sectionSchema,
+      map: sectionSchema.extend({
         // Link under the map, to the relay host recruiting page.
         // nullish: the CMS may save a removed object as null.
         cta: ctaSchema.nullish(),
       }),
-      gateways: z.object({ heading: z.string(), body: z.string() }),
+      gateways: sectionSchema,
       nodes: z.object({ heading: z.string() }),
       // Other projects' maps, for a wider view than our own gateways give.
       externalMaps: z.object({
@@ -564,13 +542,13 @@ const global = defineCollection({
         links: z.array(linkSchema).default([]),
       }),
       // Shown in place of the numbers when the service does not answer.
-      unavailable: z.object({ heading: z.string(), body: z.string() }),
+      unavailable: sectionSchema,
       // Button in that notice (and the offline one) that asks again.
       retryLabel: z.string(),
       // Shown instead when the visitor's device has no connection.
-      offline: z.object({ heading: z.string(), body: z.string() }),
+      offline: sectionSchema,
       // Shown when the service answers but is not receiving uploads.
-      paused: z.object({ heading: z.string(), body: z.string() }),
+      paused: sectionSchema,
     }),
     z.object({
       // What a radio needs to join the local mesh. The one place these
@@ -631,16 +609,8 @@ const global = defineCollection({
       pageTitle: z.string(),
       pageDescription: z.string(),
       hero: heroSchema,
-      empty: z.object({
-        heading: z.string(),
-        body: z.string(),
-        cta: ctaSchema,
-      }),
-      contribute: z.object({
-        heading: z.string(),
-        body: z.string(),
-        cta: ctaSchema,
-      }),
+      empty: sectionWithCtaSchema,
+      contribute: sectionWithCtaSchema,
     }),
     z.object({
       type: z.literal('builds'),
@@ -648,14 +618,8 @@ const global = defineCollection({
       pageDescription: z.string(),
       hero: heroSchema,
       submitLabel: z.string(),
-      empty: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
-      contribute: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      empty: sectionSchema,
+      contribute: sectionSchema,
       // Labels on /builds/<slug>/.
       detail: z.object({
         backLabel: z.string(),
@@ -687,10 +651,7 @@ const global = defineCollection({
         // Shown when nothing matches.
         empty: z.string(),
       }),
-      empty: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      empty: sectionSchema,
     }),
     z.object({
       // The troubleshooter at /troubleshooting/. The trees themselves are the
@@ -719,10 +680,7 @@ const global = defineCollection({
       triedLabel: z.string(),
       startOverLabel: z.string(),
       otherProblemLabel: z.string(),
-      empty: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      empty: sectionSchema,
     }),
     z.object({
       type: z.literal('guides-detail'),
@@ -795,16 +753,8 @@ const global = defineCollection({
       hero: heroSchema,
       upcomingHeading: z.string(),
       pastHeading: z.string(),
-      empty: z.object({
-        heading: z.string(),
-        body: z.string(),
-        cta: ctaSchema,
-      }),
-      host: z.object({
-        heading: z.string(),
-        body: z.string(),
-        cta: ctaSchema,
-      }),
+      empty: sectionWithCtaSchema,
+      host: sectionWithCtaSchema,
     }),
     z.object({
       type: z.literal('meetups-detail'),
@@ -824,15 +774,8 @@ const global = defineCollection({
       pageTitle: z.string(),
       pageDescription: z.string(),
       hero: heroSchema,
-      empty: z.object({
-        heading: z.string(),
-        body: z.string(),
-        cta: ctaSchema,
-      }),
-      quickStart: z.object({
-        heading: z.string(),
-        body: z.string(),
-      }),
+      empty: sectionWithCtaSchema,
+      quickStart: sectionSchema,
       disclaimer: z.object({
         body: z.string(),
       }),

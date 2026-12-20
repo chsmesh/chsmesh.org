@@ -14,7 +14,7 @@ const { config: authored, headingLevel = 2 } = Astro.props;
 const { kind } = authored;
 const TitleTag = `h${headingLevel}` as 'h2' | 'h3';
 const GroupTitleTag = `h${headingLevel + 1}` as 'h3' | 'h4';
-const site = await getGlobal('site', 'site');
+const site = await getGlobal('site');
 const taxonomy = await getTaxonomyData();
 
 // A field with `optionsFrom` gets its select options from the taxonomy, so the

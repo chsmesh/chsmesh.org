@@ -101,7 +101,7 @@ npm run astro ...  # Pass through Astro CLI commands
 - Cards (GuideCard, MeetupCard, ResourceCard) expect collection item objects with `data` and `id` properties
 - Category/difficulty/status labels: resolve them through `getTaxonomyLabels()` in `src/utils/taxonomy.ts`, which reads `src/content/taxonomies/default.md`. Never hand-write a local lookup object — component-private maps drifted from the authored taxonomy (a card said "Device" where the taxonomy says "Devices"). Cards resolve their own labels, so pages do not drill taxonomy props through them
 - Upcoming vs. past meetups: use `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetupDates.ts`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event that has started but not ended still counts as upcoming; a bare `data.date >= now` test would drop it from the listing mid-event. The pages are static, so also emit `data-ends-at` and the `data-meetup-*` attributes described in `src/client/meetupStatus.ts`, which re-decides past/upcoming in the browser
-- Page copy: load it with `getGlobal(id, type)` from `src/utils/global.ts` rather than `getEntry('global', id)` plus `?? ''` fallbacks. It throws on a missing entry or a `type` mismatch, so an authoring mistake fails the build instead of rendering a blank heading
+- Page copy: load it with `getGlobal(type)` from `src/utils/global.ts` rather than `getEntry('global', id)` plus `?? ''` fallbacks. Each entry's file is named after its `type` (`src/content/global/<type>.md`). It throws on a missing entry or a `type` field that does not match the file name, so an authoring mistake fails the build instead of rendering a blank heading
 - CTA buttons: build the class with `getCtaClass(variant, size?)` from `src/utils/cta.ts` rather than hand-writing `btn-*` classes
 - Relay host offers: the form on `/relay-sites/` uses the contact-only `host` kind, which the submissions service forwards to the moderators' Discord and never writes to the repository. Never add a street address field to it, and keep `areas.items` in `relay-sites.md` at neighborhood level
 
@@ -157,7 +157,7 @@ const upcoming = allMeetups.filter((m) => isUpcomingMeetup(m.data, nowMs));
 const past = allMeetups.filter((m) => isPastMeetup(m.data, nowMs));
 
 // Required page copy; throws if the entry is missing or its `type` disagrees.
-const guidesPage = await getGlobal('guides', 'guides');
+const guidesPage = await getGlobal('guides');
 
 // 'primary' | 'secondary' | 'outline' | 'ghost'; size 'sm' | 'lg' optional.
 const ctaClass = getCtaClass(guidesPage.contribute.cta.variant, 'lg');

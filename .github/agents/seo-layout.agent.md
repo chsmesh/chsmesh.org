@@ -50,7 +50,7 @@ project/
 ## Common Patterns
 
 ### Global Metadata
-Use `getGlobal('site', 'site')` from `src/utils/global.ts` for site-wide data, and `getGlobal(id, type)` for any other page copy. It throws on a missing entry or a `type` mismatch, so an authoring mistake fails the build. `Layout.astro` itself still reads `site`, `navigation` and `footer` with `getEntry`; do not copy that pattern into new code.
+Use `getGlobal('site')` from `src/utils/global.ts` for site-wide data, and `getGlobal(type)` for any other page copy (each entry is `src/content/global/<type>.md`). It throws on a missing entry or a `type` field that does not match the file name, so an authoring mistake fails the build. `Layout.astro` reads `site`, `navigation` and `footer` the same way.
 
 ## What You Do
 
