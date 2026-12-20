@@ -33,7 +33,7 @@ const navigation = await getGlobal('navigation', 'navigation');
 const site = await getGlobal('site', 'site');
 const footer = await getGlobal('footer', 'footer');
 
-const { title, description = site.description, ogImage = '/og-image.png', ogImageAlt = 'CHS Mesh - Charleston Meshtastic Community', ogImageType = 'image/png', ogImageWidth = OG_IMAGE_WIDTH, ogImageHeight = OG_IMAGE_HEIGHT, ogType = 'website', noIndex = false, structuredData } = Astro.props;
+const { title, description = site.description, ogImage = '/og-image.png', ogImageAlt = 'CHS Mesh - Charleston Mesh Radio Community', ogImageType = 'image/png', ogImageWidth = OG_IMAGE_WIDTH, ogImageHeight = OG_IMAGE_HEIGHT, ogType = 'website', noIndex = false, structuredData } = Astro.props;
 
 const offline = await getGlobal('offline', 'offline');
 // Header and footer links go through one resolver: `@links.*` tokens, the
