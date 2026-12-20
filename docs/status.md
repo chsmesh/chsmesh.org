@@ -190,8 +190,8 @@ The service has no dependencies: `services/status/mqtt.mjs` is a minimal MQTT
 protobuf messages it needs. `store.mjs` keeps the rolling state and builds
 the snapshot from pure helpers: `sanitize.mjs` checks ids, names, positions
 and topics, `links.mjs` holds the gateway-link and relay-credit rules,
-`traffic.mjs` counts each packet once per hour, `summary.mjs` builds the
-rows of the snapshot and `locations.mjs` checks the entries of
-`site-locations.json`. A new module must also be added to the `COPY` line in
+`traffic.mjs` counts each packet once however many gateways upload it, in
+hourly buckets, `summary.mjs` builds the rows of the snapshot and
+`locations.mjs` checks the entries of `site-locations.json`. A new module must also be added to the `COPY` line in
 `services/status/Dockerfile`. `test/status/fixtures.json` holds real
 ServiceEnvelopes generated with `@meshtastic/protobufs` 2.8.0.
