@@ -21,9 +21,10 @@
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
 import { cleanLocations, siteIcon, areaRadiusM } from './locations.mjs';
-import { NAME_MAX, MAX_HOPS, GATEWAY_ID, gatewayId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
+import { NAME_MAX, GATEWAY_ID, gatewayId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
 import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
 import { MINUTE, HOUR, DAY, BLOCK_HOURS, hourStart, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
+import { createTraffic } from './traffic.mjs';
 
 // The store's public helpers, kept importable from here.
 export { NAME_MAX, cleanName, parseBounds, parseTopic } from './sanitize.mjs';
@@ -64,6 +65,25 @@ export function resolveOptions(options = {}) {
 
 const lastByte = (id) => parseInt(id.slice(1), 16) & 0xff;
 
+/** The uploading gateway: the one the topic names, else the envelope's claim; null when neither is a gateway id. */
+export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where.gateway) || gatewayId(envelope.gatewayId) || null;
+
+/**
+ * The decoded payload of a packet on the public LongFast channel, the only
+ * one decoded; null for any other channel or a packet that does not decrypt.
+ * Uploads arrive either encrypted or, from gateways with encryption off,
+ * already decoded.
+ */
+export const publicData = (where, p) => (where.channel === 'LongFast' ? (p.decoded ?? decryptPacket(p, DEFAULT_KEY)) : null);
+
+/**
+ * Copy saved [key, value] pairs into `map`, keeping only those `accept(key,
+ * value)` allows and storing `revive(value)`. A missing list restores nothing.
+ */
+export function restoreEntries(map, saved, accept = () => true, revive = (value) => value) {
+  for (const [key, value] of saved ?? []) if (accept(key, value)) map.set(key, revive(value));
+}
+
 export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {}, warn = () => {} } = {}) {
   const opt = resolveOptions(options);
   const infra = new Map(infrastructure.map((s) => [s.id.toLowerCase(), s]));
@@ -79,9 +99,8 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   const nodes = new Map();
   // gateway id -> { lastUpload, uploads: {hourStart: n} }
   const gateways = new Map();
-  // hourStart -> { packets, text, hops: [0..7] }  (no per-channel counts: channel
-  // names, private ones included, are neither published nor kept on disk)
-  const hours = new Map();
+  // Packets per hour, each counted once (traffic.mjs).
+  const traffic = createTraffic({ maxSeen: opt.maxSeen, dedupeMs: opt.dedupeMinutes * MINUTE });
   // infra id -> Set(blockStart ms) of blocks the node was heard in
   const infraBlocks = new Map();
   // infra id -> last time it was heard in any way (own packet, gateway upload, relay)
@@ -90,8 +109,6 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // apart from infraLast so the page can say where the evidence came from.
   const infraFeed = new Map();
   let lastFeedAt = null;
-  // packet key -> first seen ms, for counting each packet once across gateways
-  const seen = new Map();
   let lastMessageAt = null;
   let startedAt = now();
   // infra id -> when this collector started tracking the site, so a site that
@@ -158,16 +175,6 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     setNames(n, u.longName, u.shortName);
     n.role = roleName(u.role);
     n.hw = hardwareName(u.hwModel);
-  };
-
-  const hour = (t) => {
-    const k = hourStart(t);
-    let h = hours.get(k);
-    if (!h) {
-      h = { packets: 0, text: 0, hops: [0, 0, 0, 0, 0, 0, 0, 0] };
-      hours.set(k, h);
-    }
-    return h;
   };
 
   const markBlock = (id, t) => {
@@ -276,18 +283,13 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     if (!prev) trimLinks(n.heardBy, opt.maxHeardBy);
   }
 
-  // Count each packet once, however many gateways upload it. Returns whether
-  // this is the first copy.
-  function countPacket(key, hops, t) {
-    if (seen.has(key)) return false;
-    // Full: forget the oldest key (Map order is insertion order). At worst a
-    // late second copy of that packet is counted again.
-    if (seen.size >= opt.maxSeen) seen.delete(seen.keys().next().value);
-    seen.set(key, t);
-    const h = hour(t);
-    h.packets++;
-    if (hops !== null) h.hops[Math.min(hops, MAX_HOPS)]++;
-    return true;
+  // The relay byte names whoever transmitted the copy the gateway heard. A
+  // packet that came straight from its sender (0 hops), or whose hop count is
+  // unknown (null), has no relay to credit.
+  function creditRelay(p, hops, t, gw, from) {
+    if (p.relayNode === undefined || !(hops > 0)) return;
+    const owner = relayOwner(p.relayNode & 0xff, t, gw, from);
+    if (owner) markInfra(owner, t);
   }
 
   /** Ingest one MQTT message. Returns what was recorded, for tests and logs. */
@@ -298,8 +300,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     lastMessageAt = t;
     const p = envelope.packet;
     const from = nodeId(p.from);
-    // The topic names the uploading gateway; fall back to the envelope's claim.
-    const gw = (where.kind === 'packet' && where.gateway) || gatewayId(envelope.gatewayId);
+    const gw = uploaderOf(where, envelope);
 
     if (gw) recordUpload(gw, t);
     const n = node(from, t);
@@ -313,24 +314,15 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
 
     const hops = hopCount(p.hopStart, p.hopLimit);
     if (gw) recordLink(n, gw, hops, t);
+    creditRelay(p, hops, t, gw, from);
+    const first = traffic.countPacket(`${from}:${p.id}`, hops, t);
 
-    // The relay byte names whoever transmitted the copy the gateway heard.
-    if (p.relayNode !== undefined && hops !== null && hops > 0) {
-      const owner = relayOwner(p.relayNode & 0xff, t, gw || null, from);
-      if (owner) markInfra(owner, t);
-    }
-
-    const first = countPacket(`${from}:${p.id}`, hops, t);
-
-    // Only the public LongFast channel is decoded. Uploads arrive either
-    // encrypted or, from gateways with encryption off, already decoded.
-    let data = null;
-    if (where.channel === 'LongFast') data = p.decoded ?? decryptPacket(p, DEFAULT_KEY);
+    const data = publicData(where, p);
     if (data) {
-      if (first && data.portnum === PORTNUM.TEXT_MESSAGE_APP) hour(t).text++;
+      if (first && data.portnum === PORTNUM.TEXT_MESSAGE_APP) traffic.countText(t);
       applyData(n, data, t);
     }
-    return { from, gateway: gw || null, channel: where.channel, first, decoded: data?.portnum ?? null };
+    return { from, gateway: gw, channel: where.channel, first, decoded: data?.portnum ?? null };
   }
 
   const retentionMs = () => opt.retentionDays * DAY;
@@ -406,8 +398,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   function prune() {
     const t = now();
     const cutoff = t - retentionMs();
-    for (const [k, v] of seen) if (t - v > opt.dedupeMinutes * MINUTE) seen.delete(k);
-    for (const k of hours.keys()) if (k < cutoff) hours.delete(k);
+    traffic.prune(t, cutoff);
     // A gateway link is only ever read inside the active window.
     pruneNodes(cutoff, t - opt.activeHours * HOUR);
     pruneGateways(cutoff);
@@ -480,7 +471,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const t = now();
     const activeSince = t - opt.activeHours * HOUR;
     const active = [...nodes.values()].filter((n) => n.lastHeard >= activeSince);
-    const day = lastDay(hours, t);
+    const day = lastDay(traffic.hours, t);
     const infrastructure = infrastructureRows(t);
     const onlineMs = opt.gatewayOnlineMinutes * MINUTE;
     const gatewaysOnline = [...gateways.values()].filter((g) => t - g.lastUpload <= onlineMs).length;
@@ -510,7 +501,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       },
       roles: roleCounts(active),
       hops: hopHistogram(day),
-      hourly: hourlySeries(hours, t),
+      hourly: hourlySeries(traffic.hours, t),
       blockHours: BLOCK_HOURS,
       infrastructure,
       sites: locationRows(infrastructure, t),
@@ -527,7 +518,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       lastMessageAt,
       nodes: [...nodes.values()],
       gateways: [...gateways.entries()],
-      hours: [...hours.entries()],
+      hours: traffic.serialize(),
       infraBlocks: [...infraBlocks.entries()].map(([id, set]) => [id, [...set]]),
       infraLast: [...infraLast.entries()],
       infraSince: [...infraSince.entries()],
@@ -565,26 +556,21 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
-  // Earlier versions saved per-channel counts in each hour; they are dropped.
-  function restoreHours(saved) {
-    for (const [k, entry] of saved ?? []) {
-      if (!entry || typeof entry !== 'object') continue; // a damaged entry must not abort the load
-      const { channels, ...h } = entry;
-      hours.set(Number(k), h);
-    }
-  }
+  const isListed = (id) => infra.has(id);
+  const isListedAt = (id, ms) => infra.has(id) && Number.isFinite(ms);
+  const isLocatedAt = (id, ms) => siteIds.has(id) && Number.isFinite(ms);
 
   function restoreSiteTimes(state) {
-    for (const [id, list] of state.infraBlocks ?? []) infraBlocks.set(id, new Set(list));
-    for (const [id, ms] of state.infraLast ?? []) infraLast.set(id, ms);
+    restoreEntries(infraBlocks, state.infraBlocks, undefined, (list) => new Set(list));
+    restoreEntries(infraLast, state.infraLast);
     // State saved before infraSince existed: those sites were tracked since the
     // collector started. A site missing from newer state was just added.
     if (!state.infraSince) for (const id of infra.keys()) infraSince.set(id, startedAt);
-    for (const [id, ms] of state.infraSince ?? []) if (infra.has(id)) infraSince.set(id, ms);
+    restoreEntries(infraSince, state.infraSince, isListed);
     // State saved before siteSince existed predates site-locations.json, so
     // its sites were just added and keep the time set above.
-    for (const [id, ms] of state.siteSince ?? []) if (siteIds.has(id) && Number.isFinite(ms)) siteSince.set(id, ms);
-    for (const [id, ms] of state.infraFeed ?? []) if (infra.has(id) && Number.isFinite(ms)) infraFeed.set(id, ms);
+    restoreEntries(siteSince, state.siteSince, isLocatedAt);
+    restoreEntries(infraFeed, state.infraFeed, isListedAt);
   }
 
   /** Restore what serialize() saved. Returns false, changing nothing, for anything else. */
@@ -594,12 +580,12 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     lastMessageAt = state.lastMessageAt ?? null;
     restoreNodes(state.nodes);
     restoreGateways(state.gateways);
-    restoreHours(state.hours);
+    traffic.restore(state.hours);
     restoreSiteTimes(state);
     lastFeedAt = state.lastFeedAt ?? null;
     prune();
     return true;
   }
 
-  return { ingest, ingestFeed, prune, snapshot, serialize, load, get size() { return { nodes: nodes.size, gateways: gateways.size, hours: hours.size, seen: seen.size }; } };
+  return { ingest, ingestFeed, prune, snapshot, serialize, load, get size() { return { nodes: nodes.size, gateways: gateways.size, ...traffic.size }; } };
 }
