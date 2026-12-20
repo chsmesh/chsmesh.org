@@ -37,6 +37,112 @@ const statusLabel = (status: string) => STATUS[status]?.label ?? String(status);
 const statusBadge = (status: string) => STATUS[status]?.badge ?? 'bg-neutral-100 text-neutral-600';
 const kindLabel = (kind: string) => SITE_KIND[kind] ?? String(kind);
 
+/** Builds an element in the status page's document. */
+type MakeElement = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => HTMLElementTagNameMap[K];
+
+/**
+ * The map: sites with their shaded areas, nodes with a position, and a legend
+ * while there are sites. It fits itself to what it shows the first time there
+ * is anything to show, and is left where the visitor moved it after that.
+ */
+function createStatusMap(L: typeof Leaflet, mapEl: HTMLElement, el: MakeElement) {
+  const map = L.map(mapEl, { scrollWheelZoom: false }).setView([32.84, -79.97], 10);
+  const layer = L.layerGroup().addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+  let fitted = false;
+
+  // A site's marker, built from fixed parts only; names from the mesh go in
+  // the popup as text. The legend shows the same boxes.
+  const siteBox = (icon: string, badge: boolean) => {
+    const box = el('span', `map-site map-site-${icon}`);
+    if (badge) box.append(el('span', 'map-site-badge'));
+    return box;
+  };
+
+  function siteMarkerIcon(icon: string, badge: boolean) {
+    const size = icon === 'router' ? 18 : 12;
+    return L.divIcon({ html: siteBox(icon, badge), className: 'map-site-icon', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+  }
+
+  function legendRow(swatch: HTMLElement, text: string) {
+    const row = el('div', 'map-legend-row');
+    const key = el('span', 'map-legend-key');
+    key.append(swatch);
+    row.append(key, el('span', '', text));
+    return row;
+  }
+
+  let legend: Leaflet.Control | null = null;
+  function showLegend(on: boolean) {
+    if (!on) {
+      legend?.remove();
+      legend = null;
+      return;
+    }
+    if (legend) return;
+    legend = new L.Control({ position: 'bottomleft' });
+    legend.onAdd = () => {
+      const box = el('div', 'map-legend');
+      box.append(
+        legendRow(siteBox('router', false), 'Router'),
+        legendRow(siteBox('gateway', false), 'MQTT gateway'),
+        legendRow(siteBox('router', true), 'Router and gateway'),
+        legendRow(el('span', 'map-legend-area'), 'Approximate area')
+      );
+      return box;
+    };
+    legend.addTo(map);
+  }
+
+  function renderMap(s: Summary) {
+    layer.clearLayers();
+    const sites = s.sites ?? [];
+    const placed = new Set(sites.map((site) => site.id));
+    // The shaded areas count when the map first fits, so a coarse one is not cut off.
+    const areas = sites.map((site) =>
+      L.circle([site.pos.lat, site.pos.lon], { radius: site.radiusM, className: 'map-site-area', interactive: false }).addTo(layer)
+    );
+    const siteMarkers = sites.map((site) => {
+      const popup = el('div');
+      popup.append(
+        el('strong', '', site.name),
+        el('div', '', `${kindLabel(site.kind)} · ${statusLabel(site.status)}${site.lastHeard ? ` · ${ago(site.lastHeard)}` : ''}`),
+        el('div', 'text-xs', 'Approximate location, shared by its owner')
+      );
+      return L.marker([site.pos.lat, site.pos.lon], { icon: siteMarkerIcon(site.icon, site.badge), keyboard: false, title: site.name })
+        .bindPopup(popup)
+        .addTo(layer);
+    });
+    showLegend(sites.length > 0);
+    const markers = s.nodes.flatMap((n) => {
+      if (!n.pos || placed.has(n.id)) return [];
+      // Node names come from the mesh, so build the popup as text.
+      const popup = el('div');
+      popup.append(el('strong', '', n.name ?? n.id), el('div', '', `${n.role ?? 'unknown role'} · ${ago(n.lastHeard)}`));
+      const marker = L.circleMarker([n.pos.lat, n.pos.lon], {
+        radius: n.infrastructure ? 8 : 6,
+        // Colours come from the stylesheet (.map-marker), so they follow the theme.
+        className: n.infrastructure ? 'map-marker map-marker-infra' : 'map-marker',
+        weight: 2,
+        fillOpacity: 0.9,
+      })
+        .bindPopup(popup)
+        .addTo(layer);
+      return [marker];
+    });
+    const all: Leaflet.Layer[] = [...areas, ...siteMarkers, ...markers];
+    if (all.length && !fitted) {
+      map.fitBounds(L.featureGroup(all).getBounds(), { padding: [40, 40], maxZoom: 12 });
+      fitted = true;
+    }
+  }
+
+  return { render: renderMap, invalidateSize: () => map.invalidateSize() };
+}
+
 interface Options {
   L: typeof Leaflet;
   win?: Window;
@@ -56,7 +162,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
   };
   const part = (name: string) => required(`[data-status="${name}"]`);
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => element(tag, className, text, doc);
+  const el: MakeElement = (tag, className = '', text = '') => element(tag, className, text, doc);
 
   const updated = part('updated');
   const band = part('band');
@@ -183,101 +289,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     );
   }
 
-  // --- Map ---------------------------------------------------------------
-
-  const map = L.map(mapEl, { scrollWheelZoom: false }).setView([32.84, -79.97], 10);
-  const layer = L.layerGroup().addTo(map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
-  let fitted = false;
-
-  // A site's marker, built from fixed parts only; names from the mesh go in
-  // the popup as text. The legend shows the same boxes.
-  const siteBox = (icon: string, badge: boolean) => {
-    const box = el('span', `map-site map-site-${icon}`);
-    if (badge) box.append(el('span', 'map-site-badge'));
-    return box;
-  };
-
-  function siteMarkerIcon(icon: string, badge: boolean) {
-    const size = icon === 'router' ? 18 : 12;
-    return L.divIcon({ html: siteBox(icon, badge), className: 'map-site-icon', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-  }
-
-  function legendRow(swatch: HTMLElement, text: string) {
-    const row = el('div', 'map-legend-row');
-    const key = el('span', 'map-legend-key');
-    key.append(swatch);
-    row.append(key, el('span', '', text));
-    return row;
-  }
-
-  let legend: Leaflet.Control | null = null;
-  function showLegend(on: boolean) {
-    if (!on) {
-      legend?.remove();
-      legend = null;
-      return;
-    }
-    if (legend) return;
-    legend = new L.Control({ position: 'bottomleft' });
-    legend.onAdd = () => {
-      const box = el('div', 'map-legend');
-      box.append(
-        legendRow(siteBox('router', false), 'Router'),
-        legendRow(siteBox('gateway', false), 'MQTT gateway'),
-        legendRow(siteBox('router', true), 'Router and gateway'),
-        legendRow(el('span', 'map-legend-area'), 'Approximate area')
-      );
-      return box;
-    };
-    legend.addTo(map);
-  }
-
-  function renderMap(s: Summary) {
-    layer.clearLayers();
-    const sites = s.sites ?? [];
-    const placed = new Set(sites.map((site) => site.id));
-    // The shaded areas count when the map first fits, so a coarse one is not cut off.
-    const areas = sites.map((site) =>
-      L.circle([site.pos.lat, site.pos.lon], { radius: site.radiusM, className: 'map-site-area', interactive: false }).addTo(layer)
-    );
-    const siteMarkers = sites.map((site) => {
-      const popup = el('div');
-      popup.append(
-        el('strong', '', site.name),
-        el('div', '', `${kindLabel(site.kind)} · ${statusLabel(site.status)}${site.lastHeard ? ` · ${ago(site.lastHeard)}` : ''}`),
-        el('div', 'text-xs', 'Approximate location, shared by its owner')
-      );
-      return L.marker([site.pos.lat, site.pos.lon], { icon: siteMarkerIcon(site.icon, site.badge), keyboard: false, title: site.name })
-        .bindPopup(popup)
-        .addTo(layer);
-    });
-    showLegend(sites.length > 0);
-    const markers = s.nodes.flatMap((n) => {
-      if (!n.pos || placed.has(n.id)) return [];
-      // Node names come from the mesh, so build the popup as text.
-      const popup = el('div');
-      popup.append(el('strong', '', n.name ?? n.id), el('div', '', `${n.role ?? 'unknown role'} · ${ago(n.lastHeard)}`));
-      const marker = L.circleMarker([n.pos.lat, n.pos.lon], {
-        radius: n.infrastructure ? 8 : 6,
-        // Colours come from the stylesheet (.map-marker), so they follow the theme.
-        className: n.infrastructure ? 'map-marker map-marker-infra' : 'map-marker',
-        weight: 2,
-        fillOpacity: 0.9,
-      })
-        .bindPopup(popup)
-        .addTo(layer);
-      return [marker];
-    });
-    const all: Leaflet.Layer[] = [...areas, ...siteMarkers, ...markers];
-    if (all.length && !fitted) {
-      map.fitBounds(L.featureGroup(all).getBounds(), { padding: [40, 40], maxZoom: 12 });
-      fitted = true;
-    }
-  }
+  const statusMap = createStatusMap(L, mapEl, el);
 
   // --- Data and failure views ----------------------------------------------
 
@@ -288,7 +300,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     hops: renderHops,
     gateways: renderGateways,
     nodes: renderNodes,
-    map: renderMap,
+    map: statusMap.render,
   };
 
   // When the page last showed an answer from the service, as the visitor's
@@ -304,7 +316,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     // Shown before rendering: the map cannot size itself while it is hidden.
     liveBlocks().forEach((block) => (block.hidden = false));
     if (elsewhere) elsewhere.hidden = true;
-    map.invalidateSize();
+    statusMap.invalidateSize();
 
     const failed: string[] = renderEach(renderers, s, (name, error) => console.error(`Status: could not show "${name}"`, error));
     if (failed.includes('stats')) statTiles().forEach((node) => (node.textContent = '–'));
