@@ -16,7 +16,7 @@ import {
   UNEXPECTED_MESSAGE,
   UNREACHABLE_MESSAGE,
 } from './submissionPayload.ts';
-import type { FormConfig, FormConfigBlock } from '../../utils/formContract.ts';
+import type { FormConfigBlock } from '../../utils/formContract.ts';
 
 // A failure with a message written for the person submitting. `discord`
 // adds a link to the Discord server: for failures that trying again will
@@ -29,7 +29,7 @@ class SubmissionError extends Error {
   }
 }
 
-async function send(url: string, payload: Record<string, unknown>): Promise<void> {
+async function send(win: Window, url: string, payload: Record<string, unknown>): Promise<void> {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -41,7 +41,7 @@ async function send(url: string, payload: Record<string, unknown>): Promise<void
     // fetch rejects only when no response arrived at all.
     console.error('Submission error:', cause);
     // Read again: the connection may have gone since the form checked.
-    const offline = !navigator.onLine;
+    const offline = !win.navigator.onLine;
     throw new SubmissionError(offline ? OFFLINE_MESSAGE : UNREACHABLE_MESSAGE, !offline);
   }
   if (!response.ok) {
@@ -52,13 +52,13 @@ async function send(url: string, payload: Record<string, unknown>): Promise<void
 
 // The nodes SubmissionForm renders around a form, by id; null when one is
 // missing.
-function formNodes(id: string) {
-  const form = document.getElementById(id);
-  const submitButton = document.getElementById(`${id}-submit`);
-  const submitText = document.getElementById(`${id}-text`);
-  const submitLoading = document.getElementById(`${id}-loading`);
-  const errorMessage = document.getElementById(`${id}-error`);
-  const successMessage = document.getElementById(`${id}-success`);
+function formNodes(doc: Document, id: string) {
+  const form = doc.getElementById(id);
+  const submitButton = doc.getElementById(`${id}-submit`);
+  const submitText = doc.getElementById(`${id}-text`);
+  const submitLoading = doc.getElementById(`${id}-loading`);
+  const errorMessage = doc.getElementById(`${id}-error`);
+  const successMessage = doc.getElementById(`${id}-success`);
   if (!(form instanceof HTMLFormElement)) {
     console.warn(`Submission form not found: ${id}`);
     return null;
@@ -73,7 +73,7 @@ function formNodes(id: string) {
 // The error and success messages under a form. Focus goes to the message:
 // it is announced, and a keyboard user carries on from where the problem is
 // described rather than from wherever the browser left them.
-function initMessages(errorMessage: HTMLElement, successMessage: HTMLElement, modal: HTMLElement | null, discordUrl: string) {
+function initMessages(win: Window, errorMessage: HTMLElement, successMessage: HTMLElement, modal: HTMLElement | null, discordUrl: string) {
   const successText = successMessage.querySelector<HTMLElement>('[data-success-text]');
   const successClose = successMessage.querySelector<HTMLElement>('[data-success-close]');
 
@@ -86,7 +86,7 @@ function initMessages(errorMessage: HTMLElement, successMessage: HTMLElement, mo
   function error(message: string, { discord = false } = {}) {
     errorMessage.replaceChildren(message);
     if (discord && /^https:\/\//.test(discordUrl)) {
-      const link = element('a', 'submission-form-error-link', 'tell us on Discord (opens in a new tab)');
+      const link = element('a', 'submission-form-error-link', 'tell us on Discord (opens in a new tab)', win.document);
       link.href = discordUrl;
       // A new tab, so following it does not throw away what was typed.
       link.target = '_blank';
@@ -108,7 +108,7 @@ function initMessages(errorMessage: HTMLElement, successMessage: HTMLElement, mo
     errorMessage.classList.add('hidden');
     successMessage.focus({ preventScroll: true });
     // Respect prefers-reduced-motion: jump instead of smooth-scrolling.
-    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduceMotion = typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches;
     successMessage.scrollIntoView(reduceMotion ? { block: 'nearest' } : { behavior: 'smooth', block: 'nearest' });
   }
 
@@ -126,17 +126,18 @@ function initMessages(errorMessage: HTMLElement, successMessage: HTMLElement, mo
   return { clear, error, success };
 }
 
-function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { siteKey: string; action: string }, discordUrl: string) {
-  const nodes = formNodes(config.id);
+function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
+  const doc = win.document;
+  const nodes = formNodes(doc, config.id);
   if (!nodes) return;
   const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = nodes;
 
-  const turnstile = initFormTurnstile(form, turnstileOptions);
+  const turnstile = initFormTurnstile(form, { siteKey: turnstileSiteKey, action: turnstileAction });
   const arrays = initDynamicArrayFields(form, config.id, config.fields);
   const photoFields = Array.from(form.querySelectorAll<HTMLElement>('[data-photo-field]'))
     .map((root) => initPhotoField(root, config.id))
     .filter((field): field is PhotoField => field !== null);
-  const messages = initMessages(errorMessage, successMessage, form.closest<HTMLElement>('.modal'), discordUrl);
+  const messages = initMessages(win, errorMessage, successMessage, form.closest<HTMLElement>('.modal'), discordUrl);
   const offlineNote = form.querySelector<HTMLElement>('[data-offline-note]');
 
   let submitting = false;
@@ -144,7 +145,7 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
   // submission is in flight or the browser reports no connection. It keeps
   // focus and still takes a press; the submit handler decides what to do.
   function syncSubmitState() {
-    const offline = navigator.onLine === false;
+    const offline = win.navigator.onLine === false;
     if (offlineNote) offlineNote.hidden = !offline;
     if (submitting || offline) submitButton.setAttribute('aria-disabled', 'true');
     else submitButton.removeAttribute('aria-disabled');
@@ -153,16 +154,16 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
     submitText.classList.toggle('hidden', submitting);
     submitLoading.classList.toggle('hidden', !submitting);
   }
-  window.addEventListener('online', () => {
+  win.addEventListener('online', () => {
     // "You appear to be offline" stops being true the moment this fires.
     if (errorMessage.textContent === OFFLINE_MESSAGE) {
-      const hadFocus = document.activeElement === errorMessage;
+      const hadFocus = doc.activeElement === errorMessage;
       messages.clear();
       if (hadFocus) submitButton.focus();
     }
     syncSubmitState();
   });
-  window.addEventListener('offline', syncSubmitState);
+  win.addEventListener('offline', syncSubmitState);
   syncSubmitState();
 
   // The values to send, or a message saying why the form is not ready.
@@ -201,7 +202,7 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
     if (submitting) return;
 
     messages.clear();
-    if (navigator.onLine === false) {
+    if (win.navigator.onLine === false) {
       messages.error(OFFLINE_MESSAGE);
       return;
     }
@@ -214,7 +215,7 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
     submitting = true;
     syncSubmitState();
     try {
-      await send(submitUrl, payload);
+      await send(win, submitUrl, payload);
       track('form-submit', { form: config.id });
       resetForm();
       messages.success(config.successMessage);
@@ -234,8 +235,8 @@ function initForm(config: FormConfig, submitUrl: string, turnstileOptions: { sit
 }
 
 /** Set up every submission form on the page from its JSON data block. */
-export function setUpSubmissionForms(): void {
-  document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
+export function setUpSubmissionForms({ win = window }: { win?: Window } = {}): void {
+  win.document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     // Written by the build (SubmissionForm.astro), which fills in every field.
     let block: FormConfigBlock;
     try {
@@ -244,6 +245,6 @@ export function setUpSubmissionForms(): void {
       console.error('Invalid submission form config', node.getAttribute('data-form-id'), error);
       return;
     }
-    initForm(block.config, block.submitUrl, { siteKey: block.turnstileSiteKey, action: block.turnstileAction }, block.discordUrl);
+    initForm(win, block);
   });
 }
