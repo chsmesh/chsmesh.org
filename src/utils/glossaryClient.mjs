@@ -1,7 +1,7 @@
 // Browser side of the glossary: the definition tooltips on auto-linked terms
 // in guides, and the search box on /glossary/. Both pages work without it. A
-// term's tooltip still opens on hover and focus (global.css), and /glossary/
-// simply lists every entry.
+// term's tooltip still opens on hover and focus (src/styles/glossary.css),
+// and /glossary/ simply lists every entry.
 
 /**
  * Whether an entry matches what was typed. Every word of the query has to
@@ -29,92 +29,100 @@ export function glossaryMatches(searchText, query) {
  *   closes it.
  *
  * The state lives in `data-tip` on the link ("open" or "closed"), which
- * global.css reads. Listeners are delegated, so links added or changed later
+ * src/styles/glossary.css reads. Listeners are delegated, so links added or changed later
  * (the handbook rewrites their hrefs) need nothing extra.
  *
  * @param {Document} [doc]
  */
 export function enhanceGlossaryTooltips(doc = document) {
-  const TERM = 'a.glossary-term[aria-describedby]';
-  /** @param {EventTarget | null} target @returns {HTMLAnchorElement | null} */
-  const termAt = (target) => (target instanceof Element ? /** @type {HTMLAnchorElement | null} */ (target.closest(TERM)) : null);
-  /** @param {Element} term */
-  const tipOf = (term) => {
-    const tip = term.nextElementSibling;
-    return tip?.classList.contains('glossary-tip') ? tip : null;
-  };
-  /** @param {Element} term */
-  const isShowing = (term) =>
-    term.getAttribute('data-tip') !== 'closed' &&
-    (term.matches(':hover, :focus-visible, [data-tip="open"]') || Boolean(tipOf(term)?.matches(':hover')));
-  /**
-   * Line the tooltip up under the end of its term, kept inside the box it is
-   * positioned in. Only works while it is showing: it has no size before.
-   *
-   * @param {Element} term
-   */
-  const place = (term) => {
-    const tip = /** @type {HTMLElement | null} */ (tipOf(term));
-    const frame = tip?.offsetParent;
-    if (!tip || !frame || tip.offsetWidth === 0) return;
-    // The tooltip sits on the line the term ends on, so measure that part of
-    // a term that wraps onto two lines.
-    const end = [...term.getClientRects()].at(-1);
-    if (!end) return;
-    const wanted = end.left - frame.getBoundingClientRect().left - frame.clientLeft;
-    const room = frame.clientWidth - tip.offsetWidth;
-    tip.style.left = `${Math.max(0, Math.min(wanted, room))}px`;
-  };
-
-  /** @param {Element | null} [except] */
-  const closeTapped = (except = null) => {
-    for (const term of doc.querySelectorAll(`${TERM}[data-tip="open"]`)) {
-      if (term !== except) term.removeAttribute('data-tip');
-    }
-  };
-
   doc.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    for (const term of doc.querySelectorAll(TERM)) {
-      if (isShowing(term)) term.setAttribute('data-tip', 'closed');
-    }
+    if (event.key === 'Escape') dismissShowing(doc);
   });
 
   // A dismissed tooltip stays away until the term is pointed at or focused
   // afresh. Neither event bubbles, hence the capture phase.
   for (const type of ['pointerenter', 'focus', 'blur']) {
-    doc.addEventListener(
-      type,
-      (event) => {
-        const term = event.target instanceof Element && event.target.matches(TERM) ? event.target : null;
-        if (!term) return;
-        if (term.getAttribute('data-tip') === 'closed') term.removeAttribute('data-tip');
-        if (type !== 'blur') place(term);
-      },
-      true
-    );
+    doc.addEventListener(type, (event) => rearm(event.target, type !== 'blur'), true);
   }
 
   // `click` does not say what kind of pointer made it in every browser, so
   // remember the last one that went down.
   let lastPointer = 'mouse';
   doc.addEventListener('pointerdown', (event) => (lastPointer = event.pointerType), true);
+  doc.addEventListener('click', (event) => onClick(doc, event, lastPointer));
+}
 
-  doc.addEventListener('click', (event) => {
-    const term = termAt(event.target);
+const TERM = 'a.glossary-term[aria-describedby]';
+
+/** @param {EventTarget | null} target @returns {HTMLAnchorElement | null} */
+const termAt = (target) => (target instanceof Element ? /** @type {HTMLAnchorElement | null} */ (target.closest(TERM)) : null);
+
+/** @param {Element} term */
+function tipOf(term) {
+  const tip = term.nextElementSibling;
+  return tip?.classList.contains('glossary-tip') ? tip : null;
+}
+
+/** @param {Element} term */
+const isShowing = (term) =>
+  term.getAttribute('data-tip') !== 'closed' &&
+  (term.matches(':hover, :focus-visible, [data-tip="open"]') || Boolean(tipOf(term)?.matches(':hover')));
+
+/**
+ * Line the tooltip up under the end of its term, kept inside the box it is
+ * positioned in. Only works while it is showing: it has no size before.
+ *
+ * @param {Element} term
+ */
+function place(term) {
+  const tip = /** @type {HTMLElement | null} */ (tipOf(term));
+  const frame = tip?.offsetParent;
+  if (!tip || !frame || tip.offsetWidth === 0) return;
+  // The tooltip sits on the line the term ends on, so measure that part of
+  // a term that wraps onto two lines.
+  const end = [...term.getClientRects()].at(-1);
+  if (!end) return;
+  const wanted = end.left - frame.getBoundingClientRect().left - frame.clientLeft;
+  const room = frame.clientWidth - tip.offsetWidth;
+  tip.style.left = `${Math.max(0, Math.min(wanted, room))}px`;
+}
+
+/** Close tooltips opened by a tap. @param {Document} doc @param {Element | null} [except] */
+function closeTapped(doc, except = null) {
+  for (const term of doc.querySelectorAll(`${TERM}[data-tip="open"]`)) {
+    if (term !== except) term.removeAttribute('data-tip');
+  }
+}
+
+/** Escape: hide whichever tooltip is showing. @param {Document} doc */
+function dismissShowing(doc) {
+  for (const term of doc.querySelectorAll(TERM)) {
+    if (isShowing(term)) term.setAttribute('data-tip', 'closed');
+  }
+}
+
+/** A term pointed at, focused or left: forget a dismissal. @param {EventTarget | null} target @param {boolean} showing */
+function rearm(target, showing) {
+  if (!(target instanceof Element) || !target.matches(TERM)) return;
+  if (target.getAttribute('data-tip') === 'closed') target.removeAttribute('data-tip');
+  if (showing) place(target);
+}
+
+/** @param {Document} doc @param {MouseEvent} event @param {string} pointerType */
+function onClick(doc, event, pointerType) {
+  const term = termAt(event.target);
+  if (!term) {
     const inTip = event.target instanceof Element && event.target.closest('.glossary-tip');
-    if (!term) {
-      if (!inTip) closeTapped();
-      return;
-    }
-    closeTapped(term);
-    const touch = lastPointer === 'touch' || lastPointer === 'pen';
-    if (!touch || term.getAttribute('data-tip') === 'open' || !tipOf(term)) return;
-    // First tap: show the definition and stay on the page.
-    event.preventDefault();
-    term.setAttribute('data-tip', 'open');
-    place(term);
-  });
+    if (!inTip) closeTapped(doc);
+    return;
+  }
+  closeTapped(doc, term);
+  const touch = pointerType === 'touch' || pointerType === 'pen';
+  if (!touch || term.getAttribute('data-tip') === 'open' || !tipOf(term)) return;
+  // First tap: show the definition and stay on the page.
+  event.preventDefault();
+  term.setAttribute('data-tip', 'open');
+  place(term);
 }
 
 /**
