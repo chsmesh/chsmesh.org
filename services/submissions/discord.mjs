@@ -1,10 +1,19 @@
-// Discord webhook bodies for the moderators' channel. Pure, no I/O.
+// Discord notices to the moderators' private channel. The webhook bodies
+// (submissionNotice, contactNotice) are pure; createDiscordNotifier() posts
+// them through an injected fetch.
 
 import { SPECS } from './specs.mjs';
 import { pullRequestLabels } from './pull-request.mjs';
+import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
+
+// A contact-only offer's webhook call gives up sooner than other upstream
+// calls: answer 502 ourselves rather than let nginx time out on a request
+// Discord may still complete, which invites a duplicate retry.
+const CONTACT_TIMEOUT_MS = 10_000;
 
 // Discord caps an embed field value at 1024 characters and a title at 256.
 const DISCORD_FIELD_MAX = 1024;
+const DISCORD_TITLE_MAX = 256;
 
 // Embed field values render Discord markdown. Escape it so submitter text
 // shows as typed and cannot pose as a masked link ("[Verify](https://evil)").
@@ -26,7 +35,7 @@ export function submissionNotice({ kind, title, email, prUrl, labelled }) {
     allowed_mentions: { parse: [] },
     embeds: [
       {
-        title: `${prefix}${discordText(title, 256 - prefix.length)}`,
+        title: `${prefix}${discordText(title, DISCORD_TITLE_MAX - prefix.length)}`,
         url: prUrl,
         fields: [
           { name: 'Pull request', value: prUrl },
@@ -57,6 +66,40 @@ export function contactNotice(kind, data, { suspect = false } = {}) {
   return {
     // Submitter text must never ping anyone in the moderators' channel.
     allowed_mentions: { parse: [] },
-    embeds: [{ title: title.slice(0, 256), fields }],
+    embeds: [{ title: title.slice(0, DISCORD_TITLE_MAX), fields }],
+  };
+}
+
+/**
+ * @param {{ webhookUrl: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'error'> }} options
+ */
+export function createDiscordNotifier({ webhookUrl, fetch, log }) {
+  const post = (body, timeoutMs) =>
+    fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+  return {
+    /**
+     * Announce a content submission's pull request. Resolves false when no
+     * webhook is configured or Discord refused it; the pull request is the
+     * record either way.
+     */
+    async notifySubmission({ kind, title, email, prUrl, labelled }) {
+      if (!webhookUrl) return false;
+      const res = await post(submissionNotice({ kind, title, email, prUrl, labelled }), UPSTREAM_TIMEOUT_MS);
+      if (!res.ok) log.error(`Discord webhook responded ${res.status}`);
+      return res.ok;
+    },
+
+    // Contact-only kinds have no pull request to fall back on: the Discord
+    // message is the only record, so a failed delivery must fail the request.
+    async notifyContact(kind, data, { suspect = false } = {}) {
+      const res = await post(contactNotice(kind, data, { suspect }), CONTACT_TIMEOUT_MS);
+      if (!res.ok) throw new Error(`Discord webhook responded ${res.status}`);
+    },
   };
 }

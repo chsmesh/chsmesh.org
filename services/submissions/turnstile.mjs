@@ -1,6 +1,12 @@
-// Cloudflare Turnstile: interpreting a siteverify response. Pure, no I/O.
+// Cloudflare Turnstile: the server-side token check. turnstileVerdict() is
+// pure; createTurnstileVerifier() calls siteverify through an injected fetch.
 
 import { isPlainObject } from './util.mjs';
+import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
+
+export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+// Cloudflare documents a token as at most 2048 characters.
+const TOKEN_MAX_LENGTH = 2048;
 
 // Interpret a Cloudflare Turnstile siteverify response. `success` alone is
 // not enough: the token must have been minted for this site's hostname and
@@ -19,4 +25,42 @@ export function turnstileVerdict(result, { hostname, action }) {
     return { ok: false, reason: `action mismatch: token for ${result.action ?? '(none)'}, expected ${action}` };
   }
   return { ok: true };
+}
+
+/**
+ * Server-side Turnstile check. The returned `verify(token, ip, kind)`
+ * resolves true when the token is valid (or Turnstile is not configured),
+ * false otherwise; the reason is logged, never sent to the client. `kind`
+ * must match the `submit-<kind>` action the form renders the widget with
+ * (see SubmissionForm.astro).
+ *
+ * @param {{ secret: string, siteOrigin: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'log' | 'error'> }} options
+ */
+export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
+  return async function verify(token, ip, kind) {
+    if (!secret) return true;
+    if (typeof token !== 'string' || !token || token.length > TOKEN_MAX_LENGTH) {
+      log.log(`Turnstile: missing token (${kind}) from ${ip}`);
+      return false;
+    }
+    let result;
+    try {
+      const res = await fetch(SITEVERIFY_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secret, response: token, remoteip: ip }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+      result = await res.json();
+    } catch (error) {
+      log.error(`Turnstile: siteverify request failed: ${error.message}`);
+      return false;
+    }
+    const verdict = turnstileVerdict(result, {
+      hostname: siteOrigin ? new URL(siteOrigin).hostname : '',
+      action: `submit-${kind}`,
+    });
+    if (!verdict.ok) log.log(`Turnstile: rejected (${kind}) from ${ip}: ${verdict.reason}`);
+    return verdict.ok;
+  };
 }
