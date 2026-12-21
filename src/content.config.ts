@@ -3,6 +3,7 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { readFileSync } from 'node:fs';
 import type { Loader } from 'astro/loaders';
+import { CTA_VARIANTS } from './utils/cta.ts';
 import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
 import { GUIDE_CATEGORIES, GUIDE_DIFFICULTIES, RESOURCE_CATEGORIES } from './utils/taxonomyKeys.ts';
 import { validateFlow } from './utils/troubleshooting.ts';
@@ -312,7 +313,7 @@ const troubleshooting = defineCollection({
 export const ctaSchema = z.object({
   label: z.string(),
   href: siteHref,
-  variant: z.enum(['primary', 'secondary', 'outline', 'ghost']).optional(),
+  variant: z.enum(CTA_VARIANTS).optional(),
 });
 
 // The banner at the top of a page (src/components/Hero.astro). Only the home
