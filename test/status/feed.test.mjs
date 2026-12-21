@@ -103,8 +103,6 @@ test('subscriber subscribes to several filters in one packet; topic filters matc
   const body = packets[0].body.toString('latin1');
   assert.match(body, /msh\/US\/SC\/LoCo\/#\x00/);
   assert.match(body, /locomesh\/feed\/\+\/rx\x00$/);
-  // A single string still works.
-  assert.equal(splitPackets(subscribePacket(1, 'a/#')).packets.length, 1);
 
   assert.equal(topicMatches('locomesh/feed/+/rx', 'locomesh/feed/starleaf/rx'), true);
   assert.equal(topicMatches('locomesh/feed/+/rx', 'locomesh/feed/starleaf/nodedb'), false);

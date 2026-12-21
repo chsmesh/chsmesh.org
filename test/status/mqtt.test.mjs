@@ -65,7 +65,7 @@ test('subscriber connects, subscribes and delivers messages from a broker', asyn
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
 
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, username: 'chsmesh-status', password: 'pw', topic: 'msh/US/SC/LoCo/#' });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, username: 'chsmesh-status', password: 'pw', topics: ['msh/US/SC/LoCo/#'] });
   const got = new Promise((resolve) => sub.on('message', (topic, payload) => resolve({ topic, payload })));
   sub.start();
   const { topic, payload } = await got;
@@ -121,7 +121,7 @@ test('a malformed PUBLISH is reported and the connection retried rather than thr
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   let messages = 0;
   sub.on('error', (e) => errors.push(e.message));
@@ -142,7 +142,7 @@ test('a refused login is reported and retried rather than thrown', async (t) => 
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
   await dropAndRetry(t, sub, () => attempts);
@@ -222,7 +222,7 @@ test('a packet declaring more than the size limit is skipped from its header alo
 // after each subscription, until `want` messages arrived (or `ms` passed).
 async function receive(stream, { size, want, maxPacketBytes, ms = 2000 }) {
   const broker = await fakeBroker((sock) => dribble(sock, stream, size));
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40, maxPacketBytes });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40, maxPacketBytes });
   const got = [];
   const errors = [];
   const sizes = [];
@@ -280,7 +280,7 @@ test('an oversized packet followed by a partial normal packet waits for the rest
     sock.write(Buffer.concat([oversizedPacket(2000), normal.subarray(0, 4)]));
     finish = () => sock.write(normal.subarray(4));
   });
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', maxPacketBytes: 512 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topics: ['t/#'], maxPacketBytes: 512 });
   const got = [];
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
@@ -301,7 +301,7 @@ test('an oversized packet followed by a partial normal packet waits for the rest
 
 test('a malformed length encoding still drops the connection, which is then retried', async (t) => {
   const broker = await fakeBroker((sock) => sock.write(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01, 0x00])));
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#', minBackoffMs: 20, maxBackoffMs: 40 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
   await dropAndRetry(t, sub, broker.connects);
@@ -329,7 +329,7 @@ test('packets arriving a few bytes at a time are reassembled in order', async ()
       await new Promise((r) => setImmediate(r));
     }
   });
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topic: 't/#' });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topics: ['t/#'] });
   const got = [];
   const done = new Promise((resolve) => sub.on('message', (topic, payload) => got.push([topic, Buffer.from(payload)]) === 3 && resolve()));
   sub.start();
@@ -355,7 +355,7 @@ test('only mqtts:// is accepted unless plaintext is explicitly allowed', () => {
 });
 
 test('a subscriber cannot be built for a plaintext or unknown scheme, and the error never carries the password', () => {
-  const opts = { username: 'chsmesh-status', password: 'hunter2-secret', topic: 't/#' };
+  const opts = { username: 'chsmesh-status', password: 'hunter2-secret', topics: ['t/#'] };
   for (const url of ['mqtt://u:hunter2-secret@127.0.0.1:1', 'ssl://u:hunter2-secret@127.0.0.1:1']) {
     assert.throws(
       () => new MqttSubscriber({ ...opts, url }),
@@ -364,6 +364,13 @@ test('a subscriber cannot be built for a plaintext or unknown scheme, and the er
     );
   }
   assert.equal(new MqttSubscriber({ ...opts, url: 'mqtts://127.0.0.1:1' }).endpoint.secure, true);
+});
+
+test('a subscriber cannot be built without a topic filter to subscribe to', () => {
+  for (const topics of [undefined, [], [''], 't/#']) {
+    assert.throws(() => new MqttSubscriber({ url: 'mqtts://127.0.0.1:1', topics }), /topics must be a non-empty list/, String(topics));
+  }
+  assert.deepEqual(new MqttSubscriber({ url: 'mqtts://127.0.0.1:1', topics: ['a/#', 'b/+'] }).topics, ['a/#', 'b/+']);
 });
 
 test('the packet reader reassembles packets fed in arbitrary pieces', () => {
@@ -419,7 +426,7 @@ test('it pings every half keepalive and gives up on a broker silent for 1.5 keep
   t.after(() => server.close());
 
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${server.address().port}`, allowPlaintext: true, topic: 't/#', keepalive: 10 });
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${server.address().port}`, allowPlaintext: true, topics: ['t/#'], keepalive: 10 });
   t.after(() => sub.stop());
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
