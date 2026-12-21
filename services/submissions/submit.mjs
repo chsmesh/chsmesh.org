@@ -23,7 +23,7 @@ import { clientIp, readJson, send } from './http.mjs';
 // (only `build`, which carries photos). nginx enforces the same two limits.
 const MAX_BODY_BYTES = 64 * 1024;
 const HOUR_MS = 60 * 60 * 1000;
-const RATE_LIMIT = { windowMs: HOUR_MS, max: 5 }; // accepted submissions per client per kind
+const CLIENT_LIMIT = { windowMs: HOUR_MS, max: 5 }; // accepted submissions per client per kind
 // Every content submission is public on GitHub the moment its pull request
 // opens, before a moderator has seen it. These two caps bound what a spammer
 // with many addresses can put there: a ceiling on pull requests opened per
@@ -56,12 +56,12 @@ const NOT_RECORDED = 'could not record the submission, please try again later';
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
 export function createSubmitHandler(config, { github, discord, verifyTurnstile, log, now }) {
-  const perClient = createRateLimiter({ ...RATE_LIMIT, now });
-  const everyone = createRateLimiter({ ...GLOBAL_LIMIT, now });
+  const clientLimiter = createRateLimiter({ ...CLIENT_LIMIT, now });
+  const globalLimiter = createRateLimiter({ ...GLOBAL_LIMIT, now });
   const sweeper = setInterval(() => {
-    perClient.sweep();
-    everyone.sweep();
-  }, RATE_LIMIT.windowMs);
+    clientLimiter.sweep();
+    globalLimiter.sweep();
+  }, HOUR_MS);
   sweeper.unref();
 
   // Pull requests being opened right now. They are not in GitHub's list yet, so
@@ -107,18 +107,19 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
    * @param {ServerResponse} res
    * @param {Kind} kind
    * @param {{ data: SubmissionData, notes: string[] }} submission
-   * @param {{ refuse: Refuse, refundClient: () => void }} options
+   * @param {() => void} refundClient hands the visitor's rate limit slot back
    */
-  async function openSubmission(res, kind, { data, notes }, { refuse, refundClient }) {
-    const refundGlobal = everyone.take('pr');
+  async function openSubmission(res, kind, { data, notes }, refundClient) {
+    const refundGlobal = globalLimiter.take('pr');
     if (!refundGlobal) {
       log.warn(`Refused ${kind} submission: ${GLOBAL_LIMIT.max} pull requests already opened this hour`);
-      return refuse(503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
+      refundClient();
+      return send(res, 503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
     }
     opening += 1;
     let opened = false;
     try {
-      if ((await github.openSubmissionCount()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
+      if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
         log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
         return send(res, 503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
@@ -158,7 +159,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     // cannot all see room, and handed back if the submission is not accepted:
     // a typo, a failed check or an outage on our side does not cost a real
     // visitor one of their submissions. nginx bounds the attempts.
-    const refundClient = perClient.take(limitKey);
+    const refundClient = clientLimiter.take(limitKey);
     if (!refundClient) return send(res, 429, { ok: false, error: 'too many submissions, try again later' });
     /** @type {Refuse} */
     const refuse = (status, body) => {
@@ -197,7 +198,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     if (!ok) return refuse(400, badRequest('some fields need fixing', errors));
 
     if (contactOnly) return forwardContact(res, kind, data, { suspect: honeypot, refuse });
-    return openSubmission(res, kind, { data, notes }, { refuse, refundClient });
+    return openSubmission(res, kind, { data, notes }, refundClient);
   }
 
   return { handle, stop: () => clearInterval(sweeper) };

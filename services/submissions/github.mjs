@@ -132,7 +132,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   // its pull requests rather than by label: labelling can fail, and an
   // unlabelled submission is still public. A count that cannot be read throws,
   // so the submission is refused rather than let past the cap.
-  async function openSubmissionCount() {
+  async function countOpenSubmissions() {
     const open = await request(`${repoPath}/pulls?state=open&base=${baseRef}&per_page=${OPEN_PULLS_PAGE}`);
     if (!Array.isArray(open)) throw new Error('could not list open pull requests');
     return open.filter((pr) => isPlainObject(pr) && SUBMISSION_TITLE_RE.test(typeof pr.title === 'string' ? pr.title : '')).length;
@@ -268,5 +268,5 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
     return { url: pr.url, number: pr.number, title: file.title, labelled };
   }
 
-  return { request, openSubmissionCount, openPullRequest };
+  return { request, countOpenSubmissions, openPullRequest };
 }

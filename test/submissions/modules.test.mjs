@@ -172,11 +172,11 @@ test('github: only pull requests titled by this service count toward the review 
     return json([{ title: 'Guide submission: A' }, { title: 'Build submission: B' }, { title: 'fix: typo' }, { title: 'Relay host offer submission: C' }, {}]);
   };
   const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'release/x', hasContact: false, fetch, log: quietLog().log });
-  assert.equal(await gh.openSubmissionCount(), 2);
+  assert.equal(await gh.countOpenSubmissions(), 2);
   assert.equal(listed, `${GITHUB_API}/repos/o/r/pulls?state=open&base=release%2Fx&per_page=100`);
 
   const broken = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', hasContact: false, fetch: async () => json({ message: 'nope' }), log: quietLog().log });
-  await assert.rejects(broken.openSubmissionCount(), /could not list open pull requests/);
+  await assert.rejects(broken.countOpenSubmissions(), /could not list open pull requests/);
 });
 
 test('turnstile: no secret lets everything through; a bad token or an unreachable Cloudflare does not', async () => {
