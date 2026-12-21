@@ -498,7 +498,7 @@ test('the message handler routes feeds and envelopes, counting what it cannot pa
 test('the oversize logger writes at most one line a minute, with the count since the last', () => {
   let t = START;
   const { lines, log } = recorder();
-  const onOversize = createOversizeLogger(() => t, log, 1024);
+  const onOversize = createOversizeLogger(1024, () => t, log);
   onOversize(5000);
   onOversize(6000);
   t += 59_999;
