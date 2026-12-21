@@ -134,6 +134,15 @@ test('http: readJson parses, treats an empty body as {}, and refuses bad or over
   await assert.rejects(readJson(body('x'.repeat(60), 'x'.repeat(60)), 100), { status: 413, message: 'payload too large' });
 });
 
+test('http: readJson turns a request stream error into a 400 with a generic message', async () => {
+  const raw = new Error('read ECONNRESET at 10.0.0.5:44312');
+  const broken = new Readable({ read() { this.destroy(raw); } });
+  const error = await readJson(broken, 100).then(() => assert.fail('expected a rejection'), (caught) => caught);
+  assert.equal(error.status, 400);
+  assert.equal(error.message, 'request body could not be read');
+  assert.equal(error.cause, raw, 'the stream error is kept for logs, out of the message');
+});
+
 test('http: the client is the address nginx reports, else the socket', () => {
   assert.equal(clientIp({ headers: { 'x-real-ip': '203.0.113.9' }, socket: { remoteAddress: '127.0.0.1' } }), '203.0.113.9');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');

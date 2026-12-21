@@ -179,9 +179,9 @@ export function zonedDateTime(input, timeZone = SITE_TIME_ZONE) {
  * Rewrite an ISO 8601 date-time that carries `Z` or an offset as the same
  * instant in `timeZone`, so every stored meetup time reads as Charleston
  * time. Returns `{ value, note }`, or `null` if the input is not a real
- * date-time from 1900 on. `note` is set when the sender's offset was not the
- * zone's, since a client that sent UTC (`toISOString()`) may have meant the
- * wall clock time it typed.
+ * date-time from 1900 on with an offset from -18:00 to +18:00 (minutes 00-59).
+ * `note` is set when the sender's offset was not the zone's, since a client
+ * that sent UTC (`toISOString()`) may have meant the wall clock time it typed.
  * @param {string} input
  * @param {string} [timeZone] an IANA zone name
  * @returns {ZonedValue | null}
@@ -192,6 +192,9 @@ export function inTimeZone(input, timeZone = SITE_TIME_ZONE) {
   const wall = wallFromMatch(match);
   if (wall === null) return null;
   const [sign, hours, minutes] = match.slice(7);
+  // The pattern takes any two digits, so +05:99 would otherwise be read as
+  // +06:39. Offsets run from -18:00 to +18:00 with minutes 00-59.
+  if (Number(minutes ?? 0) > 59) return null;
   const sent = sign ? (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0;
   if (Math.abs(sent) > 18 * 60) return null;
   const value = formatZoned(wall - sent * 60000, timeZone);

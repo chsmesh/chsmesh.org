@@ -149,7 +149,7 @@ test('settings come from the environment with the documented defaults', () => {
   assert.deepEqual(configWarnings(readConfig({ ...CONFIG, TURNSTILE_SECRET: 's' })), []);
 });
 
-test('with a GITHUB_TOKEN, a missing TURNSTILE_SECRET or SITE_ORIGIN is an error, not a warning', () => {
+test('with a GITHUB_TOKEN or DISCORD_WEBHOOK_URL, a missing TURNSTILE_SECRET or SITE_ORIGIN is an error, not a warning', () => {
   // Local development: no token, nothing required.
   assert.deepEqual(configErrors(readConfig({})), []);
   assert.deepEqual(configErrors(readConfig({ SITE_ORIGIN: ORIGIN })), []);
@@ -158,6 +158,16 @@ test('with a GITHUB_TOKEN, a missing TURNSTILE_SECRET or SITE_ORIGIN is an error
   assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't', TURNSTILE_SECRET: 's' })).join('\n'), /SITE_ORIGIN is unset/);
   assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't' })).join('\n'), /TURNSTILE_SECRET and SITE_ORIGIN are unset/);
   assert.deepEqual(configErrors(readConfig({ GITHUB_TOKEN: 't', SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 's' })), []);
+  // A Discord webhook takes relay host offers with no pull request behind
+  // them, so it needs the same protections, and the error names it.
+  const discordOnly = configErrors(readConfig({ DISCORD_WEBHOOK_URL: DISCORD }));
+  assert.equal(discordOnly.length, 1);
+  assert.match(discordOnly[0], /^DISCORD_WEBHOOK_URL is set, .*TURNSTILE_SECRET and SITE_ORIGIN are unset.*unset DISCORD_WEBHOOK_URL/);
+  assert.doesNotMatch(discordOnly[0], /GITHUB_TOKEN/);
+  assert.match(configErrors(readConfig({ DISCORD_WEBHOOK_URL: DISCORD, SITE_ORIGIN: ORIGIN })).join('\n'), /DISCORD_WEBHOOK_URL is set, .*TURNSTILE_SECRET is unset/);
+  assert.deepEqual(configErrors(readConfig({ DISCORD_WEBHOOK_URL: DISCORD, SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 's' })), []);
+  const both = configErrors(readConfig({ GITHUB_TOKEN: 't', DISCORD_WEBHOOK_URL: DISCORD, SITE_ORIGIN: ORIGIN }));
+  assert.deepEqual(both.map((error) => error.split(' ')[0]), ['GITHUB_TOKEN', 'DISCORD_WEBHOOK_URL']);
   // A SITE_ORIGIN that is not an origin would break the hostname checks on
   // every request, so it stops the service starting, token or not.
   for (const origin of ['chsmesh.org', 'https://', 'ftp://chsmesh.org', 'https://chsmesh.org/path']) {

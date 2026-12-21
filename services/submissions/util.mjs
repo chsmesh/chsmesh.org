@@ -24,7 +24,7 @@ export const formatBytes = (bytes) => (bytes >= 1024 * 1024 ? `${+(bytes / 1024 
 export const errorMessage = (error) => (error instanceof Error ? error.message : String(error));
 
 /**
- * The HTTP status an error carries (readJson's 413 and 400, a failed GitHub
+ * The HTTP status an error carries (readJson's 413 and 400s, a failed GitHub
  * call's response status), if any.
  * @param {unknown} error
  * @returns {number | undefined}

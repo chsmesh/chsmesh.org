@@ -76,7 +76,7 @@ test('should follow the clocks across a daylight saving change', () => {
 });
 
 test('should reject what is not a date', () => {
-  for (const value of ['', 'May 15, 2026', '2026-02-30', '2026-13-01', '2026-05-15T25:00', '2026-05-15T18', '15/05/2026', '2026-05-15T18:00+99:00']) {
+  for (const value of ['', 'May 15, 2026', '2026-02-30', '2026-13-01', '2026-05-15T25:00', '2026-05-15T18', '15/05/2026', '2026-05-15T18:00+99:00', '2026-05-15T18:00+05:99', '2026-05-15T18:00-0460']) {
     assert.equal(parseMeetupDate(value), null, value);
   }
   assert.equal(parseMeetupDate(new Date()), null);
