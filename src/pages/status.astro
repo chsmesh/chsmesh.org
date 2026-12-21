@@ -2,9 +2,9 @@
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import ExternalLinkIcon from '../components/ExternalLinkIcon.astro';
+import CtaLink from '../components/CtaLink.astro';
 import { getGlobal } from '../utils/global.ts';
 import { newTabAttrs, resolveHref, resolveSiteLink } from '../utils/siteLinks.ts';
-import { getCtaClass } from '../utils/cta.ts';
 
 // Page copy comes from src/content/global/status.md; the numbers come from the
 // status service (services/status) at runtime, so this page builds without it.
@@ -152,9 +152,7 @@ const mapCta = page.map.cta && {
             <h2 class="heading-md text-lg font-semibold text-neutral-700">{page.map.heading}</h2>
             <p class="text-sm text-neutral-500">{page.map.body}</p>
             {mapCta && (
-              <a href={mapCta.href} class={`${getCtaClass(mapCta.variant, 'sm')} mt-4`}>
-                {mapCta.label}
-              </a>
+              <CtaLink href={mapCta.href} label={mapCta.label} variant={mapCta.variant} size="sm" class="mt-4" />
             )}
           </div>
         </div>

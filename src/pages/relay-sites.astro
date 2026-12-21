@@ -2,10 +2,11 @@
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
+import CtaLink from '../components/CtaLink.astro';
 import { hostFormConfig } from '../utils/formConfigs.ts';
 import { resolveHref } from '../utils/siteLinks.ts';
 import { getGlobal } from '../utils/global.ts';
-import { getCtaClass, getCtaLinkAttrs, type CtaVariant } from '../utils/cta.ts';
+import type { CtaVariant } from '../utils/cta.ts';
 
 const page = await getGlobal('relay-sites');
 const site = await getGlobal('site');
@@ -29,7 +30,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
     {heroCtas.length > 0 && (
       <div class="flex flex-wrap gap-4 mt-6">
         {heroCtas.map((cta) => (
-          <a href={cta.href} class={getCtaClass(cta.variant)}>{cta.label}</a>
+          <CtaLink href={cta.href} label={cta.label} variant={cta.variant} />
         ))}
       </div>
     )}
@@ -128,9 +129,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
       <p class="text-neutral-600 mb-4">{page.contactCta.body}</p>
       <div class="flex flex-wrap justify-center gap-4">
         {contactCtas.map((cta) => (
-          <a href={cta.href} {...getCtaLinkAttrs(cta.href)} class={getCtaClass(cta.variant)}>
-            {cta.label}
-          </a>
+          <CtaLink href={cta.href} label={cta.label} variant={cta.variant} />
         ))}
       </div>
     </div>

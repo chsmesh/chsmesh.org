@@ -7,7 +7,7 @@ import BuildCard from '../components/BuildCard.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
 import { resolveHref } from '../utils/siteLinks.ts';
-import { getCtaClass } from '../utils/cta.ts';
+import CtaLink from '../components/CtaLink.astro';
 import { isUpcomingMeetup } from '../utils/meetupDates.ts';
 import { getBuilds } from '../utils/builds.ts';
 import { appIconHref } from '../utils/appIconPaths.ts';
@@ -58,14 +58,13 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolve(home.buildsS
         so the explanation under the hero starts on the first screen. */}
     <div class="home-hero-ctas">
       {heroCtas.map((cta: (typeof heroCtas)[number]) => (
-        <a href={cta.href} class={getCtaClass(cta.variant, 'lg')}>
-          {cta.label}
+        <CtaLink href={cta.href} label={cta.label} variant={cta.variant} size="lg">
           {cta.variant === 'primary' && (
             <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
             </svg>
           )}
-        </a>
+        </CtaLink>
       ))}
     </div>
   </Hero>
@@ -138,12 +137,11 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolve(home.buildsS
       <div class="container-wide">
         <div class="flex items-center justify-between mb-8">
           <h2>{home.meetupsSection.heading}</h2>
-          <a href={meetupsSectionCta.href} class={getCtaClass(meetupsSectionCta.variant, 'sm')}>
-            {meetupsSectionCta.label}
+          <CtaLink href={meetupsSectionCta.href} label={meetupsSectionCta.label} variant={meetupsSectionCta.variant} size="sm">
             <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
-          </a>
+          </CtaLink>
         </div>
         <div class="card-grid" data-meetup-list="upcoming" data-meetup-limit={MEETUP_SLOTS} data-meetup-feature-first>
           {upcomingMeetups.map((meetup, index) => (
@@ -160,12 +158,11 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolve(home.buildsS
       <div class="container-wide">
         <div class="flex items-center justify-between mb-8">
           <h2>{home.guidesSection.heading}</h2>
-          <a href={guidesSectionCta.href} class={getCtaClass(guidesSectionCta.variant, 'sm')}>
-            {guidesSectionCta.label}
+          <CtaLink href={guidesSectionCta.href} label={guidesSectionCta.label} variant={guidesSectionCta.variant} size="sm">
             <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
-          </a>
+          </CtaLink>
         </div>
         <div class="card-grid">
           {featuredGuides.map((guide) => (
@@ -182,12 +179,11 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolve(home.buildsS
       <div class="container-wide">
         <div class="flex items-center justify-between mb-8">
           <h2>{home.buildsSection.heading}</h2>
-          <a href={buildsSectionCta.href} class={getCtaClass(buildsSectionCta.variant, 'sm')}>
-            {buildsSectionCta.label}
+          <CtaLink href={buildsSectionCta.href} label={buildsSectionCta.label} variant={buildsSectionCta.variant} size="sm">
             <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
             </svg>
-          </a>
+          </CtaLink>
         </div>
         <div class="card-grid">
           {featuredBuilds.map((build) => (
@@ -205,9 +201,7 @@ const buildsSectionCta = { ...home.buildsSection.cta, href: resolve(home.buildsS
       <p class="text-primary-100 text-lg mb-8 max-w-2xl mx-auto">{home.cta.body}</p>
       <div class="flex flex-wrap justify-center gap-4">
         {ctaSectionCtas.map((cta: (typeof ctaSectionCtas)[number]) => (
-          <a href={cta.href} class={getCtaClass(cta.variant, 'lg')}>
-            {cta.label}
-          </a>
+          <CtaLink href={cta.href} label={cta.label} variant={cta.variant} size="lg" />
         ))}
       </div>
     </div>

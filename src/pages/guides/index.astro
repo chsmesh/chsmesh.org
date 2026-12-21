@@ -4,11 +4,12 @@ import Hero from '../../components/Hero.astro';
 import GuideCard from '../../components/GuideCard.astro';
 import Modal from '../../components/Modal.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
+import CtaLink from '../../components/CtaLink.astro';
 import { guideFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
 import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy.ts';
 import { getGlobal } from '../../utils/global.ts';
-import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta.ts';
+import { getCtaClass } from '../../utils/cta.ts';
 import { resolveHref } from '../../utils/siteLinks.ts';
 import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.ts';
 
@@ -88,7 +89,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
           </svg>
           <h3 class="text-xl font-semibold mb-2">{guidesPage.empty.heading}</h3>
           <p class="text-neutral-600 mb-4">{guidesPage.empty.body}</p>
-          <a href={emptyCta.href} class={getCtaClass(emptyCta.variant)}>{emptyCta.label}</a>
+          <CtaLink href={emptyCta.href} label={emptyCta.label} variant={emptyCta.variant} />
         </div>
       ) : (
         <>
@@ -178,13 +179,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
     <div class="container-narrow text-center">
       <h2 class="text-2xl font-semibold mb-2">{guidesPage.contribute.heading}</h2>
       <p class="text-neutral-600 mb-6">{guidesPage.contribute.body}</p>
-      <a
-        href={contributeCta.href}
-        {...getCtaLinkAttrs(contributeCta.href)}
-        class={getCtaClass(contributeCta.variant)}
-      >
-        {contributeCta.label}
-      </a>
+      <CtaLink href={contributeCta.href} label={contributeCta.label} variant={contributeCta.variant} />
     </div>
   </section>
 
