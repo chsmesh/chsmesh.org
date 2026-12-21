@@ -389,8 +389,7 @@ Submission responses:
 | Status | Meaning |
 | --- | --- |
 | `200 { ok: true, pullRequest }` | Pull request opened. `pullRequest` is its URL. A host offer returns `200 { ok: true }` once Discord has accepted it. |
-| `400 { ok: false, errors }` | Validation failed. `errors` lists the fields. |
-| `400 { ok: false, error }` | Turnstile verification failed. |
+| `400 { ok: false, error, errors }` | The submission was refused. `error` says why in one line: `some fields need fixing` (then `errors` lists the fields), `verification failed, please retry` (Turnstile), or that the body could not be read. `errors` is empty unless fields need fixing. |
 | `403` | The request's `Origin` is not `SITE_ORIGIN`. |
 | `413` | The body is over the limit: 64 KB, or 13 MB for a build. |
 | `429` | Rate limited. |
