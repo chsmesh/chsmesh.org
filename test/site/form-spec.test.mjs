@@ -3,8 +3,8 @@
 // The service validates against its own SPECS (services/submissions/specs.mjs)
 // and drops any field it does not list, so the copies must match. A renamed
 // field would be silently dropped (or a required one reported missing), and a
-// form limit above the service's lets a visitor type text that is then
-// rejected with a 400. Taxonomy-driven options are checked in
+// form limit that is missing or above the service's lets a visitor type text
+// that is then rejected with a 400. Taxonomy-driven options are checked in
 // test/submissions/taxonomy.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,6 +43,11 @@ for (const config of forms) {
   test(`the ${config.kind} form's length limits and fixed options match the service`, () => {
     for (const field of config.fields) {
       const accepted = spec.fields[field.name];
+      // A field the service caps must be capped as tightly in the form, or a
+      // visitor can type text the service then rejects.
+      if (accepted?.type === 'string') {
+        assert.equal(field.maxLength, accepted.max, `${config.kind}.${field.name} needs maxLength ${accepted.max}`);
+      }
       if (field.maxLength !== undefined) {
         assert.equal(accepted?.type, 'string', `${config.kind}.${field.name} has a maxLength, so the service must take it as a string`);
         assert.equal(field.maxLength, accepted.max, `${config.kind}.${field.name} maxLength`);
