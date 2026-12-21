@@ -131,6 +131,27 @@ export function readConfig(source = process.env, log = globalThis.console) {
 }
 
 /**
+ * The `key` list of a JSON site file. Missing, unreadable or without the list
+ * means an empty list, with a warning that says what that leaves out.
+ * @param {string} file
+ * @param {string} key
+ * @param {string} consequence the end of the warning: what that leaves out
+ * @param {Pick<Console, 'warn'>} log
+ * @returns {unknown[]}
+ */
+function readSiteList(file, key, consequence, log) {
+  try {
+    /** @type {Record<string, unknown> | null} */
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const list = raw?.[key];
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    log.warn(`${path.basename(file)} could not be read (${errorMessage(err)}); ${consequence}.`);
+    return [];
+  }
+}
+
+/**
  * The listed infrastructure sites from infrastructure.json. An entry without a
  * valid node id is skipped with a warning; the rest still load. Missing or
  * unreadable means none.
@@ -139,23 +160,15 @@ export function readConfig(source = process.env, log = globalThis.console) {
  * @returns {InfrastructureSite[]}
  */
 export function loadInfrastructure(log = globalThis.console, file = path.join(here, 'infrastructure.json')) {
-  try {
-    /** @type {{ sites?: unknown } | null} */
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const sites = /** @type {unknown[]} */ (Array.isArray(raw?.sites) ? raw.sites : []);
-    return sites.filter(
-      /** @returns {s is InfrastructureSite} */
-      (s) => {
-        const id = /** @type {{ id?: unknown } | null} */ (s)?.id;
-        if (cleanNodeId(id)) return true;
-        log.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
-        return false;
-      },
-    );
-  } catch (err) {
-    log.warn(`infrastructure.json could not be read (${errorMessage(err)}); no infrastructure will be listed.`);
-    return [];
-  }
+  return readSiteList(file, 'sites', 'no infrastructure will be listed', log).filter(
+    /** @returns {s is InfrastructureSite} */
+    (s) => {
+      const id = /** @type {{ id?: unknown } | null} */ (s)?.id;
+      if (cleanNodeId(id)) return true;
+      log.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
+      return false;
+    },
+  );
 }
 
 /**
@@ -165,14 +178,7 @@ export function loadInfrastructure(log = globalThis.console, file = path.join(he
  * @returns {unknown[]}
  */
 export function loadLocations(log = globalThis.console) {
-  try {
-    /** @type {{ locations?: unknown }} */
-    const raw = JSON.parse(fs.readFileSync(path.join(here, 'site-locations.json'), 'utf8'));
-    return Array.isArray(raw.locations) ? raw.locations : [];
-  } catch (err) {
-    log.warn(`site-locations.json could not be read (${errorMessage(err)}); no approximate site locations will be shown.`);
-    return [];
-  }
+  return readSiteList(path.join(here, 'site-locations.json'), 'locations', 'no approximate site locations will be shown', log);
 }
 
 /**

@@ -165,6 +165,10 @@ test('one bad infrastructure entry is skipped, not the whole list', (t) => {
 
   fs.writeFileSync(file, JSON.stringify({ sites: { id: '!0000000a' } }));
   assert.deepEqual(loadInfrastructure(recorder().log, file), [], 'a sites value that is not a list lists nothing');
+
+  const missing = recorder();
+  assert.deepEqual(loadInfrastructure(missing.log, path.join(dir, 'gone.json')), []);
+  assert.match(missing.lines.join('\n'), /^warn: gone\.json could not be read \(.*\); no infrastructure will be listed\.$/);
 });
 
 test('routes: health, summary, 404, 405 and HEAD', async (t) => {
