@@ -13,7 +13,7 @@ import * as util from '../../services/submissions/util.mjs';
 import * as validation from '../../services/submissions/validate.mjs';
 import * as discord from '../../services/submissions/discord.mjs';
 import * as turnstile from '../../services/submissions/turnstile.mjs';
-import { send, readJson, clientIp, UPSTREAM_TIMEOUT_MS } from '../../services/submissions/http.mjs';
+import { send, sendText, readJson, clientIp, UPSTREAM_TIMEOUT_MS } from '../../services/submissions/http.mjs';
 import { createGitHub, GITHUB_API } from '../../services/submissions/github.mjs';
 import { createOAuthHandlers, parseCookies, CALLBACK_JS } from '../../services/submissions/oauth.mjs';
 import { createSubmitHandler } from '../../services/submissions/submit.mjs';
@@ -102,7 +102,7 @@ test('validate: every photo is checked and reported in order, and only good ones
   assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
 });
 
-test('http: send answers JSON or HTML, never cached, with an exact length', () => {
+test('http: send answers JSON and sendText the type it is given, never cached, with an exact length', () => {
   const res = fakeResponse();
   send(res, 201, { ok: true, note: 'é' }, { allow: 'POST' });
   assert.equal(res.status, 201);
@@ -112,10 +112,18 @@ test('http: send answers JSON or HTML, never cached, with an exact length', () =
   assert.equal(res.headers['content-length'], Buffer.byteLength(res.body));
   assert.deepEqual(JSON.parse(res.body), { ok: true, note: 'é' });
 
+  const text = fakeResponse();
+  send(text, 200, '<p>hi</p>');
+  assert.equal(text.headers['content-type'], 'application/json; charset=utf-8', 'a string is JSON too');
+  assert.equal(text.body, '"<p>hi</p>"');
+
   const page = fakeResponse();
-  send(page, 200, '<p>hi</p>');
+  sendText(page, 200, '<p>é</p>', 'text/html; charset=utf-8', { 'referrer-policy': 'no-referrer' });
   assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
-  assert.equal(page.body, '<p>hi</p>');
+  assert.equal(page.headers['cache-control'], 'no-store');
+  assert.equal(page.headers['referrer-policy'], 'no-referrer');
+  assert.equal(page.headers['content-length'], Buffer.byteLength('<p>é</p>'));
+  assert.equal(page.body, '<p>é</p>');
 });
 
 test('http: readJson parses, treats an empty body as {}, and refuses bad or oversized bodies', async () => {

@@ -5,7 +5,7 @@
 // responses too).
 
 import crypto from 'node:crypto';
-import { send, UPSTREAM_TIMEOUT_MS } from './http.mjs';
+import { send, sendText, UPSTREAM_TIMEOUT_MS } from './http.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -168,7 +168,7 @@ export function createOAuthHandlers(config, { fetch }) {
 <body><p>${status === 'success' ? 'Signed in. This window will close.' : `Sign-in failed: ${attr(payload.error)}`}</p>
 <script src="/api/auth/callback.js" data-origin="${attr(siteOrigin)}" data-provider="${provider}" data-status="${status}" data-payload="${attr(JSON.stringify(payload))}"></script>
 </body></html>`;
-    send(res, 200, html, { 'set-cookie': clearCookie, 'referrer-policy': 'no-referrer' });
+    sendText(res, 200, html, 'text/html; charset=utf-8', { 'set-cookie': clearCookie, 'referrer-policy': 'no-referrer' });
   }
 
   return { start, callback };

@@ -26,7 +26,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { send } from './http.mjs';
+import { send, sendText } from './http.mjs';
 import { parseRequestTarget } from './request.mjs';
 import { createGitHub } from './github.mjs';
 import { createDiscordNotifier } from './discord.mjs';
@@ -127,9 +127,7 @@ export function createServer(config = readConfig(), deps = {}) {
       if (path === '/healthz') return send(res, 200, { ok: true });
       if (path === '/api/auth') return oauth.start(req, res, url);
       if (path === '/api/auth/callback') return await oauth.callback(req, res, url);
-      if (path === '/api/auth/callback.js') {
-        return send(res, 200, CALLBACK_JS, { 'content-type': 'text/javascript; charset=utf-8' });
-      }
+      if (path === '/api/auth/callback.js') return sendText(res, 200, CALLBACK_JS, 'text/javascript; charset=utf-8');
       const submitPath = path.match(/^\/api\/submit\/([a-z]+)$/);
       if (submitPath) return await submit.handle(req, res, submitPath[1]);
       return send(res, 404, { ok: false, error: 'not found' });
