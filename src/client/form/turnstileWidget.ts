@@ -22,17 +22,24 @@ export interface FormTurnstile {
   mount(): void;
   /** Tokens are single use: call after every attempt, successful or not. */
   reset(): void;
+  /**
+   * True once the script has failed to load (blocked or offline), until a
+   * later attempt succeeds. Each mount() still tries again.
+   */
+  failed(): boolean;
 }
 
 /**
  * Set up the widget in `form`'s `[data-turnstile]` slot. Returns null when the
  * form has no slot, which is a form that is sent without a check.
  */
-export function initFormTurnstile(form: HTMLFormElement, options: { siteKey: string; action: string }): FormTurnstile | null {
+export function initFormTurnstile(form: HTMLFormElement, options: { siteKey: string; action: string; load?: () => Promise<void> }): FormTurnstile | null {
   const found = form.querySelector<HTMLElement>('[data-turnstile]');
   if (!found) return null;
   const slot: HTMLElement = found;
+  const load = options.load ?? (() => loadTurnstile());
   let widgetId: string | undefined;
+  let loadFailed = false;
 
   function render() {
     const api = getTurnstileApi();
@@ -49,8 +56,18 @@ export function initFormTurnstile(form: HTMLFormElement, options: { siteKey: str
 
   function mount() {
     if (widgetId !== undefined) return;
-    // A failed download is tried again by the next interaction.
-    loadTurnstile().then(render, () => {});
+    // A failed download is tried again by the next interaction. It is
+    // remembered meanwhile, so the form can say the check is blocked rather
+    // than ask the visitor to wait for it.
+    load().then(
+      () => {
+        loadFailed = false;
+        render();
+      },
+      () => {
+        loadFailed = true;
+      }
+    );
   }
 
   form.addEventListener('focusin', mount);
@@ -63,5 +80,6 @@ export function initFormTurnstile(form: HTMLFormElement, options: { siteKey: str
     reset() {
       if (widgetId !== undefined) getTurnstileApi()?.reset(widgetId);
     },
+    failed: () => loadFailed,
   };
 }
