@@ -42,13 +42,15 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap' 
   const input = h(document, 'input', { type: 'file' });
   const list = h(document, 'ul', { 'data-photo-list': true });
   const status = h(document, 'p', { 'data-photo-status': true });
-  const root = h(document, 'div', { 'data-photo-field': name, 'data-max': max, 'data-required': required }, input, list, status);
-  document.body.append(root);
+  const root = h(document, 'div', { 'data-photo-field': name }, input, list, status);
+  const form = h(document, 'form', {}, root);
+  document.body.append(form);
 
   const closed = [];
-  const globals = {
+  setGlobals(t, { console: { ...console, error() {} } });
+  // The picker reaches the page only through the window it is handed.
+  const win = {
     document,
-    console: { ...console, error() {} },
     createImageBitmap:
       decoder === 'bitmap'
         ? async (source, options) => {
@@ -73,7 +75,9 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap' 
       }
     },
   };
-  setGlobals(t, globals);
+  const field = { name, label: 'Photos', type: 'photos', ...(max === undefined ? {} : { max }), required };
+  /** Set up the picker, as initForm does for each photos field in the config. */
+  const init = () => initPhotoField(win, form, field, 'build-form');
 
   /** Choose files, as the browser's file dialog would, and wait for them to be prepared. */
   const choose = (...files) => {
@@ -82,19 +86,22 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap' 
     return input.dispatch('change');
   };
   const button = (label) => list.querySelectorAll('button').filter((node) => node.textContent === label);
-  return { root, input, list, status, canvases, closed, choose, button };
+  return { win, form, root, input, list, status, canvases, closed, choose, button, init };
 }
 
-test('should not start without the markup it needs', (t) => {
-  const { root, input, list, status } = picker(t);
-  const document = root.ownerDocument;
-  assert.equal(initPhotoField(h(document, 'div', { 'data-photo-field': 'photos' }), 'form'), null);
-  assert.equal(initPhotoField(h(document, 'div', {}, input, list, status), 'form'), null, 'a field needs a name');
+test('should not start without the markup it needs, and say so', (t) => {
+  const { win, form, input } = picker(t);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const field = { name: 'photos', label: 'Photos', type: 'photos' };
+  assert.equal(initPhotoField(win, form, { ...field, name: 'other' }, 'build-form'), null, 'no picker rendered for the field');
+  input.remove();
+  assert.equal(initPhotoField(win, form, field, 'build-form'), null, 'a picker without its file input');
+  assert.equal(warn.mock.callCount(), 2);
 });
 
 test('should hand the form each photo as base64 JPEG without the data: prefix', async (t) => {
   const ui = picker(t);
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   assert.equal(field.name, 'photos');
   assert.deepEqual(field.collect(), []);
 
@@ -112,14 +119,14 @@ test('should hand the form each photo as base64 JPEG without the data: prefix', 
 
 test('should scale a large photo down to 1600 pixels on its longest edge and leave a small one alone', async (t) => {
   const ui = picker(t);
-  initPhotoField(ui.root, 'build-form');
+  ui.init();
   await ui.choose(file('wide.jpg', { width: 4000, height: 3000 }), file('tall.jpg', { width: 1000, height: 4000 }), file('small.jpg', { width: 800, height: 600 }), file('sliver.jpg', { width: 16000, height: 2 }));
   assert.deepEqual(ui.canvases.map((canvas) => [canvas.width, canvas.height]), [[1600, 1200], [400, 1600], [800, 600], [1600, 1]]);
 });
 
 test('should send the description typed for a photo, trimmed, and only when there is one', async (t) => {
   const ui = picker(t);
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   await ui.choose(file('a.jpg'), file('b.jpg'));
   const [first, second] = ui.list.querySelectorAll('input');
   first.value = '  Solar node on a fence post ';
@@ -137,7 +144,7 @@ test('should send the description typed for a photo, trimmed, and only when ther
 
 test('should try a lower quality before giving up on a photo that encodes too large', async (t) => {
   const ui = picker(t);
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   // Fits at the second quality tried, but not at the first.
   await ui.choose(file('big.jpg', { bytes: MAX_BYTES / 0.8 }));
   assert.equal(field.collect().length, 1);
@@ -155,7 +162,7 @@ test('should try a lower quality before giving up on a photo that encodes too la
 
 test('should leave out a file that is not an image and keep the rest', async (t) => {
   const ui = picker(t);
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   await ui.choose(file('a.jpg'), file('notes.pdf', { broken: true }), file('b.jpg'), file('empty.jpg', { width: 0, height: 0 }));
   assert.equal(field.collect().length, 2);
   assert.match(ui.status.textContent, /notes\.pdf/);
@@ -166,7 +173,7 @@ test('should leave out a file that is not an image and keep the rest', async (t)
 
 test('should decode through an <img> where createImageBitmap is missing', async (t) => {
   const ui = picker(t, { decoder: 'image' });
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   await ui.choose(file('old-browser.jpg', { width: 3200, height: 1600 }), file('bad.heic', { broken: true }));
   assert.equal(field.collect().length, 1);
   assert.deepEqual([ui.canvases[0].width, ui.canvases[0].height], [1600, 800]);
@@ -175,7 +182,7 @@ test('should decode through an <img> where createImageBitmap is missing', async 
 
 test('should hold no more photos than the field allows', async (t) => {
   const ui = picker(t, { max: 3 });
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   await ui.choose(file('1.jpg'), file('2.jpg'));
   assert.equal(ui.input.disabled, false);
   await ui.choose(file('3.jpg'), file('4.jpg'), file('5.jpg'));
@@ -186,14 +193,14 @@ test('should hold no more photos than the field allows', async (t) => {
 
   // Six by default.
   const six = picker(t);
-  const sixField = initPhotoField(six.root, 'build-form');
+  const sixField = six.init();
   await six.choose(...Array.from({ length: 8 }, (_, index) => file(`${index}.jpg`)));
   assert.equal(sixField.collect().length, 6);
 });
 
 test('should say why the form cannot be sent yet: photos required, or still being prepared', async (t) => {
   const ui = picker(t, { required: true });
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   assert.equal(typeof field.problem(), 'string');
   assert.ok(field.problem().length > 0);
 
@@ -205,12 +212,12 @@ test('should say why the form cannot be sent yet: photos required, or still bein
   assert.equal(ui.input.disabled, false);
 
   const optional = picker(t);
-  assert.equal(initPhotoField(optional.root, 'build-form').problem(), null, 'an optional field with no photos is fine');
+  assert.equal(optional.init().problem(), null, 'an optional field with no photos is fine');
 });
 
 test('should require the file input only until a photo is held', async (t) => {
   const ui = picker(t, { required: true });
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   await ui.choose(file('a.jpg'));
   assert.equal(ui.input.required, false, 'the input is emptied after each pick, so it must not block the form');
   field.reset();
@@ -222,7 +229,7 @@ test('should require the file input only until a photo is held', async (t) => {
 
 test('should let the visitor remove a photo or make another one the cover', async (t) => {
   const ui = picker(t);
-  const field = initPhotoField(ui.root, 'build-form');
+  const field = ui.init();
   await ui.choose(file('a.jpg', { bytes: 300 }), file('b.jpg', { bytes: 600 }), file('c.jpg', { bytes: 900 }));
   const [a, b, c] = field.collect().map((photo) => photo.data);
   assert.equal(ui.list.children.length, 3);

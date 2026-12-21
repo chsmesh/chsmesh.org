@@ -15,7 +15,7 @@ let loading: Promise<void> | undefined;
  * interaction with a form tries again. Resolves once `window.turnstile` is
  * there.
  */
-export function loadTurnstile(doc: Document = document): Promise<void> {
+export function loadTurnstile(doc: Document): Promise<void> {
   loading ??= new Promise<void>((resolve, reject) => {
     const script = doc.createElement('script');
     script.src = TURNSTILE_SRC;

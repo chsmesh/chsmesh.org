@@ -66,12 +66,20 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
 
   const requests = [];
   const navigator = { onLine: online };
-  const win = Object.assign(new FakeEventTarget(), { document, navigator, matchMedia: () => ({ matches: false }) });
+  // The form code reaches the page only through `win`. The globals it could
+  // reach for instead are taken away, so using one fails the test.
   setGlobals(t, {
-    // The widget helpers (turnstileWidget.ts, turnstileLoader.ts) still use
-    // the page globals; setUpSubmissionForms itself reads only `win`.
+    document: undefined,
+    window: undefined,
+    FormData: undefined,
+    fetch: () => {
+      throw new Error('the form used the global fetch, not win.fetch');
+    },
+  });
+  const win = Object.assign(new FakeEventTarget(), {
     document,
-    window: win,
+    navigator,
+    matchMedia: () => ({ matches: false }),
     FormData: FakeFormData,
     HTMLFormElement: FakeElement,
     HTMLButtonElement: FakeElement,

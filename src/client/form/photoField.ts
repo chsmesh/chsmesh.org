@@ -7,7 +7,7 @@
 // the device. The submissions service strips metadata again on its side; it is
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
-import { CONTROL_CLASS } from '../../utils/formContract.ts';
+import { CONTROL_CLASS, type FormField } from '../../utils/formContract.ts';
 import { element } from '../dom.ts';
 
 // Longest edge of an uploaded photo, in pixels.
@@ -18,6 +18,11 @@ export const MAX_BYTES = 1.5 * 1024 * 1024;
 // Tried in order until the encoded photo fits MAX_BYTES.
 const JPEG_QUALITIES = [0.85, 0.7, 0.55];
 const ALT_MAX = 160;
+// The most photos a field takes when its config does not say.
+const DEFAULT_MAX_PHOTOS = 6;
+
+// The window the field runs in: the page's, or a test's fake.
+type PhotoWindow = Window & typeof globalThis;
 
 export interface PhotoPayload {
   /** Base64 JPEG, no data: prefix. */
@@ -38,9 +43,9 @@ interface Photo {
   alt: string;
 }
 
-function readAsDataUrl(blob: Blob): Promise<string> {
+function readAsDataUrl(win: PhotoWindow, blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+    const reader = new win.FileReader();
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(reader.error ?? new Error('read failed'));
     reader.readAsDataURL(blob);
@@ -55,18 +60,18 @@ interface Decoded {
 }
 
 // Both paths apply the EXIF orientation, so the canvas gets upright pixels.
-async function decode(file: File): Promise<Decoded> {
-  if (typeof createImageBitmap === 'function') {
+async function decode(win: PhotoWindow, file: File): Promise<Decoded> {
+  if (typeof win.createImageBitmap === 'function') {
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const bitmap = await win.createImageBitmap(file, { imageOrientation: 'from-image' });
       return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
     } catch {
       // Fall through: some browsers reject the options bag or the file type.
     }
   }
   // A data: URL rather than a blob: URL, which the site's CSP does not allow.
-  const image = new Image();
-  image.src = await readAsDataUrl(file);
+  const image = new win.Image();
+  image.src = await readAsDataUrl(win, file);
   await image.decode();
   return { source: image, width: image.naturalWidth, height: image.naturalHeight, release: () => {} };
 }
@@ -76,12 +81,12 @@ async function decode(file: File): Promise<Decoded> {
 class TooLargeError extends Error {}
 
 /** `file` scaled to fit MAX_EDGE and re-encoded as a JPEG data URL under MAX_BYTES. */
-async function downscaleToJpeg(file: File): Promise<string> {
-  const { source, width, height, release } = await decode(file);
+async function downscaleToJpeg(win: PhotoWindow, file: File): Promise<string> {
+  const { source, width, height, release } = await decode(win, file);
   try {
     if (!width || !height) throw new Error('empty image');
     const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
-    const canvas = document.createElement('canvas');
+    const canvas = win.document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext('2d');
@@ -101,32 +106,38 @@ async function downscaleToJpeg(file: File): Promise<string> {
   }
 }
 
-export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField | null {
-  const name = root.dataset.photoField ?? '';
-  const fileInput = root.querySelector<HTMLInputElement>('input[type="file"]');
-  const photoList = root.querySelector<HTMLElement>('[data-photo-list]');
-  const statusLine = root.querySelector<HTMLElement>('[data-photo-status]');
-  if (!name || !fileInput || !photoList || !statusLine) {
-    console.warn(`Photo field markup incomplete: ${name || idPrefix}`);
+/**
+ * Set up the picker `form` renders for the photos field `field`, whose form
+ * config id is `idPrefix`. Null, with a warning, when its markup is missing.
+ */
+export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormField, idPrefix: string): PhotoField | null {
+  const { name } = field;
+  const doc = win.document;
+  const root = form.querySelector<HTMLElement>(`[data-photo-field="${name}"]`);
+  const fileInput = root?.querySelector<HTMLInputElement>('input[type="file"]');
+  const photoList = root?.querySelector<HTMLElement>('[data-photo-list]');
+  const statusLine = root?.querySelector<HTMLElement>('[data-photo-status]');
+  if (!fileInput || !photoList || !statusLine) {
+    console.warn(`Photo field markup incomplete: ${idPrefix} ${name}`);
     return null;
   }
 
-  const max = Number(root.dataset.max) || 6;
-  const required = root.dataset.required !== undefined;
+  const max = field.max ?? DEFAULT_MAX_PHOTOS;
+  const required = field.required === true;
   const photos: Photo[] = [];
   let preparing = 0;
 
   // Arrow functions, not declarations, so the null checks above still narrow
   // fileInput, photoList and statusLine inside them.
   const button = (label: string, className: string, onClick: () => void): HTMLButtonElement => {
-    const node = element('button', `text-xs font-medium ${className}`, label);
+    const node = element('button', `text-xs font-medium ${className}`, label, doc);
     node.type = 'button';
     node.addEventListener('click', onClick);
     return node;
   };
 
   const thumbnail = (photo: Photo): HTMLImageElement => {
-    const thumb = element('img', 'w-20 h-20 object-cover rounded shrink-0 bg-neutral-200');
+    const thumb = element('img', 'w-20 h-20 object-cover rounded shrink-0 bg-neutral-200', '', doc);
     thumb.src = photo.dataUrl;
     thumb.alt = '';
     return thumb;
@@ -138,11 +149,12 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
     const label = element(
       'label',
       'block text-xs font-medium text-neutral-700 mb-1',
-      index === 0 ? 'Photo 1 (cover): what does it show?' : `Photo ${index + 1}: what does it show?`
+      index === 0 ? 'Photo 1 (cover): what does it show?' : `Photo ${index + 1}: what does it show?`,
+      doc
     );
     label.htmlFor = id;
 
-    const box = element('input', CONTROL_CLASS);
+    const box = element('input', CONTROL_CLASS, '', doc);
     box.type = 'text';
     box.id = id;
     box.value = photo.alt;
@@ -155,7 +167,7 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
   };
 
   const actions = (index: number): HTMLElement => {
-    const row = element('div', 'flex gap-4 mt-2');
+    const row = element('div', 'flex gap-4 mt-2', '', doc);
     if (index > 0) {
       row.append(
         button('Make cover', 'text-primary-600 hover:text-primary-700', () => {
@@ -175,8 +187,8 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
   };
 
   const listItem = (photo: Photo, index: number): HTMLLIElement => {
-    const item = element('li', 'flex items-start gap-3 bg-neutral-50 border border-neutral-200 rounded-md p-2');
-    const body = element('div', 'flex-grow min-w-0');
+    const item = element('li', 'flex items-start gap-3 bg-neutral-50 border border-neutral-200 rounded-md p-2', '', doc);
+    const body = element('div', 'flex-grow min-w-0', '', doc);
     body.append(...description(photo, index), actions(index));
     item.append(thumbnail(photo), body);
     return item;
@@ -208,7 +220,7 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
     try {
       for (const file of accepted) {
         try {
-          photos.push({ dataUrl: await downscaleToJpeg(file), alt: '' });
+          photos.push({ dataUrl: await downscaleToJpeg(win, file), alt: '' });
         } catch (error) {
           console.error('Could not prepare photo', file.name, error);
           problems.push(

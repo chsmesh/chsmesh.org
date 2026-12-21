@@ -30,10 +30,14 @@ class SubmissionError extends Error {
   }
 }
 
-async function send(win: Window, url: string, payload: Record<string, unknown>): Promise<void> {
+// The window the forms run in. Everything in this folder reaches the page
+// through it, never through globals, so a test can hand in a fake one.
+type FormWindow = Window & typeof globalThis;
+
+async function send(win: FormWindow, url: string, payload: Record<string, unknown>): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await win.fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -53,18 +57,19 @@ async function send(win: Window, url: string, payload: Record<string, unknown>):
 
 // The nodes SubmissionForm renders around a form, by id; null when one is
 // missing.
-function formNodes(doc: Document, id: string) {
+function formNodes(win: FormWindow, id: string) {
+  const doc = win.document;
   const form = doc.getElementById(id);
   const submitButton = doc.getElementById(`${id}-submit`);
   const submitText = doc.getElementById(`${id}-text`);
   const submitLoading = doc.getElementById(`${id}-loading`);
   const errorMessage = doc.getElementById(`${id}-error`);
   const successMessage = doc.getElementById(`${id}-success`);
-  if (!(form instanceof HTMLFormElement)) {
+  if (!(form instanceof win.HTMLFormElement)) {
     console.warn(`Submission form not found: ${id}`);
     return null;
   }
-  if (!(submitButton instanceof HTMLButtonElement) || !submitText || !submitLoading || !errorMessage || !successMessage) {
+  if (!(submitButton instanceof win.HTMLButtonElement) || !submitText || !submitLoading || !errorMessage || !successMessage) {
     console.warn(`Submission form elements missing for: ${id}`);
     return null;
   }
@@ -74,7 +79,7 @@ function formNodes(doc: Document, id: string) {
 // The error and success messages under a form. Focus goes to the message:
 // it is announced, and a keyboard user carries on from where the problem is
 // described rather than from wherever the browser left them.
-function initMessages(win: Window, errorMessage: HTMLElement, successMessage: HTMLElement, modal: HTMLElement | null, discordUrl: string) {
+function initMessages(win: FormWindow, errorMessage: HTMLElement, successMessage: HTMLElement, modal: HTMLElement | null, discordUrl: string) {
   const successText = successMessage.querySelector<HTMLElement>('[data-success-text]');
   const successClose = successMessage.querySelector<HTMLElement>('[data-success-close]');
 
@@ -109,7 +114,7 @@ function initMessages(win: Window, errorMessage: HTMLElement, successMessage: HT
     errorMessage.classList.add('hidden');
     successMessage.focus({ preventScroll: true });
     // Respect prefers-reduced-motion: jump instead of smooth-scrolling.
-    const reduceMotion = typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduceMotion = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
     successMessage.scrollIntoView(reduceMotion ? { block: 'nearest' } : { behavior: 'smooth', block: 'nearest' });
   }
 
@@ -127,16 +132,17 @@ function initMessages(win: Window, errorMessage: HTMLElement, successMessage: HT
   return { clear, error, success };
 }
 
-function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
+function initForm(win: FormWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
   const doc = win.document;
-  const nodes = formNodes(doc, config.id);
+  const nodes = formNodes(win, config.id);
   if (!nodes) return;
   const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = nodes;
 
-  const turnstile = initFormTurnstile(form, { siteKey: turnstileSiteKey, action: turnstileAction });
-  const arrays = initDynamicArrayFields(form, config.id, config.fields);
-  const photoFields = Array.from(form.querySelectorAll<HTMLElement>('[data-photo-field]'))
-    .map((root) => initPhotoField(root, config.id))
+  const turnstile = initFormTurnstile(win, form, { siteKey: turnstileSiteKey, action: turnstileAction });
+  const arrays = initDynamicArrayFields(form, config.id, config.fields, doc);
+  const photoFields = config.fields
+    .filter((field) => field.type === 'photos')
+    .map((field) => initPhotoField(win, form, field, config.id))
     .filter((field): field is PhotoField => field !== null);
   const messages = initMessages(win, errorMessage, successMessage, form.closest<HTMLElement>('.modal'), discordUrl);
   const offlineNote = form.querySelector<HTMLElement>('[data-offline-note]');
@@ -208,7 +214,7 @@ function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileA
       messages.error(OFFLINE_MESSAGE);
       return;
     }
-    const payload = collect(new FormData(form));
+    const payload = collect(new win.FormData(form));
     if (payload instanceof SubmissionError) {
       messages.error(payload.message, { discord: payload.discord });
       return;
@@ -237,7 +243,7 @@ function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileA
 }
 
 /** Set up every submission form on the page from its JSON data block. */
-export function setUpSubmissionForms({ win = window }: { win?: Window } = {}): void {
+export function setUpSubmissionForms({ win = window }: { win?: FormWindow } = {}): void {
   win.document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     // Written by the build (SubmissionForm.astro), which fills in every field.
     let block: FormConfigBlock;
