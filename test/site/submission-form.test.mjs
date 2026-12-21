@@ -7,6 +7,7 @@ import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './sup
 
 const { setUpSubmissionForms } = await import('../../src/client/form/submissionForm.ts');
 const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, VERIFICATION_BLOCKED_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
+const { TURNSTILE_SRC } = await import('../../src/client/form/turnstileLoader.ts');
 
 const CONFIG = {
   id: 'guide-form',
@@ -149,6 +150,22 @@ test('field errors from the service are listed, without a Discord link', async (
   await submit();
   assert.equal(error.textContent, 'Please check: title is too long.');
   assert.equal(error.querySelector('a'), null);
+});
+
+test('a form with a Turnstile check loads the script once it is used, not before', async (t) => {
+  const { document, form } = page(t, { turnstile: true });
+  assert.equal(document.head.querySelectorAll('script').length, 0, 'a page view alone never contacts Cloudflare');
+  await form.dispatch('focusin');
+  const scripts = document.head.querySelectorAll('script');
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0].src, TURNSTILE_SRC);
+});
+
+test('a form without a Turnstile check never loads the script', async (t) => {
+  const { document, form, submit } = page(t);
+  await form.dispatch('focusin');
+  await submit();
+  assert.equal(document.head.querySelectorAll('script').length, 0);
 });
 
 test('a form with a Turnstile check waits for its token', async (t) => {

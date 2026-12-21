@@ -166,6 +166,11 @@ test('should not ask Cloudflare for Turnstile until a form is used', { skip }, (
   for (const path of allPages()) {
     assert.doesNotMatch(read(path), /<script[^>]+challenges\.cloudflare\.com/, `${path} loads Turnstile with the page`);
   }
+  // Only the form script knows where Turnstile lives, and only form pages
+  // load that script (checked above).
+  const bundles = readdirSync(join(dist, '_astro')).filter((file) => file.endsWith('.js') && read(`_astro/${file}`).includes('challenges.cloudflare.com'));
+  assert.ok(bundles.length > 0, 'the form script loads Turnstile');
+  for (const file of bundles) assert.match(file, /^SubmissionForm\.astro/, `${file} refers to Turnstile`);
 });
 
 test('should load one layout script on a page with nothing else on it', { skip }, () => {

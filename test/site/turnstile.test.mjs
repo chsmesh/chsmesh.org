@@ -62,9 +62,3 @@ test('should load Turnstile from the origin the CSP allows, without rendering by
   assert.match(headers, new RegExp(`script-src[^;]*\\s${origin}[\\s;]`));
   assert.match(headers, new RegExp(`frame-src[^;]*\\s${origin}[\\s;]`));
 });
-
-test('should load Turnstile only from the form script', () => {
-  assert.doesNotMatch(read('src/layouts/Layout.astro'), /challenges\.cloudflare\.com|turnstile/i);
-  assert.match(read('src/client/form/turnstileWidget.ts'), /loadTurnstile\(\)/);
-  assert.match(read('src/client/form/submissionForm.ts'), /initFormTurnstile\(/);
-});
