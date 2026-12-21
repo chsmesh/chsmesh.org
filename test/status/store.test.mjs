@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeServiceEnvelope, decryptPacket, readFields, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
-import { createStore, parseTopic, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
+import { createStore, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
+import { parseTopic } from '../../services/status/sanitize.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));

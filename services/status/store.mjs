@@ -26,9 +26,6 @@ import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, lin
 import { MINUTE, HOUR, DAY, BLOCK_HOURS, hourStart, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
 import { createTraffic } from './traffic.mjs';
 
-// The store's public helpers, kept importable from here.
-export { NAME_MAX, cleanName, parseBounds, parseTopic } from './sanitize.mjs';
-
 /** @import { HeardBy } from './links.mjs' */
 /** @import { Bounds, Topic } from './sanitize.mjs' */
 /** @import { MeshData, MeshPacket } from './mesh.mjs' */

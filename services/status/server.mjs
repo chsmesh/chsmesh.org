@@ -16,7 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from './mqtt.mjs';
 import { decodeServiceEnvelope } from './mesh.mjs';
-import { createStore, parseBounds, DEFAULTS } from './store.mjs';
+import { createStore, DEFAULTS } from './store.mjs';
+import { parseBounds } from './sanitize.mjs';
 
 /** @import { InfrastructureSite, Store } from './store.mjs' */
 /** @import { SubscriberOptions } from './mqtt.mjs' */
