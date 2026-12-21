@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CACHE_PREFIX, LIVE_ONLY_PAGES, SERVICE_WORKER_PATH } from '../utils/offlineContract.ts';
 
-export const MANIFEST_PATH = '/manifest.webmanifest';
+const MANIFEST_PATH = '/manifest.webmanifest';
 /** Shown for a page that was never saved. Must itself be saved. */
 export const OFFLINE_PATH = '/offline/';
 

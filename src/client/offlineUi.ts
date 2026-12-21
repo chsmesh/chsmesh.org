@@ -29,7 +29,7 @@ export const readableOffline = (pathname: string): boolean => !LIVE_ONLY_PAGES.s
  * The site was slow or failing and the worker answered from the cache. Offline
  * the other banner already says why; this one is for a device that is online.
  */
-export function showFallback(fallback: 'saved' | 'offline-page' | null | undefined, win: Window = window) {
+function showFallback(fallback: 'saved' | 'offline-page' | null | undefined, win: Window = window) {
   if (!fallback || win.navigator.onLine === false) return;
   for (const banner of win.document.querySelectorAll<HTMLElement>('[data-fallback-banner]')) {
     for (const text of banner.querySelectorAll<HTMLElement>('[data-fallback]')) text.hidden = text.dataset.fallback !== fallback;

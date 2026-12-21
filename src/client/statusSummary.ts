@@ -108,7 +108,7 @@ const isTime = (value: unknown): value is string => typeof value === 'string' &&
  * each is drawn by its own renderer under renderEach (statusPolling.ts), so a
  * section the page cannot read is hidden and the rest still shows.
  */
-export function isSummary(value: unknown): value is Summary {
+function isSummary(value: unknown): value is Summary {
   if (!isRecord(value)) return false;
   const { generatedAt, lastMessageAt, collector } = value;
   return (

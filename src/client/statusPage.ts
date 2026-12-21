@@ -8,7 +8,7 @@ import { element } from './dom.ts';
 import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
 
-export const SUMMARY_URL = '/api/status/summary';
+const SUMMARY_URL = '/api/status/summary';
 
 /** One renderer per `data-live` block in the page, plus `stats` for the tiles in the bar. */
 export const RENDERER_NAMES = ['stats', 'infrastructure', 'hourly', 'hops', 'gateways', 'nodes', 'map'] as const;
