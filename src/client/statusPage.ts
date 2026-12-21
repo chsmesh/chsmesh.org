@@ -33,9 +33,9 @@ const SITE_KIND: Record<string, string | undefined> = { router: 'Router', gatewa
 
 // Fall back for a value this page does not know, so a newer service cannot
 // break a page that is already open or cached.
-const statusLabel = (status: string) => STATUS[status]?.label ?? String(status);
+const statusLabel = (status: string) => STATUS[status]?.label ?? status;
 const statusBadge = (status: string) => STATUS[status]?.badge ?? 'bg-neutral-100 text-neutral-600';
-const kindLabel = (kind: string) => SITE_KIND[kind] ?? String(kind);
+const kindLabel = (kind: string) => SITE_KIND[kind] ?? kind;
 
 /** Builds an element in the status page's document. */
 type MakeElement = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => HTMLElementTagNameMap[K];
