@@ -42,6 +42,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SAVE_EVERY_MS = 5 * MINUTE;
 const SNAPSHOT_TTL_MS = 15_000;
 const OVERSIZE_LOG_EVERY_MS = MINUTE;
+const STORE_ERROR_LOG_EVERY_MS = MINUTE;
 const SHUTDOWN_GRACE_MS = 3000; // exit anyway if open connections keep the server from closing
 
 /** @param {unknown} err */
@@ -282,29 +283,67 @@ function buildSubscriber(config, createSubscriber, log) {
  * Handler for MQTT messages: feeder reports (JSON) go to store.ingestFeed,
  * everything else is decoded as a ServiceEnvelope for store.ingest. What
  * cannot be parsed is counted in `counters` (feedMessages, feedErrors,
- * decodeErrors), never thrown.
+ * decodeErrors). An error from the store itself is a bug, not bad input: it
+ * goes to `onStoreError` instead of the counters. Nothing is thrown.
  * @param {Pick<Store, 'ingest' | 'ingestFeed'>} store
  * @param {(topic: string) => boolean} isFeed
  * @param {{ feedMessages: number, feedErrors: number, decodeErrors: number }} counters
+ * @param {(err: unknown, topic: string) => void} onStoreError
  * @returns {(topic: string, payload: Buffer) => void}
  */
-export function createMessageHandler(store, isFeed, counters) {
+export function createMessageHandler(store, isFeed, counters, onStoreError) {
+  /**
+   * @param {string} topic
+   * @param {() => void} record
+   */
+  const recordSafely = (topic, record) => {
+    try {
+      record();
+    } catch (err) {
+      onStoreError(err, topic);
+    }
+  };
   return (topic, payload) => {
     if (isFeed(topic)) {
       counters.feedMessages++;
+      let report;
       try {
-        store.ingestFeed(topic, JSON.parse(payload.toString('utf8')));
+        report = JSON.parse(payload.toString('utf8'));
       } catch {
         counters.feedErrors++;
+        return;
       }
+      recordSafely(topic, () => store.ingestFeed(topic, report));
       return;
     }
+    let envelope;
     try {
-      store.ingest(topic, decodeServiceEnvelope(payload));
+      envelope = decodeServiceEnvelope(payload);
     } catch {
       // JSON uploads, feeder reports and corrupt envelopes are skipped.
       counters.decodeErrors++;
+      return;
     }
+    recordSafely(topic, () => store.ingest(topic, envelope));
+  };
+}
+
+/**
+ * Handler for an error the store threw while recording a message: logged at
+ * most once a minute, with how many there were since the last line.
+ * @param {() => number} now
+ * @param {Pick<Console, 'error'>} log
+ * @returns {(err: unknown, topic: string) => void}
+ */
+export function createStoreErrorLogger(now, log) {
+  let loggedAt = -Infinity;
+  let unlogged = 0;
+  return (err, topic) => {
+    unlogged++;
+    if (now() - loggedAt < STORE_ERROR_LOG_EVERY_MS) return;
+    log.error(`Could not record ${unlogged} message(s); the latest, on ${topic}: ${err instanceof Error ? err.stack || err.message : err}`);
+    loggedAt = now();
+    unlogged = 0;
   };
 }
 
@@ -402,7 +441,7 @@ export function createService(config = readConfig(), deps = {}) {
   /** @param {string} topic */
   const isFeed = (topic) => feedTopics.some((f) => topicMatches(f, topic)) && !topic.startsWith(`${mqttRoot}/`);
   const mqtt = buildSubscriber(config, createSubscriber, log);
-  if (mqtt) watchSubscriber(mqtt, { config, now, log, onMessage: createMessageHandler(store, isFeed, counters) });
+  if (mqtt) watchSubscriber(mqtt, { config, now, log, onMessage: createMessageHandler(store, isFeed, counters, createStoreErrorLogger(now, log)) });
 
   // The summary is serialised once per SNAPSHOT_TTL_MS and the bytes reused, so
   // a burst of requests costs neither a snapshot nor a JSON.stringify each.

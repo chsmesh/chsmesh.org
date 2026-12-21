@@ -9,7 +9,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createOversizeLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createRequestHandler } from '../../services/status/server.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
 import { DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
@@ -486,13 +486,43 @@ test('the message handler routes feeds and envelopes, counting what it cannot pa
   const calls = [];
   const store = { ingest: (topic, env) => calls.push(['ingest', topic, env.packet.from]), ingestFeed: (topic, msg) => calls.push(['feed', topic, msg]) };
   const counters = { decodeErrors: 0, feedMessages: 0, feedErrors: 0 };
-  const handle = createMessageHandler(store, (topic) => topic.startsWith('feed/'), counters);
+  const storeErrors = [];
+  const handle = createMessageHandler(store, (topic) => topic.startsWith('feed/'), counters, (err, topic) => storeErrors.push([topic, err.message]));
   handle(`${ROOT}/2/e/LongFast/!3d506c26`, Buffer.from(fixtures.text, 'hex'));
   handle('feed/m/rx', Buffer.from('{"from":1}'));
   handle('feed/m/rx', Buffer.from('not json'));
   handle(`${ROOT}/2/json/LongFast/!3d506c26`, Buffer.from('{"json":true}'));
   assert.deepEqual(calls, [['ingest', `${ROOT}/2/e/LongFast/!3d506c26`, 0xaf3709d2], ['feed', 'feed/m/rx', { from: 1 }]]);
   assert.deepEqual(counters, { decodeErrors: 1, feedMessages: 2, feedErrors: 1 });
+  assert.deepEqual(storeErrors, []);
+});
+
+test('an error from the store is reported as a bug, not counted as bad input', () => {
+  const broken = () => {
+    throw new Error('store bug');
+  };
+  const counters = { decodeErrors: 0, feedMessages: 0, feedErrors: 0 };
+  const storeErrors = [];
+  const handle = createMessageHandler({ ingest: broken, ingestFeed: broken }, (topic) => topic.startsWith('feed/'), counters, (err, topic) => storeErrors.push([topic, err.message]));
+  assert.doesNotThrow(() => handle(`${ROOT}/2/e/LongFast/!3d506c26`, Buffer.from(fixtures.text, 'hex')));
+  assert.doesNotThrow(() => handle('feed/m/rx', Buffer.from('{"from":1}')));
+  assert.deepEqual(counters, { decodeErrors: 0, feedMessages: 1, feedErrors: 0 });
+  assert.deepEqual(storeErrors, [[`${ROOT}/2/e/LongFast/!3d506c26`, 'store bug'], ['feed/m/rx', 'store bug']]);
+});
+
+test('store errors are logged at most once a minute, with the count since the last', () => {
+  let t = START;
+  const { lines, log } = recorder();
+  const onStoreError = createStoreErrorLogger(() => t, log);
+  onStoreError(new Error('first'), 'a');
+  onStoreError(new Error('second'), 'b');
+  t += 59_999;
+  onStoreError(new Error('third'), 'c');
+  t += 1;
+  onStoreError(new Error('fourth'), 'd');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^error: Could not record 1 message\(s\); the latest, on a: Error: first/);
+  assert.match(lines[1], /^error: Could not record 3 message\(s\); the latest, on d: Error: fourth/);
 });
 
 test('the oversize logger writes at most one line a minute, with the count since the last', () => {
