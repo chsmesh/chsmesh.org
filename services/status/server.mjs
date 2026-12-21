@@ -42,7 +42,7 @@ export function readConfig(source = process.env, log = console) {
     return fallback;
   }
 
-  const PORT = Number(env('PORT', '3001'));
+  const PORT = envInt('PORT', 3001);
   const MQTT_URL = env('STATUS_MQTT_URL', 'mqtts://mqtt.locomesh.cc:8883');
   // mqtt:// sends the password unencrypted, so it needs this explicit opt-in.
   const MQTT_ALLOW_PLAINTEXT = env('STATUS_MQTT_ALLOW_PLAINTEXT') === '1';
