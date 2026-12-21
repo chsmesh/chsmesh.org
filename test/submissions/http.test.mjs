@@ -73,10 +73,15 @@ function upstream(overrides = {}) {
     [`POST ${DISCORD}`]: () => new Response(null, { status: 204 }),
     ...overrides,
   };
+  // Calls made without an abort signal. Every outbound call must carry one,
+  // or a stalled upstream could hold a request (and its rate limit slot)
+  // forever; service() fails the test if any is left here.
+  const unsignalled = [];
   const fetch = async (url, init = {}) => {
     const method = init.method ?? 'GET';
     const call = { method, url: String(url), headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined };
     calls.push(call);
+    if (!(init.signal instanceof AbortSignal)) unsignalled.push(`${method} ${call.url}`);
     const key = Object.keys(routes)
       .filter((route) => `${method} ${call.url}`.startsWith(route))
       .sort((a, b) => b.length - a.length)[0];
@@ -84,7 +89,7 @@ function upstream(overrides = {}) {
     return routes[key](call);
   };
   const made = (method, fragment) => calls.filter((call) => call.method === method && call.url.includes(fragment));
-  return { fetch, calls, made };
+  return { fetch, calls, made, unsignalled };
 }
 
 /** Start the service; returns helpers bound to it. It is closed when the test ends. */
@@ -95,6 +100,7 @@ async function service(t, { env = {}, routes = {}, now } = {}) {
   const server = createServer(readConfig({ ...CONFIG, ...env }), { fetch: up.fetch, log, now });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.after(() => assert.deepEqual(up.unsignalled, [], 'every outbound call has a timeout'));
   const { port } = server.address();
 
   /** One request; the body may be an object (sent as JSON), a string or a Buffer. */
