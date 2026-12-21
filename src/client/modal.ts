@@ -131,8 +131,9 @@ function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
   }
 }
 
-/** `root` is the page: dialogs are found by id, and Escape and Tab are heard anywhere in it. */
-export function setUpModals({ root: doc = document }: { root?: Document } = {}) {
+/** Dialogs are found by id in `win`'s page, and Escape and Tab are heard anywhere in it. */
+export function setUpModals({ win = window }: { win?: Window } = {}) {
+  const doc = win.document;
   doc.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
 
   // Open modal

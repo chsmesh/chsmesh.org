@@ -38,7 +38,7 @@ function page(t, { withForm = true } = {}) {
     window: { umami: { track: (name, data) => tracked.push([name, data]) } },
     HTMLElement: FakeElement,
   });
-  setUpModals({ root: document });
+  setUpModals({ win: { document } });
 
   const isOpen = () => !modal.classList.contains('hidden');
   const settle = () => t.mock.timers.tick(FOCUS_DELAY_MS);
