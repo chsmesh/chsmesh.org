@@ -427,3 +427,20 @@ test('a listed site with an empty configured name is labelled like everywhere el
   const [row] = store.snapshot().infrastructure;
   assert.equal(row.name, '!aabbccdd');
 });
+
+test('links saved by older versions are brought to the current shape when state is loaded', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(`${ROOT}/2/e/LongFast/!3d506c26`, env('nodeinfo'));
+  const old = JSON.parse(JSON.stringify(a.serialize()));
+  const t = now();
+  // The time alone, a link without hopsAt, and one that is not a link at all.
+  old.nodes[0].heardBy = { '!3d506c26': t - 1000, '!0000aaaa': { at: t - 2000, hops: 1 }, '!0000bbbb': 'yesterday' };
+  const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+  assert.equal(b.load(old), true);
+  assert.deepEqual(b.serialize().nodes[0].heardBy, {
+    '!3d506c26': { at: t - 1000, hops: null, hopsAt: t - 1000 },
+    '!0000aaaa': { at: t - 2000, hops: 1, hopsAt: t - 2000 },
+  });
+  assert.equal(b.snapshot().nodes[0].gateways, 2);
+});

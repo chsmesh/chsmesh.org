@@ -22,7 +22,7 @@ import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decode
 import { hardwareName } from './hardware.mjs';
 import { cleanLocations } from './locations.mjs';
 import { NAME_MAX, NODE_ID, cleanNodeId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
-import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
+import { savedLink, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
 import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
 import { BLOCK_HOURS, blockStart, round1, median, lastDayBuckets, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
 import { createTraffic } from './traffic.mjs';
@@ -642,7 +642,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
         indexDrop(id);
         continue;
       }
-      for (const [gw, v] of Object.entries(n.heardBy)) if (linkAt(v) < linkCutoff) delete n.heardBy[gw];
+      for (const [gw, v] of Object.entries(n.heardBy)) if (v.at < linkCutoff) delete n.heardBy[gw];
     }
   }
 
@@ -813,14 +813,20 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // oldest first so the caps keep the most recently heard, names are cleaned
   // again and positions checked again (state saved by an earlier version, or
   // under larger caps, may hold more than is now allowed). Earlier versions
-  // could save part of a channel name as a gateway id; those links are dropped.
+  // could save part of a channel name as a gateway id; those links are
+  // dropped, and every link is brought to the current shape (savedLink).
   /** @param {MeshNode[] | undefined} saved */
   function restoreNodes(saved) {
     const list = (Array.isArray(saved) ? saved : [])
       .filter((n) => n && typeof n === 'object' && NODE_ID.test(n.id) && Number.isFinite(n.lastHeard))
       .sort((a, b) => a.lastHeard - b.lastHeard);
     for (const n of list) {
-      const heardBy = Object.fromEntries(Object.entries(n.heardBy ?? {}).filter(([gw]) => cleanNodeId(gw)));
+      /** @type {HeardBy} */
+      const heardBy = {};
+      for (const [gw, value] of Object.entries(n.heardBy ?? {})) {
+        const link = cleanNodeId(gw) ? savedLink(value) : null;
+        if (link) heardBy[gw] = link;
+      }
       trimLinks(heardBy, opt.maxHeardBy);
       const pos = n.pos && validPosition(n.pos.lat, n.pos.lon) ? n.pos : null;
       touch(nodes, n.id, { ...n, longName: cleanName(n.longName, NAME_MAX.long) || null, shortName: cleanName(n.shortName, NAME_MAX.short) || null, pos, heardBy });
