@@ -64,13 +64,53 @@ before(async () => {
   child.on('exit', () => {
     exited = true;
   });
-  await new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.stdout.on('data', (chunk) => {
-      if (String(chunk).includes('listening')) resolve();
-    });
-  });
+  await waitForListening(child);
 });
+
+/**
+ * Resolve once `proc` reports it is listening. Reject if it exits first or
+ * says nothing within `ms`, so a server that never comes up fails the suite
+ * instead of hanging it.
+ */
+function waitForListening(proc, ms = 10_000) {
+  return new Promise((resolve, reject) => {
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error(`server did not report listening within ${ms} ms${stderr ? `; stderr: ${stderr}` : ''}`));
+    }, ms);
+    const onData = (chunk) => {
+      stdout += chunk;
+      if (stdout.includes('listening')) {
+        cleanup();
+        resolve();
+      }
+    };
+    const onStderr = (chunk) => {
+      stderr += chunk;
+    };
+    const onExit = (code) => {
+      cleanup();
+      reject(new Error(`server exited with code ${code} before listening${stderr ? `; stderr: ${stderr}` : ''}`));
+    };
+    const onError = (error) => {
+      cleanup();
+      reject(error);
+    };
+    function cleanup() {
+      clearTimeout(timer);
+      proc.stdout.off('data', onData);
+      proc.stderr.off('data', onStderr);
+      proc.off('close', onExit);
+      proc.off('error', onError);
+    }
+    proc.stdout.on('data', onData);
+    proc.stderr.on('data', onStderr);
+    proc.once('close', onExit);
+    proc.once('error', onError);
+  });
+}
 
 after(() => child?.kill());
 
@@ -158,4 +198,27 @@ test('without a GITHUB_TOKEN the service still starts with nothing set, and only
   assert.equal(local.listened, true);
   assert.match(local.stderr, /SITE_ORIGIN is unset/);
   assert.doesNotMatch(local.stderr, /Refusing to start/);
+});
+
+test('with only a DISCORD_WEBHOOK_URL the service refuses to start without TURNSTILE_SECRET and SITE_ORIGIN', async () => {
+  const webhook = 'https://discord.test/api/webhooks/1/secret';
+  const both = await startWith({ PORT: String(await freePort()), DISCORD_WEBHOOK_URL: webhook });
+  assert.equal(both.code, 1);
+  assert.equal(both.listened, false);
+  assert.match(both.stderr, /Refusing to start: DISCORD_WEBHOOK_URL is set, .*TURNSTILE_SECRET and SITE_ORIGIN are unset/);
+  assert.doesNotMatch(both.stderr, /GITHUB_TOKEN/);
+
+  const ready = await startWith({ PORT: String(await freePort()), DISCORD_WEBHOOK_URL: webhook, SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 'secret' });
+  assert.equal(ready.listened, true);
+});
+
+test('waitForListening fails, rather than hangs, when the server never reports ready', async () => {
+  const silent = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    await assert.rejects(waitForListening(silent, 200), /did not report listening within 200 ms/);
+  } finally {
+    silent.kill();
+  }
+  const dies = spawn(process.execPath, ['-e', 'console.error("boom"); process.exit(3)'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  await assert.rejects(waitForListening(dies, 5000), /exited with code 3 before listening; stderr: boom/);
 });

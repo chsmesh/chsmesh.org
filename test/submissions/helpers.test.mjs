@@ -5,7 +5,7 @@ import { validate } from '../../services/submissions/validate.mjs';
 import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
 import { pullRequestBody, pullRequestLabels, workflowBranch, summaryRows, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
-import { zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
+import { inTimeZone, zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
 import { KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
 import { contactNotice, submissionNotice } from '../../services/submissions/discord.mjs';
 import { parseRequestTarget } from '../../services/submissions/request.mjs';
@@ -194,6 +194,15 @@ test('zone-less meetup times are pinned to Charleston time with a DST-aware offs
   // Local mean time offsets include seconds; dates that old are refused.
   assert.equal(zonedDateTime('1850-06-01T10:00'), null);
   assert.deepEqual(zonedDateTime('1900-06-01T10:00'), { value: '1900-06-01T10:00:00-05:00', note: null });
+});
+
+test('offsets out of range are rejected, not carried into the next hour', () => {
+  for (const input of ['2026-10-03T18:00:00+05:99', '2026-10-03T18:00:00-04:60', '2026-10-03T18:00:00+18:01', '2026-10-03T18:00:00+19:00']) {
+    assert.equal(inTimeZone(input), null, input);
+  }
+  assert.equal(inTimeZone('2026-10-03T18:00:00+05:59')?.value, '2026-10-03T08:01:00-04:00');
+  assert.equal(inTimeZone('2026-10-03T18:00:00+18:00')?.value, '2026-10-02T20:00:00-04:00');
+  assert.equal(inTimeZone('2026-10-03T22:00:00Z')?.value, '2026-10-03T18:00:00-04:00');
 });
 
 test('DST edges resolve like Temporal "compatible" and leave a note', () => {

@@ -173,7 +173,8 @@ writes nothing anywhere else. Reply to the person directly from there.
   change it.
 - The form needs `DISCORD_WEBHOOK_URL`. Without it the service answers 503
   and the form tells the visitor to reach out on Discord, so an offer is
-  never silently dropped.
+  never silently dropped. With it, the service also needs
+  `TURNSTILE_SECRET` and `SITE_ORIGIN`, or it refuses to start.
 
 ### Reviewing
 
@@ -247,12 +248,12 @@ Runtime values are read by the submissions service when it starts.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. The service refuses to start with a value that is not an origin (a path or a missing scheme), token or not. When `GITHUB_TOKEN` is set it also refuses to start without one. |
+| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. The service refuses to start with a value that is not an origin (a path or a missing scheme), token or not. When `GITHUB_TOKEN` or `DISCORD_WEBHOOK_URL` is set it also refuses to start without one. |
 | `GITHUB_TOKEN` | Yes | Token the service uses to open pull requests. See [GitHub setup](#github-setup). |
 | `GITHUB_REPO` | No | Defaults to `chsmesh/chsmesh.org`. |
 | `GITHUB_BASE_BRANCH` | No | Defaults to `main`. |
-| `DISCORD_WEBHOOK_URL` | Recommended; required for relay host offers | Webhook for a private moderators' channel. Receives the pull request link and the submitter's email, and the full text of each relay host offer. Without it a content submitter's email is only in the service logs, and relay host offers are refused with 503. |
-| `TURNSTILE_SECRET` | Yes, in production | Cloudflare Turnstile secret. Every submission must carry a valid token. Set it together with `PUBLIC_TURNSTILE_SITE_KEY`. When `GITHUB_TOKEN` is set the service refuses to start without it, so nobody can open pull requests with a script; only a local setup with no token may leave it empty. |
+| `DISCORD_WEBHOOK_URL` | Recommended; required for relay host offers | Webhook for a private moderators' channel. Receives the pull request link and the submitter's email, and the full text of each relay host offer. Without it a content submitter's email is only in the service logs, and relay host offers are refused with 503. When it is set the service refuses to start without `TURNSTILE_SECRET` and `SITE_ORIGIN`, as with `GITHUB_TOKEN`. |
+| `TURNSTILE_SECRET` | Yes, in production | Cloudflare Turnstile secret. Every submission must carry a valid token. Set it together with `PUBLIC_TURNSTILE_SITE_KEY`. When `GITHUB_TOKEN` or `DISCORD_WEBHOOK_URL` is set the service refuses to start without it, so nobody can open pull requests or post to the moderators' channel with a script; the error names the setting that requires it. Only a local setup with neither may leave it empty. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | For the CMS | Credentials of the GitHub OAuth App used for CMS sign-in. Leave empty to disable sign-in. |
 | `GITHUB_OAUTH_SCOPE` | No | Defaults to `public_repo`. |
 | `PORT` | No | Defaults to `3000`. |
@@ -361,10 +362,10 @@ policy.
    - for CMS sign-in, a second GitHub OAuth App whose callback is
      `http://localhost:8081/api/auth/callback`, with its credentials in the
      `GITHUB_OAUTH_*` variables;
-   - with a `GITHUB_TOKEN`, the Turnstile keys too, with `localhost` added
-     to the widget's hostnames: the service refuses to start with a token
-     but no `TURNSTILE_SECRET` or `SITE_ORIGIN`. Without a token they are
-     optional.
+   - with a `GITHUB_TOKEN` or a `DISCORD_WEBHOOK_URL`, the Turnstile keys
+     too, with `localhost` added to the widget's hostnames: the service
+     refuses to start with either but no `TURNSTILE_SECRET` or
+     `SITE_ORIGIN`. With neither they are optional.
 2. Run `docker compose up --build`. The site is at `http://localhost:8081`.
 3. Open the CMS at `http://localhost:8081/admin/`. Use `localhost`, not
    `127.0.0.1`: the service refuses other hosts and the sign-in popup only

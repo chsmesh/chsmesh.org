@@ -43,8 +43,10 @@ export function sendText(res, status, text, contentType, headers = {}) {
 
 /**
  * Read and parse a JSON request body of at most `maxBytes`. An empty body is
- * `{}`. Rejects with an Error carrying `status` 413 (too large) or 400 (not
- * JSON).
+ * `{}`. Every rejection is an Error carrying a `status` and a message that is
+ * safe to show the client: 413 (too large), 400 (not JSON), or 400 when the
+ * request stream fails (a client that aborts mid-upload, a malformed chunked
+ * body). The stream's own error is kept as `cause`, not put in the message.
  * @param {IncomingMessage} req
  * @param {number} maxBytes
  * @returns {Promise<unknown>}
@@ -76,7 +78,7 @@ export function readJson(req, maxBytes) {
         reject(Object.assign(new Error('body is not valid JSON'), { status: 400 }));
       }
     });
-    req.on('error', reject);
+    req.on('error', (error) => reject(Object.assign(new Error('request body could not be read', { cause: error }), { status: 400 })));
   });
 }
 

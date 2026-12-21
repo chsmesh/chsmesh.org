@@ -87,24 +87,31 @@ function isOrigin(value) {
 /**
  * Settings the service refuses to start without. A SITE_ORIGIN that is set
  * must be an origin: the Turnstile and sign-in checks read its hostname. A
- * GITHUB_TOKEN lets the service open real pull requests, so it must not run
- * without the protections in front of them: Turnstile (else anyone can open
- * pull requests with a script) and the origin check. With no token (local
+ * GITHUB_TOKEN lets the service open real pull requests, and a
+ * DISCORD_WEBHOOK_URL lets it post relay host offers to the moderators'
+ * channel, so with either set it must not run without the protections in
+ * front of them: Turnstile (else anyone can open pull requests or flood the
+ * channel with a script) and the origin check. With neither (local
  * development) nothing else is required.
- * @param {{ githubToken?: string | null, turnstileSecret?: string | null, siteOrigin?: string | null }} config
+ * @param {{ githubToken?: string | null, discordWebhookUrl?: string | null, turnstileSecret?: string | null, siteOrigin?: string | null }} config
  * @returns {string[]}
  */
 export function configErrors(config) {
   if (config.siteOrigin && !isOrigin(config.siteOrigin)) {
     return [`SITE_ORIGIN must be an origin such as https://chsmesh.org, not ${JSON.stringify(config.siteOrigin)}.`];
   }
-  if (!config.githubToken) return [];
+  /** @type {{ name: string, does: string }[]} */
+  const triggers = [];
+  if (config.githubToken) triggers.push({ name: 'GITHUB_TOKEN', does: 'this service can open real pull requests' });
+  if (config.discordWebhookUrl) triggers.push({ name: 'DISCORD_WEBHOOK_URL', does: "relay host offers are posted to the moderators' Discord channel" });
+  if (!triggers.length) return [];
   const missing = [];
   if (!config.turnstileSecret) missing.push('TURNSTILE_SECRET');
   if (!config.siteOrigin) missing.push('SITE_ORIGIN');
   if (!missing.length) return [];
   const names = missing.join(' and ');
-  return [`GITHUB_TOKEN is set, so this service can open real pull requests, but ${names} ${missing.length > 1 ? 'are' : 'is'} unset. Set ${names}, or unset GITHUB_TOKEN for local development.`];
+  const unset = `${names} ${missing.length > 1 ? 'are' : 'is'} unset`;
+  return triggers.map(({ name, does }) => `${name} is set, so ${does}, but ${unset}. Set ${names}, or unset ${name} for local development.`);
 }
 
 /**
