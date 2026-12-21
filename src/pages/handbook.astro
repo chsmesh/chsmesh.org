@@ -157,35 +157,7 @@ const generated = new Date().toLocaleDateString('en-US', {
 </Layout>
 
 <script>
-  // The guides' markdown links to /glossary/#term and /guides/other-guide/.
-  // Where that content is also in this handbook, point the link at the copy
-  // here, so it still works offline and inside the PDF. Links to anything the
-  // handbook does not contain are left alone.
-  import { handbookAnchor } from '../utils/downloads.ts';
+  import { setUpHandbookLinks } from '../client/handbookLinks.ts';
 
-  // Every guide brings its own heading ids, and several share "overview" or
-  // "next-steps". Prefix them with the chapter's id so each is unique, and
-  // keep a guide's links to its own sections pointing at them.
-  for (const chapter of document.querySelectorAll<HTMLElement>('.handbook-chapter[id]')) {
-    const prefix = `${chapter.id}--`;
-    // Not the glossary tooltips: their ids already carry the guide's name, and
-    // the terms point at them with aria-describedby.
-    for (const heading of chapter.querySelectorAll<HTMLElement>('.prose [id]:not(.glossary-tip)')) {
-      heading.id = prefix + heading.id;
-    }
-    for (const link of chapter.querySelectorAll<HTMLAnchorElement>('.prose a[href^="#"]')) {
-      const target = prefix + decodeURIComponent((link.getAttribute('href') ?? '').slice(1));
-      if (document.getElementById(target)) link.setAttribute('href', `#${target}`);
-    }
-  }
-
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('.handbook .prose a[href^="/"]')) {
-    const href = link.getAttribute('href') ?? '';
-    const id = handbookAnchor(href);
-    if (!id) continue;
-    // Prefer the exact section of another guide when the link names one.
-    const section = href.includes('#') ? `${id}--${decodeURIComponent(href.slice(href.indexOf('#') + 1))}` : '';
-    if (section && document.getElementById(section)) link.setAttribute('href', `#${section}`);
-    else if (document.getElementById(id)) link.setAttribute('href', `#${id}`);
-  }
+  setUpHandbookLinks();
 </script>

@@ -275,9 +275,10 @@ Edge cases:
 
 - **Used by the browser and the build.** A module goes to `src/utils/`.
   `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
-  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and the
-  handbook page's `<script>`) and `formContract.ts` (`SubmissionForm.astro`
-  and `src/client/form/`) are examples.
+  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and
+  the handbook page's link rewriting in `src/client/handbookLinks.ts`) and
+  `formContract.ts` (`SubmissionForm.astro` and `src/client/form/`) are
+  examples.
 - **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
   is read only by the pages that render a form, and `glossary.ts` reads its
   JSON with `node:fs`. A `src/utils/` module with Node imports must never be
