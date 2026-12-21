@@ -80,6 +80,8 @@ export function createOAuthHandlers(config, { fetch }) {
   // the OAuth state check when testing against http://localhost.
   const cookieSecure = siteOrigin.startsWith('https://') ? '; Secure' : '';
   const redirectUri = `${siteOrigin}/api/auth/callback`;
+  // Read once: server.mjs refuses to start with a SITE_ORIGIN that does not parse.
+  const expectedHost = siteOrigin ? new URL(siteOrigin).hostname : '';
   const ready = () => Boolean(siteOrigin && oauthClientId && oauthClientSecret);
 
   /**
@@ -95,7 +97,6 @@ export function createOAuthHandlers(config, { fetch }) {
     // sends "cms.netlify.com" unless the admin page overrides site_domain, so
     // accept that placeholder for a local origin too.
     const siteId = url.searchParams.get('site_id');
-    const expectedHost = new URL(siteOrigin).hostname;
     const allowedSiteIds = expectedHost === 'localhost' ? [expectedHost, 'cms.netlify.com'] : [expectedHost];
     if (siteId && !allowedSiteIds.includes(siteId)) {
       return send(res, 403, { ok: false, error: `unknown site ${siteId}; open the CMS at ${siteOrigin}` });

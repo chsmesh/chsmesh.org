@@ -152,6 +152,12 @@ test('with a GITHUB_TOKEN, a missing TURNSTILE_SECRET or SITE_ORIGIN is an error
   assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't', TURNSTILE_SECRET: 's' })).join('\n'), /SITE_ORIGIN is unset/);
   assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't' })).join('\n'), /TURNSTILE_SECRET and SITE_ORIGIN are unset/);
   assert.deepEqual(configErrors(readConfig({ GITHUB_TOKEN: 't', SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 's' })), []);
+  // A SITE_ORIGIN that is not an origin would break the hostname checks on
+  // every request, so it stops the service starting, token or not.
+  for (const origin of ['chsmesh.org', 'https://', 'ftp://chsmesh.org', 'https://chsmesh.org/path']) {
+    assert.match(configErrors(readConfig({ SITE_ORIGIN: origin })).join('\n'), /SITE_ORIGIN must be an origin/, origin);
+  }
+  assert.deepEqual(configErrors(readConfig({ SITE_ORIGIN: 'http://localhost:4321/' })), [], 'a trailing slash is trimmed');
 });
 
 test('a guide becomes a branch, a commit, a labelled pull request and a Discord notice', async (t) => {

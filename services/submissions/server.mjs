@@ -72,14 +72,32 @@ export function configWarnings(config) {
 }
 
 /**
- * Settings the service refuses to start without. A GITHUB_TOKEN lets it open
- * real pull requests, so it must not run without the protections in front of
- * them: Turnstile (else anyone can open pull requests with a script) and the
- * origin check. With no token (local development) nothing is required.
+ * Is `value` an http(s) origin, such as https://chsmesh.org?
+ * @param {string} value
+ */
+function isOrigin(value) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Settings the service refuses to start without. A SITE_ORIGIN that is set
+ * must be an origin: the Turnstile and sign-in checks read its hostname. A
+ * GITHUB_TOKEN lets the service open real pull requests, so it must not run
+ * without the protections in front of them: Turnstile (else anyone can open
+ * pull requests with a script) and the origin check. With no token (local
+ * development) nothing else is required.
  * @param {{ githubToken?: string | null, turnstileSecret?: string | null, siteOrigin?: string | null }} config
  * @returns {string[]}
  */
 export function configErrors(config) {
+  if (config.siteOrigin && !isOrigin(config.siteOrigin)) {
+    return [`SITE_ORIGIN must be an origin such as https://chsmesh.org, not ${JSON.stringify(config.siteOrigin)}.`];
+  }
   if (!config.githubToken) return [];
   const missing = [];
   if (!config.turnstileSecret) missing.push('TURNSTILE_SECRET');
