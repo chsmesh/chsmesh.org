@@ -77,7 +77,8 @@ const serverOnlyImports = (source) =>
  * and `export type` statements, which are erased. (`import { type X }` is
  * kept, to be safe: the import itself can survive with nothing named.)
  */
-const bundledImports = (source) => relativeImports(source.replace(/\b(?:import|export)\s+type\s[^;'"`]*?\bfrom\s*(['"`])[^'"`]+\1/g, ''));
+const bundledImports = (source) =>
+  relativeImports(source.replace(/^\s*(?:import|export)\s+type\s+(?:\{[^}]*\}|\*\s+as\s+\w+|\w+)\s+from\s*(['"`])[^'"`]+\1/gm, ''));
 
 /**
  * The repo file a relative specifier names, trying the extensions a bundler
@@ -190,6 +191,9 @@ test('should follow imports through other modules to one that uses Node or astro
     'src/utils/e.ts': "export { f } from './taxonomy.ts';",
     'src/utils/taxonomy.ts': "import { getEntry, type CollectionEntry } from 'astro:content';",
     'src/client/g.ts': "import type { Taxonomy } from '../utils/taxonomy.ts';\nexport type { Entry } from '../utils/taxonomy.ts';",
+    'src/client/h.ts': "export type Foo = Bar\nimport { b } from '../utils/taxonomy.ts';",
+    'src/client/i.ts': "export type Foo = { a: A }\nexport { f } from '../utils/taxonomy.ts';",
+    'src/client/j.ts': "import type {\n  A,\n  B,\n} from '../utils/taxonomy.ts';\nimport type * as T from '../utils/taxonomy.ts';\nimport type Default from '../utils/taxonomy.ts';",
   };
   const read = (file) => fake[file];
   const isFile = (file) => file in fake;
@@ -206,6 +210,14 @@ test('should follow imports through other modules to one that uses Node or astro
     'found through a value import, not the type-only one'
   );
   assert.deepEqual(serverOnlyReachableFrom([{ file: 'src/client/g.ts' }], read, isFile), [], 'type-only imports are erased');
+  assert.deepEqual(serverOnlyReachableFrom([{ file: 'src/client/j.ts' }], read, isFile), [], 'in every form');
+  for (const file of ['src/client/h.ts', 'src/client/i.ts']) {
+    assert.deepEqual(
+      serverOnlyReachableFrom([{ file }], read, isFile),
+      [`${file} -> src/utils/taxonomy.ts (astro:content)`],
+      'a type alias is not an import: the value import after it still counts'
+    );
+  }
 });
 
 test('browser code never reaches a module that imports a Node built-in or astro:*', () => {
