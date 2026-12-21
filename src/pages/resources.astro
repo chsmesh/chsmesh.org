@@ -65,7 +65,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.resources
 ---
 
 <Layout title={resourcesPage.pageTitle} description={resourcesPage.pageDescription}>
-  <Hero title={resourcesPage.hero.title} subtitle={resourcesPage.hero.subtitle} size={resourcesPage.hero.size ?? 'small'}>
+  <Hero title={resourcesPage.hero.title} subtitle={resourcesPage.hero.subtitle} size={resourcesPage.hero.size}>
     <div class="mt-6">
       <button data-modal-open="resource-modal" class="btn-primary">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -25,7 +25,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
 ---
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
-  <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size ?? 'small'}>
+  <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size}>
     {heroCtas.length > 0 && (
       <div class="flex flex-wrap gap-4 mt-6">
         {heroCtas.map((cta) => (

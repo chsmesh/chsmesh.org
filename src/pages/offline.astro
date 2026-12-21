@@ -18,7 +18,7 @@ const guides = (await getCollection('guides')).sort((a, b) => a.data.order - b.d
 ---
 
 <Layout title={offline.pageTitle} description={offline.pageDescription} noIndex>
-  <Hero title={offline.hero.title} subtitle={offline.hero.subtitle} size={offline.hero.size ?? 'small'} />
+  <Hero title={offline.hero.title} subtitle={offline.hero.subtitle} size={offline.hero.size} />
 
   <section class="section-sm">
     <div class="container-narrow">
