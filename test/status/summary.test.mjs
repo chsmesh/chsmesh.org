@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { HOUR, DAY, hourStart } from '../../services/status/time.mjs';
 import {
-  HOUR, DAY, BLOCK_HOURS, ACTIVITY_BLOCKS, hourStart, blockStart, round1, median, siteStatus, unseenOrDown, lastDay, hourlySeries, hopHistogram, activityBlocks,
+  BLOCK_HOURS, ACTIVITY_BLOCKS, blockStart, round1, median, siteStatus, unseenOrDown, lastDay, hourlySeries, hopHistogram, activityBlocks,
   infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList,
 } from '../../services/status/summary.mjs';
 import { siteIcon, areaRadiusM } from '../../services/status/locations.mjs';

@@ -18,6 +18,7 @@ import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BY
 import { decodeServiceEnvelope } from './mesh.mjs';
 import { createStore, DEFAULTS } from './store.mjs';
 import { parseBounds } from './sanitize.mjs';
+import { MINUTE } from './time.mjs';
 
 /** @import { InfrastructureSite, Store } from './store.mjs' */
 /** @import { SubscriberOptions } from './mqtt.mjs' */
@@ -38,9 +39,9 @@ import { parseBounds } from './sanitize.mjs';
  */
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const SAVE_EVERY_MS = 5 * 60_000;
+const SAVE_EVERY_MS = 5 * MINUTE;
 const SNAPSHOT_TTL_MS = 15_000;
-const OVERSIZE_LOG_EVERY_MS = 60_000;
+const OVERSIZE_LOG_EVERY_MS = MINUTE;
 const SHUTDOWN_GRACE_MS = 3000; // exit anyway if open connections keep the server from closing
 
 /** @param {unknown} err */

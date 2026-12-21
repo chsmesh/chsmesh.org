@@ -4,8 +4,7 @@
 // test/status/sanitize.test.mjs.
 
 import { nodeId } from './mesh.mjs';
-
-const MINUTE = 60_000;
+import { MINUTE } from './time.mjs';
 
 export const POSITION_DECIMALS = 2; // decimal places kept of a position, about 1 km
 export const NAME_MAX = Object.freeze({ long: 40, short: 8 }); // characters kept of a node's names

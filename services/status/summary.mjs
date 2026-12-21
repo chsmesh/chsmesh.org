@@ -3,6 +3,8 @@
 // time is always passed in as `t`; tested in test/status/summary.test.mjs.
 // store.mjs snapshot() puts them together.
 
+import { HOUR, DAY, hourStart } from './time.mjs';
+
 /** @import { MeshNode, Gateway, InfrastructureSite } from './store.mjs' */
 /** @import { HourBucket } from './traffic.mjs' */
 /** @import { SiteLocation } from './locations.mjs' */
@@ -19,15 +21,9 @@
  * @typedef {{ routerUpHours: number, unseenGraceDays: number }} StatusOptions
  */
 
-export const MINUTE = 60_000;
-export const HOUR = 60 * MINUTE;
-export const DAY = 24 * HOUR;
-
 export const BLOCK_HOURS = 3; // infrastructure activity is shown in 3-hour blocks
 export const ACTIVITY_BLOCKS = (7 * 24) / BLOCK_HOURS; // a week of blocks
 
-/** @param {number} t */
-export const hourStart = (t) => Math.floor(t / HOUR) * HOUR;
 /** @param {number} t */
 export const blockStart = (t) => Math.floor(t / (BLOCK_HOURS * HOUR)) * BLOCK_HOURS * HOUR;
 

@@ -3,7 +3,7 @@
 // a text message. Pure: the caller passes the time in.
 
 import { MAX_HOPS } from './sanitize.mjs';
-import { hourStart } from './summary.mjs';
+import { hourStart } from './time.mjs';
 
 const HOP_BUCKETS = MAX_HOPS + 1;
 

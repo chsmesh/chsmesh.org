@@ -23,7 +23,8 @@ import { hardwareName } from './hardware.mjs';
 import { cleanLocations, siteIcon, areaRadiusM } from './locations.mjs';
 import { NAME_MAX, GATEWAY_ID, gatewayId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
 import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
-import { MINUTE, HOUR, DAY, BLOCK_HOURS, hourStart, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
+import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
+import { BLOCK_HOURS, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
 import { createTraffic } from './traffic.mjs';
 
 /** @import { HeardBy } from './links.mjs' */
