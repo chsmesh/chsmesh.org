@@ -108,7 +108,7 @@ const SECONDARY_800 = '#075985';
 const ACCENT_300 = '#fcd34d';
 const ACCENT_900 = '#78350f';
 const WHITE = '#ffffff';
-const white = (alpha: number) => `rgba(255, 255, 255, ${alpha})`;
+const whiteAlpha = (alpha: number) => `rgba(255, 255, 255, ${alpha})`;
 
 // Satori takes React-style element objects; this saves a JSX toolchain.
 interface CardNode {
@@ -161,7 +161,7 @@ const ring = (diameter: number) =>
       height: diameter,
       borderRadius: diameter / 2,
       boxSizing: 'border-box',
-      border: `10px solid ${white(0.09)}`,
+      border: `10px solid ${whiteAlpha(0.09)}`,
     },
   });
 
@@ -178,7 +178,7 @@ const badge = (label: string, highlighted: boolean) =>
         letterSpacing: 1,
         textTransform: 'uppercase',
         color: highlighted ? ACCENT_900 : WHITE,
-        backgroundColor: highlighted ? ACCENT_300 : white(0.18),
+        backgroundColor: highlighted ? ACCENT_300 : whiteAlpha(0.18),
       },
     },
     label,
@@ -227,7 +227,7 @@ function cardElement({ kind, badges = [], title, description, details = [] }: Sh
             width: 64,
             height: 64,
             borderRadius: 32,
-            backgroundColor: white(0.16),
+            backgroundColor: whiteAlpha(0.16),
           },
         },
         icon('logo', 40, WHITE),
@@ -252,7 +252,7 @@ function cardElement({ kind, badges = [], title, description, details = [] }: Sh
         letterSpacing: -1,
       }),
       ...(description
-        ? [clamped(description, 2, { marginTop: 20, fontSize: 30, lineHeight: 1.35, color: white(0.88) })]
+        ? [clamped(description, 2, { marginTop: 20, fontSize: 30, lineHeight: 1.35, color: whiteAlpha(0.88) })]
         : []),
       ...(details.length > 0
         ? [
@@ -264,7 +264,7 @@ function cardElement({ kind, badges = [], title, description, details = [] }: Sh
                   'div',
                   { style: { display: 'flex', alignItems: 'center', gap: 16 } },
                   icon(detail.icon, 38, ACCENT_300),
-                  clamped(detail.text, 1, { fontSize: 34, color: white(0.95) }),
+                  clamped(detail.text, 1, { fontSize: 34, color: whiteAlpha(0.95) }),
                 ),
               ),
             ),
@@ -276,8 +276,8 @@ function cardElement({ kind, badges = [], title, description, details = [] }: Sh
     h(
       'div',
       { style: { display: 'flex', alignItems: 'center', gap: 20 } },
-      h('div', { style: { width: 96, height: 4, borderRadius: 2, backgroundColor: white(0.45) } }),
-      h('div', { style: { display: 'flex', fontSize: 26, color: white(0.85) } }, 'chsmesh.org'),
+      h('div', { style: { width: 96, height: 4, borderRadius: 2, backgroundColor: whiteAlpha(0.45) } }),
+      h('div', { style: { display: 'flex', fontSize: 26, color: whiteAlpha(0.85) } }, 'chsmesh.org'),
     ),
   );
 }
