@@ -356,7 +356,11 @@ lets that one file into the site's image build and keeps the rest of
 `services/` out, so a site import of any other service file breaks the
 Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
-comment and a test that compares the two copies.
+comment and a test that compares the two copies. The submission forms'
+field names, length limits and fixed select options in
+`src/utils/formConfigs.ts` restate the service's `SPECS`
+(`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
+compares them form by form.
 
 The guide and resource category and difficulty keys follow the same rule.
 `src/content/taxonomies/default.md` owns them: it sets each key's label,
