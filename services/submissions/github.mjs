@@ -105,7 +105,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
    * @param {string} message
    */
   async function commitWithAttachments(branch, baseSha, file, message) {
-    const attachments = file.attachments ?? [];
+    const { attachments } = file;
     const [baseCommit, ...blobs] = await Promise.all([
       request(`${repoPath}/git/commits/${baseSha}`),
       ...attachments.map((attachment) =>
@@ -160,7 +160,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
       request(`${repoPath}/contents/${probe.path}?ref=${baseRef}`),
       request(`${repoPath}/git/ref/heads/${workflowBranch(kind, slug)}`),
       request(`${repoPath}/git/ref/heads/${baseRef}`),
-      ...(probe.attachments ?? []).map((attachment) => request(`${repoPath}/contents/${attachment.path}?ref=${baseRef}`)),
+      ...probe.attachments.map((attachment) => request(`${repoPath}/contents/${attachment.path}?ref=${baseRef}`)),
     ]);
     if (!base) throw new Error(`base branch ${baseBranch} not found`);
     const baseSha = shaOf(isPlainObject(base) ? base.object : undefined, `base branch ${baseBranch}`);
@@ -204,7 +204,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   async function commitAndOpen(kind, data, notes, { file, branch, baseSha, slug }) {
     try {
       const message = `content(${SPECS[kind].collection}): add ${slug} from public submission`;
-      if (file.attachments?.length) {
+      if (file.attachments.length) {
         await commitWithAttachments(branch, baseSha, file, message);
       } else {
         await request(`${repoPath}/contents/${file.path}`, {

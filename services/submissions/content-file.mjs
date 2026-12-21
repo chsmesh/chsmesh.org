@@ -1,6 +1,7 @@
 // The repository file for an accepted submission: its slug, and the markdown
 // with YAML front matter the Astro content collections expect. Pure, no I/O.
 
+import { SPECS } from './specs.mjs';
 import { isPlainObject } from './util.mjs';
 import { isPhoto } from './validate.mjs';
 
@@ -8,10 +9,10 @@ import { isPhoto } from './validate.mjs';
 /** @import { FieldValue, SubmissionData } from './validate.mjs' */
 
 /**
- * A file a submission adds to the repository: the entry at `path`, and for
- * a build its photos as `attachments`. `title` is the entry's title, for the
- * pull request.
- * @typedef {{ path: string, title: string | undefined, content: string, attachments?: Attachment[] }} ContentFile
+ * A file a submission adds to the repository: the entry at `path`, and the
+ * binary files committed next to it as `attachments` (a build's photos; empty
+ * for every other kind). `title` is the entry's title, for the pull request.
+ * @typedef {{ path: string, title: string | undefined, content: string, attachments: Attachment[] }} ContentFile
  */
 
 /**
@@ -111,72 +112,60 @@ export function renderMarkdown(frontmatter, body = '') {
 }
 
 /**
- * Build the repository file for a validated submission.
- * `today` is an ISO date (YYYY-MM-DD) injected by the caller for testability.
+ * The front matter, body and photos of one kind's entry: everything about
+ * the file that differs between kinds.
  * @param {Kind} kind
  * @param {SubmissionData} data
  * @param {{ slug: string, today: string }} names
- * @returns {ContentFile}
+ * @returns {{ frontmatter: Record<string, unknown>, body: string | undefined, attachments?: Attachment[] }}
  */
-export function buildFile(kind, data, { slug, today }) {
+function entryFor(kind, data, { slug, today }) {
   switch (kind) {
     case 'guide':
       return {
-        path: `src/content/guides/${slug}.md`,
-        title: textOf(data.title),
-        content: renderMarkdown(
-          {
-            title: data.title,
-            description: data.description,
-            difficulty: data.difficulty,
-            category: data.category,
-            order: 999,
-            prerequisites: data.prerequisites ?? [],
-            lastUpdated: today,
-            author: data.author,
-          },
-          textOf(data.content)
-        ),
+        frontmatter: {
+          title: data.title,
+          description: data.description,
+          difficulty: data.difficulty,
+          category: data.category,
+          order: 999,
+          prerequisites: data.prerequisites ?? [],
+          lastUpdated: today,
+          author: data.author,
+        },
+        body: textOf(data.content),
       };
     case 'meetup':
       return {
-        path: `src/content/meetups/${slug}.md`,
-        title: textOf(data.title),
-        content: renderMarkdown(
-          {
-            title: data.title,
-            date: data.date,
-            endDate: data.endDate,
-            location: data.location,
-            address: data.address,
-            description: data.description,
-            featured: false,
-            rsvpLink: data.rsvpLink,
-            coordinates: data.coordinates,
-            maxAttendees: data.maxAttendees,
-          },
-          textOf(data.content) ?? textOf(data.description)
-        ),
+        frontmatter: {
+          title: data.title,
+          date: data.date,
+          endDate: data.endDate,
+          location: data.location,
+          address: data.address,
+          description: data.description,
+          featured: false,
+          rsvpLink: data.rsvpLink,
+          coordinates: data.coordinates,
+          maxAttendees: data.maxAttendees,
+        },
+        body: textOf(data.content) ?? textOf(data.description),
       };
     case 'resource':
       return {
-        path: `src/content/resources/${slug}.md`,
-        title: textOf(data.title),
-        content: renderMarkdown(
-          {
-            title: data.title,
-            description: data.description,
-            category: data.category,
-            order: 999,
-            featured: false,
-            links: data.links ?? [],
-            priceRange: data.priceRange,
-            pros: data.pros ?? [],
-            cons: data.cons ?? [],
-            image: data.image,
-          },
-          textOf(data.content) ?? textOf(data.description)
-        ),
+        frontmatter: {
+          title: data.title,
+          description: data.description,
+          category: data.category,
+          order: 999,
+          featured: false,
+          links: data.links ?? [],
+          priceRange: data.priceRange,
+          pros: data.pros ?? [],
+          cons: data.cons ?? [],
+          image: data.image,
+        },
+        body: textOf(data.content) ?? textOf(data.description),
       };
     case 'build': {
       // Photos sit flat in the collection's media folder, named after the
@@ -189,27 +178,42 @@ export function buildFile(kind, data, { slug, today }) {
         bytes: photo.bytes,
       }));
       return {
-        path: `src/content/builds/${slug}.md`,
-        title: textOf(data.title),
-        content: renderMarkdown(
-          {
-            title: data.title,
-            builder: data.builder,
-            description: data.description,
-            date: today,
-            featured: false,
-            photos: photos.map((photo) => ({ image: `../../assets/builds/${photo.name}`, alt: photo.alt })),
-            hardware: textsOf(data.hardware).map((name) => ({ name })),
-            area: data.area,
-            nodeName: data.nodeName,
-            mapLink: data.mapLink,
-          },
-          textOf(data.content)
-        ),
+        frontmatter: {
+          title: data.title,
+          builder: data.builder,
+          description: data.description,
+          date: today,
+          featured: false,
+          photos: photos.map((photo) => ({ image: `../../assets/builds/${photo.name}`, alt: photo.alt })),
+          hardware: textsOf(data.hardware).map((name) => ({ name })),
+          area: data.area,
+          nodeName: data.nodeName,
+          mapLink: data.mapLink,
+        },
+        body: textOf(data.content),
         attachments: photos.map((photo) => ({ path: `src/assets/builds/${photo.name}`, bytes: photo.bytes })),
       };
     }
     default:
       throw new Error(`Unknown submission kind ${kind}`);
   }
+}
+
+/**
+ * Build the repository file for a validated submission. The entry goes in
+ * its kind's collection (SPECS[kind].collection).
+ * `today` is an ISO date (YYYY-MM-DD) injected by the caller for testability.
+ * @param {Kind} kind
+ * @param {SubmissionData} data
+ * @param {{ slug: string, today: string }} names
+ * @returns {ContentFile}
+ */
+export function buildFile(kind, data, names) {
+  const { frontmatter, body, attachments = [] } = entryFor(kind, data, names);
+  return {
+    path: `src/content/${SPECS[kind].collection}/${names.slug}.md`,
+    title: textOf(data.title),
+    content: renderMarkdown(frontmatter, body),
+    attachments,
+  };
 }

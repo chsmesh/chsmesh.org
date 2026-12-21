@@ -268,7 +268,9 @@ test('submission branches and labels are ones the CMS workflow recognises', () =
   );
 
   for (const kind of KINDS) {
-    const { path } = buildFile(kind, { title: 'T', name: 'N' }, { slug: 'my-entry', today: '2026-01-01' });
+    const { path, attachments } = buildFile(kind, { title: 'T' }, { slug: 'my-entry', today: '2026-01-01' });
+    assert.equal(path, `src/content/${SPECS[kind].collection}/my-entry.md`, `${kind} entries go in the collection SPECS names`);
+    assert.deepEqual(attachments, [], `${kind} without photos has no attachments`);
     const [, folder, file] = path.match(/^(.*)\/([^/]+)\.\w+$/);
     const [, collection, slug] = workflowBranch(kind, 'my-entry').match(/^cms\/([^/]+)\/(.+)$/);
     assert.equal(slug, file, `${kind} branch slug must equal the file name`);
