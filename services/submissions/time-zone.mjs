@@ -18,11 +18,28 @@ const MIN_YEAR = 1900;
 // can be read back from formatToParts without a date library.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** @type {Map<string, Intl.DateTimeFormat>} */
 const zoneFormatters = new Map();
 
 const LOCAL_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/;
 const OFFSET_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
 
+/**
+ * A wall clock reading: calendar date and time of day, no zone.
+ * @typedef {{ year: number, month: number, day: number, hour: number, minute: number, second: number }} WallFields
+ */
+
+/**
+ * A date-time written as wall clock time in a zone with its UTC offset
+ * (`value`), and what a reviewer should know about how it was read
+ * (`note`, null when nothing).
+ * @typedef {{ value: string, note: string | null }} ZonedValue
+ */
+
+/**
+ * @param {WallFields} fields
+ * @returns {number}
+ */
 const utcFromFields = ({ year, month, day, hour, minute, second }) => {
   const date = new Date(Date.UTC(2000, month - 1, day, hour, minute, second));
   date.setUTCFullYear(year); // Date.UTC maps years 0-99 to 1900-1999
@@ -33,6 +50,9 @@ const utcFromFields = ({ year, month, day, hour, minute, second }) => {
  * Wall clock fields of `epochMs` in `timeZone`, plus the zone's UTC offset at
  * that instant in minutes (`offset`, e.g. -240 for EDT). One formatToParts
  * call answers both.
+ * @param {number} epochMs
+ * @param {string} timeZone an IANA zone name
+ * @returns {WallFields & { offset: number }}
  */
 export function zoneFields(epochMs, timeZone) {
   let formatter = zoneFormatters.get(timeZone);
@@ -51,21 +71,35 @@ export function zoneFields(epochMs, timeZone) {
   }
   const whole = Math.floor(epochMs / 1000) * 1000;
   const parts = Object.fromEntries(formatter.formatToParts(new Date(whole)).map((part) => [part.type, part.value]));
-  const fields = { year: +parts.year, month: +parts.month, day: +parts.day, hour: +parts.hour, minute: +parts.minute, second: +parts.second };
+  const fields = { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
   return { ...fields, offset: Math.round((utcFromFields(fields) - whole) / 60000) };
 }
 
-/** Offset of `timeZone` from UTC at `epochMs`, in minutes (e.g. -240 for EDT). */
+/**
+ * Offset of `timeZone` from UTC at `epochMs`, in minutes (e.g. -240 for EDT).
+ * @param {number} epochMs
+ * @param {string} timeZone an IANA zone name
+ * @returns {number}
+ */
 export const zoneOffsetMinutes = (epochMs, timeZone) => zoneFields(epochMs, timeZone).offset;
 
+/**
+ * @param {number} value
+ * @param {number} [width]
+ */
 const pad = (value, width = 2) => String(value).padStart(width, '0');
 
+/** @param {number} minutes */
 function formatOffset(minutes) {
   const sign = minutes < 0 ? '-' : '+';
   const abs = Math.abs(minutes);
   return `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
+/**
+ * @param {number} epochMs
+ * @param {string} timeZone
+ */
 function formatZoned(epochMs, timeZone) {
   const f = zoneFields(epochMs, timeZone);
   const date = `${pad(f.year, 4)}-${pad(f.month)}-${pad(f.day)}`;
@@ -76,6 +110,9 @@ function formatZoned(epochMs, timeZone) {
  * The calendar date (YYYY-MM-DD) in `timeZone` at `epochMs`. An entry is dated
  * the day its author sent it in Charleston, not the day it was in UTC: 7:30 PM
  * here is already tomorrow there.
+ * @param {number} [epochMs]
+ * @param {string} [timeZone] an IANA zone name
+ * @returns {string}
  */
 export function zonedDate(epochMs = Date.now(), timeZone = SITE_TIME_ZONE) {
   const f = zoneFields(epochMs, timeZone);
@@ -84,9 +121,11 @@ export function zonedDate(epochMs = Date.now(), timeZone = SITE_TIME_ZONE) {
 
 // Calendar date and clock fields of a regex match, as the epoch ms they
 // would be in UTC, or null if the calendar does not have them (2026-02-30
-// would otherwise roll into March) or they predate MIN_YEAR.
+// would otherwise roll into March) or they predate MIN_YEAR. Both patterns
+// always capture the date, so its NaN defaults are never used.
+/** @param {RegExpExecArray} match */
 function wallFromMatch(match) {
-  const [year, month, day, hour = 0, minute = 0, second = 0] = match.slice(1, 7).map((part) => (part === undefined ? undefined : Number(part)));
+  const [year = NaN, month = NaN, day = NaN, hour = 0, minute = 0, second = 0] = match.slice(1, 7).map((part) => (part === undefined ? undefined : Number(part)));
   if (year < MIN_YEAR || hour > 23 || minute > 59 || second > 59) return null;
   const wall = utcFromFields({ year, month, day, hour, minute, second });
   const check = new Date(wall);
@@ -107,10 +146,14 @@ function wallFromMatch(match) {
  * - a time that never occurs (clocks spring forward) moves forward by the
  *   length of the gap, so 02:30 on the spring-forward night becomes 03:30.
  * Either case sets `note` so a reviewer can confirm what was meant.
+ * @param {string} input
+ * @param {string} [timeZone] an IANA zone name
+ * @returns {ZonedValue | null}
  */
 export function zonedDateTime(input, timeZone = SITE_TIME_ZONE) {
   const match = LOCAL_RE.exec(String(input));
-  const wall = match && wallFromMatch(match);
+  if (!match) return null;
+  const wall = wallFromMatch(match);
   if (wall === null) return null;
 
   // US transitions are months apart, so the offsets a day either side of the
@@ -122,9 +165,10 @@ export function zonedDateTime(input, timeZone = SITE_TIME_ZONE) {
     .filter((instant) => zoneOffsetMinutes(instant, timeZone) * 60000 === wall - instant)
     .sort((a, b) => a - b);
 
-  if (instants.length === 1) return { value: formatZoned(instants[0], timeZone), note: null };
-  if (instants.length > 1) {
-    const value = formatZoned(instants[0], timeZone);
+  const [first] = instants;
+  if (instants.length === 1 && first !== undefined) return { value: formatZoned(first, timeZone), note: null };
+  if (instants.length > 1 && first !== undefined) {
+    const value = formatZoned(first, timeZone);
     return { value, note: `${input} happens twice in ${timeZone} (clocks fall back); stored the first occurrence, ${value}` };
   }
   const value = formatZoned(wall - offsetBefore * 60000, timeZone);
@@ -138,10 +182,14 @@ export function zonedDateTime(input, timeZone = SITE_TIME_ZONE) {
  * date-time from 1900 on. `note` is set when the sender's offset was not the
  * zone's, since a client that sent UTC (`toISOString()`) may have meant the
  * wall clock time it typed.
+ * @param {string} input
+ * @param {string} [timeZone] an IANA zone name
+ * @returns {ZonedValue | null}
  */
 export function inTimeZone(input, timeZone = SITE_TIME_ZONE) {
   const match = OFFSET_RE.exec(String(input));
-  const wall = match && wallFromMatch(match);
+  if (!match) return null;
+  const wall = wallFromMatch(match);
   if (wall === null) return null;
   const [sign, hours, minutes] = match.slice(7);
   const sent = sign ? (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0;

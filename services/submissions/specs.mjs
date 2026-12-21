@@ -9,12 +9,76 @@ import { isPlainObject } from './util.mjs';
 // Field specs. Each kind lists the fields the public form sends; anything not
 // listed is dropped, so a submitter cannot smuggle extra front matter in.
 
+/**
+ * One field's spec. `type` picks the checker in validate.mjs, so a type
+ * that does not exist fails the type check here rather than at run time.
+ * @typedef {{ required?: boolean }} FieldOptions
+ * @typedef {FieldOptions & { type: 'string', max: number }} StringField
+ * @typedef {FieldOptions & { type: 'number', min: number, max: number, integer?: boolean }} NumberField
+ * @typedef {FieldOptions & { type: 'enum', values: string[] }} EnumField
+ * @typedef {FieldOptions & { type: 'email' }} EmailField
+ * @typedef {FieldOptions & { type: 'url' }} UrlField
+ * @typedef {FieldOptions & { type: 'datetime', timeZone?: string }} DatetimeField
+ * @typedef {FieldOptions & { type: 'coords' }} CoordsField
+ * @typedef {FieldOptions & { type: 'stringList', maxItems: number, maxLen: number }} StringListField
+ * @typedef {FieldOptions & { type: 'links', maxItems: number }} LinksField
+ * @typedef {FieldOptions & { type: 'photos', minItems: number, maxItems: number, maxBytes: number, maxDimension: number, maxAlt: number }} PhotosField
+ * @typedef {StringField | NumberField | EnumField | EmailField | UrlField | DatetimeField | CoordsField | StringListField | LinksField | PhotosField} FieldSpec
+ */
+
+/**
+ * What one public form may send. A content kind names the `collection` its
+ * entries go to; a contact-only kind is forwarded to Discord under
+ * `contactLabels`, in that order. `maxBodyBytes` overrides the request body
+ * cap.
+ * @typedef {object} KindSpec
+ * @property {string} label
+ * @property {string} [collection]
+ * @property {boolean} [contactOnly]
+ * @property {number} [maxBodyBytes]
+ * @property {Record<string, FieldSpec>} fields
+ * @property {Record<string, string>} [contactLabels]
+ */
+
+/**
+ * A submission kind: the last segment of /api/submit/<kind>.
+ * @typedef {'guide' | 'meetup' | 'resource' | 'build' | 'host'} Kind
+ */
+
+/**
+ * @param {number} [max]
+ * @param {FieldOptions} [extra]
+ * @returns {StringField}
+ */
 const string = (max = 200, extra = {}) => ({ type: 'string', max, ...extra });
+/**
+ * @param {number} [max]
+ * @param {FieldOptions} [extra]
+ * @returns {StringField}
+ */
 const text = (max = 20000, extra = {}) => ({ type: 'string', max, ...extra });
+/**
+ * @param {number} min
+ * @param {number} max
+ * @param {FieldOptions & { integer?: boolean }} [extra]
+ * @returns {NumberField}
+ */
 const number = (min, max, extra = {}) => ({ type: 'number', min, max, ...extra });
+/**
+ * @param {string[]} values
+ * @param {FieldOptions} [extra]
+ * @returns {EnumField}
+ */
 const oneOf = (values, extra = {}) => ({ type: 'enum', values, ...extra });
+/**
+ * @param {number} [maxItems]
+ * @param {number} [maxLen]
+ * @param {FieldOptions} [extra]
+ * @returns {StringListField}
+ */
 const stringList = (maxItems = 20, maxLen = 200, extra = {}) => ({ type: 'stringList', maxItems, maxLen, ...extra });
 
+/** @type {Record<Kind, KindSpec>} */
 export const SPECS = {
   guide: {
     label: 'Guide',
@@ -120,8 +184,18 @@ export const SPECS = {
   },
 };
 
+/**
+ * Is `value` one of the submission kinds?
+ * @param {unknown} value
+ * @returns {value is Kind}
+ */
+export const isKind = (value) => typeof value === 'string' && Object.hasOwn(SPECS, value);
+
+/** Every kind, in SPECS order. */
+const ALL_KINDS = Object.keys(SPECS).filter(isKind);
+
 // Kinds that become a content file and a pull request.
-export const KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].collection);
+export const KINDS = ALL_KINDS.filter((kind) => SPECS[kind].collection);
 /**
  * Name of the form's trap field (SubmissionForm.astro renders it off-screen).
  * People never see it; a bot that fills every input does. Deliberately not a
@@ -130,11 +204,15 @@ export const KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].collection)
  */
 export const HONEYPOT_FIELD = 'extra_details';
 
-/** True when the payload filled the trap field. */
+/**
+ * True when the payload filled the trap field.
+ * @param {unknown} payload
+ * @returns {boolean}
+ */
 export function trippedHoneypot(payload) {
   const value = isPlainObject(payload) ? payload[HONEYPOT_FIELD] : undefined;
   return typeof value === 'string' && value.trim() !== '';
 }
 
 // Kinds that are only forwarded to the moderators; nothing is published.
-export const CONTACT_KINDS = Object.keys(SPECS).filter((kind) => SPECS[kind].contactOnly);
+export const CONTACT_KINDS = ALL_KINDS.filter((kind) => SPECS[kind].contactOnly);

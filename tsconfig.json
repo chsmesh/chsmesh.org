@@ -6,5 +6,5 @@
     "erasableSyntaxOnly": true
   },
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "dist-fixtures", "src/sw"]
+  "exclude": ["dist", "dist-fixtures", "src/sw", "services"]
 }

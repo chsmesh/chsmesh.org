@@ -30,6 +30,7 @@ const MS_PER_SECOND = 1000;
 const PING_EVERY_KEEPALIVES = 0.5;
 const SILENCE_LIMIT_KEEPALIVES = 1.5;
 
+/** @type {Record<number, string>} */
 const CONNACK_ERRORS = {
   1: 'unacceptable protocol version',
   2: 'client identifier rejected',
@@ -38,6 +39,13 @@ const CONNACK_ERRORS = {
   5: 'not authorized',
 };
 
+/**
+ * One MQTT packet off the wire: its type and flags (the first byte's two
+ * halves) and its body.
+ * @typedef {{ type: number, flags: number, body: Buffer }} MqttPacket
+ */
+
+/** @param {number} n */
 function encodeLength(n) {
   const out = [];
   do {
@@ -49,6 +57,7 @@ function encodeLength(n) {
   return Buffer.from(out);
 }
 
+/** @param {string} s */
 function encodeString(s) {
   const body = Buffer.from(s, 'utf8');
   const len = Buffer.alloc(2);
@@ -56,11 +65,16 @@ function encodeString(s) {
   return Buffer.concat([len, body]);
 }
 
+/**
+ * @param {number} firstByte
+ * @param {...Buffer} parts
+ */
 function packet(firstByte, ...parts) {
   const body = Buffer.concat(parts);
   return Buffer.concat([Buffer.from([firstByte]), encodeLength(body.length), body]);
 }
 
+/** @param {{ clientId: string, username?: string, password?: string, keepalive: number }} options */
 export function connectPacket({ clientId, username, password, keepalive }) {
   let flags = 0x02; // clean session
   if (username) flags |= 0x80;
@@ -72,6 +86,10 @@ export function connectPacket({ clientId, username, password, keepalive }) {
   return packet(TYPE.CONNECT << 4, header, ...payload);
 }
 
+/**
+ * @param {number} packetId
+ * @param {string | string[]} topics
+ */
 export function subscribePacket(packetId, topics) {
   const id = Buffer.from([packetId >> 8, packetId & 0xff]);
   const filters = (Array.isArray(topics) ? topics : [topics]).flatMap((t) => [encodeString(t), Buffer.from([0])]);
@@ -82,6 +100,8 @@ export function subscribePacket(packetId, topics) {
  * Is this a well-formed MQTT topic filter? '+' and '#' must each be a whole
  * level, and '#' only the last one. A broker drops the connection on a
  * malformed filter, so check before subscribing.
+ * @param {unknown} filter
+ * @returns {boolean}
  */
 export function isValidTopicFilter(filter) {
   if (typeof filter !== 'string' || !filter || filter.includes('\0') || Buffer.byteLength(filter) > MAX_STRING_BYTES) return false;
@@ -92,7 +112,12 @@ export function isValidTopicFilter(filter) {
   });
 }
 
-/** MQTT topic filter match ('+' one level, '#' the rest). */
+/**
+ * MQTT topic filter match ('+' one level, '#' the rest).
+ * @param {string} filter
+ * @param {string} topic
+ * @returns {boolean}
+ */
 export function topicMatches(filter, topic) {
   const f = String(filter).split('/');
   const t = String(topic).split('/');
@@ -109,6 +134,9 @@ export function topicMatches(filter, topic) {
  * unless plaintext was explicitly allowed, in which case mqtt: is too. Any
  * other scheme (ssl:, tls:, ws:, a typo) throws: falling back to plaintext
  * would send the password in the clear.
+ * @param {string | URL} url
+ * @param {{ allowPlaintext?: boolean }} [options]
+ * @returns {{ secure: boolean, host: string, port: number }}
  */
 export function brokerEndpoint(url, { allowPlaintext = false } = {}) {
   const u = url instanceof URL ? url : new URL(url);
@@ -134,9 +162,13 @@ export function brokerEndpoint(url, { allowPlaintext = false } = {}) {
  * whatever part of its body is in buf is passed over. skip is how many more
  * bytes of that body are still to come; the caller must drop exactly that many
  * before parsing again (rest is then empty). Throws on a malformed length.
+ * @param {Buffer} buf
+ * @param {number} [maxPacketBytes]
  */
 export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
+  /** @type {MqttPacket[]} */
   const packets = [];
+  /** @type {number[]} */
   const skipped = [];
   let skip = 0;
   let pos = 0;
@@ -147,9 +179,10 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
     let i = pos + 1;
     let complete = false;
     for (let n = 0; n < 4 && i < buf.length; n++, i++) {
-      len += (buf[i] & 0x7f) * mult;
+      const byte = buf.readUInt8(i);
+      len += (byte & 0x7f) * mult;
       mult *= 128;
-      if ((buf[i] & 0x80) === 0) {
+      if ((byte & 0x80) === 0) {
         complete = true;
         i++;
         break;
@@ -171,7 +204,8 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
       need = i + len - pos;
       break;
     }
-    packets.push({ type: buf[pos] >> 4, flags: buf[pos] & 0x0f, body: buf.subarray(i, i + len) });
+    const first = buf.readUInt8(pos);
+    packets.push({ type: first >> 4, flags: first & 0x0f, body: buf.subarray(i, i + len) });
     pos = i + len;
     need = 2;
   }
@@ -189,14 +223,21 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
  * malformed length, which cannot be skipped past (the next packet boundary is
  * unknown), after dropping what was buffered; the caller should then drop the
  * connection.
+ * @param {number} [maxPacketBytes]
  */
 export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
+  /** @type {Buffer[]} */
   let chunks = [];
   let pending = 0;
   let need = 2;
   let skip = 0; // bytes of an oversized packet's body still to arrive
+  /** @returns {{ packets: MqttPacket[], skipped: number[] }} */
   const nothing = () => ({ packets: [], skipped: [] });
   return {
+    /**
+     * @param {Buffer} chunk
+     * @returns {{ packets: MqttPacket[], skipped: number[] }}
+     */
     push(chunk) {
       if (skip > 0) {
         if (chunk.length <= skip) {
@@ -211,7 +252,8 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
       if (pending < need) return nothing();
       let split;
       try {
-        split = splitPackets(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, pending), maxPacketBytes);
+        const [only] = chunks;
+        split = splitPackets(chunks.length === 1 && only ? only : Buffer.concat(chunks, pending), maxPacketBytes);
       } catch (err) {
         chunks = [];
         pending = 0;
@@ -227,6 +269,10 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
   };
 }
 
+/**
+ * @param {number} flags
+ * @param {Buffer} body
+ */
 export function parsePublish(flags, body) {
   const qos = (flags >> 1) & 0x03;
   const topicLen = body.readUInt16BE(0);
@@ -241,6 +287,24 @@ export function parsePublish(flags, body) {
 }
 
 /**
+ * What MqttSubscriber connects with. Give the topic filters as `topics`, or
+ * one as `topic`.
+ * @typedef {object} SubscriberOptions
+ * @property {string | URL} url
+ * @property {string} [username]
+ * @property {string} [password]
+ * @property {string} [topic]
+ * @property {string[]} [topics]
+ * @property {string} [clientId]
+ * @property {number} [keepalive] seconds
+ * @property {number} [minBackoffMs]
+ * @property {number} [maxBackoffMs]
+ * @property {tls.ConnectionOptions} [tlsOptions]
+ * @property {boolean} [allowPlaintext]
+ * @property {number} [maxPacketBytes]
+ */
+
+/**
  * Events: 'connect', 'message' (topic, payload), 'oversize' (declared bytes of
  * a packet over maxPacketBytes that was dropped unread), 'close' (reason),
  * 'error' (err).
@@ -250,6 +314,7 @@ export class MqttSubscriber extends EventEmitter {
   /**
    * Throws when the URL is not mqtts:// (or mqtt:// with allowPlaintext), so a
    * mistyped scheme fails at start-up instead of connecting without TLS.
+   * @param {SubscriberOptions & ({ topic: string } | { topics: string[] })} options
    */
   constructor({ url, username = '', password = '', topic, topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES }) {
     super();
@@ -258,7 +323,7 @@ export class MqttSubscriber extends EventEmitter {
     this.maxPacketBytes = Number.isInteger(maxPacketBytes) && maxPacketBytes > 0 ? maxPacketBytes : DEFAULT_MAX_PACKET_BYTES;
     this.username = username;
     this.password = password;
-    this.topics = Array.isArray(topics) && topics.length ? [...topics] : [topic];
+    this.topics = Array.isArray(topics) && topics.length ? [...topics] : topic === undefined ? [] : [topic];
     this.topic = this.topics[0];
     this.clientId = clientId ?? `chsmesh-status-${Math.random().toString(16).slice(2, 10)}`;
     this.keepalive = keepalive;
@@ -268,8 +333,11 @@ export class MqttSubscriber extends EventEmitter {
     this.backoff = minBackoffMs;
     this.connected = false;
     this.stopped = false;
+    /** @type {net.Socket | null} */
     this.socket = null;
+    /** @type {NodeJS.Timeout[]} */
     this.timers = [];
+    /** @type {string | null} */
     this.lastConnectedAt = null;
     this.messages = 0;
     this.oversized = 0; // packets over maxPacketBytes dropped unread
@@ -331,6 +399,11 @@ export class MqttSubscriber extends EventEmitter {
 
   // Timers for one connection: PINGREQ at half the keepalive, giving up if the
   // broker goes silent, and giving up if the CONNACK never comes.
+  /**
+   * @param {net.Socket} socket
+   * @param {() => number} lastRx
+   * @returns {NodeJS.Timeout[]}
+   */
   #watch(socket, lastRx) {
     // PINGREQ at half the keepalive; give up if the broker goes silent.
     const keepaliveMs = this.keepalive * MS_PER_SECOND;
@@ -356,11 +429,15 @@ export class MqttSubscriber extends EventEmitter {
     return [ping, connectTimeout];
   }
 
+  /**
+   * @param {MqttPacket} packet
+   * @param {net.Socket} socket
+   */
   #handle({ type, flags, body }, socket) {
     if (type === TYPE.CONNACK) {
       const rc = body[1];
       if (rc !== 0) {
-        this.emit('error', new Error(`broker refused connection: ${CONNACK_ERRORS[rc] ?? `code ${rc}`}`));
+        this.emit('error', new Error(`broker refused connection: ${(rc !== undefined && CONNACK_ERRORS[rc]) || `code ${rc}`}`));
         socket.destroy();
         return;
       }
@@ -381,16 +458,17 @@ export class MqttSubscriber extends EventEmitter {
       } catch (err) {
         // A PUBLISH too short for its own header: drop the connection and
         // reconnect instead of throwing out of the socket's data handler.
-        this.emit('error', new Error(`malformed PUBLISH from broker: ${err.message}`));
+        this.emit('error', new Error(`malformed PUBLISH from broker: ${err instanceof Error ? err.message : err}`));
         socket.destroy();
         return;
       }
-      if (msg.qos === 1) socket.write(Buffer.from([TYPE.PUBACK << 4, 2, msg.packetId >> 8, msg.packetId & 0xff]));
+      if (msg.qos === 1 && msg.packetId !== null) socket.write(Buffer.from([TYPE.PUBACK << 4, 2, msg.packetId >> 8, msg.packetId & 0xff]));
       this.messages++;
       this.emit('message', msg.topic, msg.payload);
     }
   }
 
+  /** @param {string} reason */
   #teardown(reason) {
     for (const t of this.timers) {
       clearInterval(t);

@@ -51,7 +51,7 @@ Visit `http://localhost:4321` to see your changes live.
 ### Building for Production
 
 ```bash
-npm run check     # astro check (TypeScript and content-collection schemas), then tsc -p src/sw (the service worker)
+npm run check     # astro check (TypeScript and content-collection schemas), then tsc on src/sw (the service worker), services/status and services/submissions
 npm run build     # static output in dist/
 npm run preview   # serve dist/ locally
 ```
@@ -342,15 +342,23 @@ on their own: `astro.config.mjs`, `scripts/*.mjs` (the Dockerfile copies
 The service worker (`src/sw/*.js`) is plain JavaScript, because the build
 copies it into `dist/sw.js` as it is.
 
-`scripts/*.mjs` and the service worker are checked JavaScript: their JSDoc
-types are enforced, so annotate new parameters there. Each script starts
+`scripts/*.mjs`, the service worker and the two services are checked
+JavaScript: their JSDoc types are enforced, so annotate new parameters there.
+Each script starts
 with `// @ts-check` (after any `#!` line), as `astro.config.mjs` does, and
 `astro check` covers it. The service worker runs in a worker, not a page, so
 the root `tsconfig.json` leaves `src/sw/` out and `src/sw/tsconfig.json`
 checks it with the WebWorker library instead of the DOM one. The constants
 the build writes in front of it are declared in `src/sw/build-constants.d.ts`,
 and `src/sw/worker-scope.d.ts` gives `self` the service worker members the
-files use. `npm run check` runs both checks.
+files use. The services run on Node, so the root `tsconfig.json` leaves
+`services/` out too, and `services/status/tsconfig.json` and
+`services/submissions/tsconfig.json` check each one with the Node types and
+no DOM. Shapes a service passes between its modules are JSDoc `@typedef`s in
+the module that owns them (the status store's node and gateway records in
+`store.mjs`, the validated submission data in `validate.mjs`), brought in
+elsewhere with `/** @import { Name } from './module.mjs' */`. `npm run check`
+runs all of these checks.
 
 ### Code shared with the services
 

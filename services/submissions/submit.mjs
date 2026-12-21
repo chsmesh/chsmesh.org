@@ -3,11 +3,21 @@
 // a pull request (content kinds) or forwards the offer to Discord
 // (contact-only kinds).
 
-import { KINDS, CONTACT_KINDS, SPECS, trippedHoneypot } from './specs.mjs';
+import { KINDS, CONTACT_KINDS, SPECS, isKind, trippedHoneypot } from './specs.mjs';
 import { validate } from './validate.mjs';
 import { createRateLimiter, rateLimitKey } from './request.mjs';
-import { isPlainObject } from './util.mjs';
+import { errorMessage, errorStatus, isPlainObject } from './util.mjs';
 import { clientIp, readJson, send } from './http.mjs';
+
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+/** @import { Kind } from './specs.mjs' */
+/** @import { SubmissionData } from './validate.mjs' */
+
+/**
+ * Answer the request with `status` and `body`, handing the visitor's rate
+ * limit slot back first.
+ * @typedef {(status: number, body: object) => void} Refuse
+ */
 
 // Request body cap for every kind that does not set its own `maxBodyBytes`
 // (only `build`, which carries photos). nginx enforces the same two limits.
@@ -33,7 +43,7 @@ const NOT_RECORDED = 'could not record the submission, please try again later';
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
  *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<boolean>,
  *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} deps
- * @returns {{ handle: (req, res, kind: string) => Promise<void>, stop: () => void }}
+ * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
 export function createSubmitHandler(config, { github, discord, verifyTurnstile, log, now }) {
   const perClient = createRateLimiter({ ...RATE_LIMIT, now });
@@ -50,6 +60,12 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
 
   // Why the request cannot be a submission at all, as the arguments for
   // send() after `res`, or null when it may go on.
+  /**
+   * @param {IncomingMessage} req
+   * @param {Kind} kind
+   * @param {boolean} contactOnly
+   * @returns {[status: number, body: object, headers?: Record<string, string>] | null}
+   */
   function refusal(req, kind, contactOnly) {
     if (!contactOnly && !KINDS.includes(kind)) return [404, { ok: false, error: 'unknown submission kind' }];
     if (req.method !== 'POST') return [405, { ok: false, error: 'method not allowed' }, { allow: 'POST' }];
@@ -59,6 +75,12 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     return null;
   }
 
+  /**
+   * @param {ServerResponse} res
+   * @param {Kind} kind
+   * @param {SubmissionData} data
+   * @param {{ suspect: boolean, refuse: Refuse }} options
+   */
   async function forwardContact(res, kind, data, { suspect, refuse }) {
     try {
       await discord.notifyContact(kind, data, { suspect });
@@ -66,11 +88,17 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
       log.log(`Forwarded ${kind} offer to the moderators' channel`);
       return send(res, 200, { ok: true });
     } catch (error) {
-      log.error(`Could not forward ${kind} offer: ${error.message}`);
+      log.error(`Could not forward ${kind} offer: ${errorMessage(error)}`);
       return refuse(502, { ok: false, error: NOT_RECORDED });
     }
   }
 
+  /**
+   * @param {ServerResponse} res
+   * @param {Kind} kind
+   * @param {{ data: SubmissionData, notes: string[] }} submission
+   * @param {{ refuse: Refuse, refundClient: () => void }} options
+   */
   async function openSubmission(res, kind, { data, notes }, { refuse, refundClient }) {
     const refundGlobal = everyone.take('pr');
     if (!refundGlobal) {
@@ -91,7 +119,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
       return send(res, 200, { ok: true, pullRequest: pr.url });
     } catch (error) {
       // Logged for the operator; the visitor gets a generic 502.
-      log.error(`Submission failed (${kind}): ${error.message}`);
+      log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
       if (!res.headersSent) send(res, 502, { ok: false, error: NOT_RECORDED });
     } finally {
       opening -= 1;
@@ -103,7 +131,13 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     }
   }
 
+  /**
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string | undefined} kind the last segment of the path
+   */
   async function handle(req, res, kind) {
+    if (!isKind(kind)) return send(res, 404, { ok: false, error: 'unknown submission kind' });
     const contactOnly = CONTACT_KINDS.includes(kind);
     const refused = refusal(req, kind, contactOnly);
     if (refused) return send(res, ...refused);
@@ -116,6 +150,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     // visitor one of their submissions. nginx bounds the attempts.
     const refundClient = perClient.take(limitKey);
     if (!refundClient) return send(res, 429, { ok: false, error: 'too many submissions, try again later' });
+    /** @type {Refuse} */
     const refuse = (status, body) => {
       refundClient();
       return send(res, status, body);
@@ -125,7 +160,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     try {
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
-      return refuse(error.status ?? 400, { ok: false, error: error.message });
+      return refuse(errorStatus(error) ?? 400, { ok: false, error: errorMessage(error) });
     }
 
     if (!isPlainObject(payload)) return refuse(400, { ok: false, errors: ['body must be a JSON object'] });

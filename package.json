@@ -16,7 +16,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "precheck": "node scripts/check-install.mjs",
-    "check": "astro check --minimumFailingSeverity hint && tsc --noEmit -p src/sw",
+    "check": "astro check --minimumFailingSeverity hint && tsc --noEmit -p src/sw && tsc --noEmit -p services/status && tsc --noEmit -p services/submissions",
     "check:links": "scripts/check-links.sh internal",
     "check:links:external": "scripts/check-links.sh external",
     "check:links:manual": "scripts/check-links.sh manual",
@@ -49,6 +49,7 @@
     "@astrojs/check": "^0.9.12",
     "@types/hast": "^3.0.5",
     "@types/leaflet": "1.9",
+    "@types/node": "^22.20.8",
     "playwright-core": "1.66.0",
     "typescript": "^6.0.3"
   }

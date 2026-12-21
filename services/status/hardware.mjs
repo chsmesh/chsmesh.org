@@ -1,6 +1,7 @@
 // Meshtastic HardwareModel enum (meshtastic/protobufs mesh.proto), number -> name.
 // Generated from @meshtastic/protobufs 2.8.0; unknown numbers fall back to "HW_<n>".
 
+/** @type {Readonly<Record<number, string>>} */
 export const HARDWARE_MODELS = Object.freeze({
   0: 'UNSET',
   1: 'TLORA_V2',
@@ -152,6 +153,11 @@ export const HARDWARE_MODELS = Object.freeze({
   255: 'PRIVATE_HW',
 });
 
+/**
+ * The model's name, "HW_<n>" for a number not in the list, null for none.
+ * @param {number} n
+ * @returns {string | null}
+ */
 export function hardwareName(n) {
   return HARDWARE_MODELS[n] ?? (n ? `HW_${n}` : null);
 }

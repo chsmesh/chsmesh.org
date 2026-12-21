@@ -1,7 +1,7 @@
 // Cloudflare Turnstile: the server-side token check. turnstileVerdict() is
 // pure; createTurnstileVerifier() calls siteverify through an injected fetch.
 
-import { isPlainObject } from './util.mjs';
+import { errorMessage, isPlainObject } from './util.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
 
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -13,9 +13,14 @@ const TOKEN_MAX_LENGTH = 2048;
 // for the expected form action, otherwise a token harvested on another page
 // (or another site sharing the key) could be replayed here.
 // https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+/**
+ * @param {unknown} result
+ * @param {{ hostname: string, action: string }} expected
+ * @returns {{ ok: true } | { ok: false, reason: string }}
+ */
 export function turnstileVerdict(result, { hostname, action }) {
   if (!isPlainObject(result) || result.success !== true) {
-    const codes = Array.isArray(result?.['error-codes']) ? result['error-codes'] : [];
+    const codes = isPlainObject(result) && Array.isArray(result['error-codes']) ? result['error-codes'] : [];
     return { ok: false, reason: codes.length ? `siteverify: ${codes.join(', ')}` : 'siteverify: not successful' };
   }
   if (hostname && result.hostname !== hostname) {
@@ -37,6 +42,12 @@ export function turnstileVerdict(result, { hostname, action }) {
  * @param {{ secret: string, siteOrigin: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'log' | 'error'> }} options
  */
 export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
+  /**
+   * @param {unknown} token
+   * @param {string} ip
+   * @param {string} kind
+   * @returns {Promise<boolean>}
+   */
   return async function verify(token, ip, kind) {
     if (!secret) return true;
     if (typeof token !== 'string' || !token || token.length > TOKEN_MAX_LENGTH) {
@@ -53,7 +64,7 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
       });
       result = await res.json();
     } catch (error) {
-      log.error(`Turnstile: siteverify request failed: ${error.message}`);
+      log.error(`Turnstile: siteverify request failed: ${errorMessage(error)}`);
       return false;
     }
     const verdict = turnstileVerdict(result, {

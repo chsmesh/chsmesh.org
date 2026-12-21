@@ -48,7 +48,8 @@ test('status image is digest pinned and copies every module it imports', () => {
   assert.match(dockerfile, /^USER node$/m);
   const copied = dockerfile.match(/^COPY (.+) \.\/$/m)[1].split(/\s+/);
   for (const file of fs.readdirSync(path.join(root, 'services/status'))) {
-    if (/\.(mjs|json)$/.test(file)) assert.ok(copied.includes(file), `Dockerfile must COPY ${file}`);
+    // tsconfig.json only drives the type check (npm run check); Node never reads it.
+    if (/\.(mjs|json)$/.test(file) && file !== 'tsconfig.json') assert.ok(copied.includes(file), `Dockerfile must COPY ${file}`);
   }
 });
 

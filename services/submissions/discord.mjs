@@ -5,6 +5,17 @@
 import { SPECS } from './specs.mjs';
 import { pullRequestLabels } from './pull-request.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
+import { errorMessage } from './util.mjs';
+
+/** @import { Kind } from './specs.mjs' */
+/** @import { SubmissionData } from './validate.mjs' */
+
+/**
+ * What the moderators are told about a content submission. `title` and
+ * `email` are the submitter's text and are escaped before posting.
+ * `prUrl` is null when GitHub's answer did not include it.
+ * @typedef {{ kind: Kind, title: unknown, email: unknown, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
+ */
 
 // A contact-only offer's webhook call gives up sooner than other upstream
 // calls: answer 502 ourselves rather than let nginx time out on a request
@@ -17,6 +28,11 @@ const DISCORD_TITLE_MAX = 256;
 
 // Embed field values render Discord markdown. Escape it so submitter text
 // shows as typed and cannot pose as a masked link ("[Verify](https://evil)").
+/**
+ * @param {unknown} value
+ * @param {number} [max]
+ * @returns {string}
+ */
 function discordText(value, max = DISCORD_FIELD_MAX) {
   const escaped = String(value).replace(/[\\`*_~|[\]()<>]/g, '\\$&');
   if (escaped.length <= max) return escaped;
@@ -28,6 +44,7 @@ function discordText(value, max = DISCORD_FIELD_MAX) {
  * Build the Discord webhook body announcing a content submission's pull
  * request. The title and email are the submitter's text, so they are escaped
  * and can never mention anyone.
+ * @param {SubmissionNoticeInput} notice
  */
 export function submissionNotice({ kind, title, email, prUrl, labelled }) {
   const prefix = `New ${SPECS[kind].label.toLowerCase()} submission: `;
@@ -55,11 +72,14 @@ export function submissionNotice({ kind, title, email, prUrl, labelled }) {
  *
  * `suspect` marks an offer that tripped the honeypot. Unlike content
  * submissions it is still delivered, flagged, because nothing else records it.
+ * @param {Kind} kind
+ * @param {SubmissionData} data
+ * @param {{ suspect?: boolean }} [options]
  */
 export function contactNotice(kind, data, { suspect = false } = {}) {
   const spec = SPECS[kind];
   if (!spec?.contactOnly) throw new Error(`${kind} is not a contact-only kind`);
-  const fields = Object.entries(spec.contactLabels)
+  const fields = Object.entries(spec.contactLabels ?? {})
     .filter(([key]) => data[key] !== undefined)
     .map(([key, name]) => ({ name, value: discordText(data[key]) }));
   const title = `${suspect ? 'Possible spam - ' : ''}${spec.label}: ${discordText(data.area ?? data.name)}`;
@@ -74,6 +94,10 @@ export function contactNotice(kind, data, { suspect = false } = {}) {
  * @param {{ webhookUrl: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'error'> }} options
  */
 export function createDiscordNotifier({ webhookUrl, fetch, log }) {
+  /**
+   * @param {object} body
+   * @param {number} timeoutMs
+   */
   const post = (body, timeoutMs) =>
     fetch(webhookUrl, {
       method: 'POST',
@@ -87,6 +111,8 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
      * Announce a content submission's pull request. Resolves false when no
      * webhook is configured, Discord refused it, or the call failed or timed
      * out; it never rejects. The pull request is the record either way.
+     * @param {SubmissionNoticeInput} notice
+     * @returns {Promise<boolean>}
      */
     async notifySubmission({ kind, title, email, prUrl, labelled }) {
       if (!webhookUrl) return false;
@@ -95,13 +121,19 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
         if (!res.ok) log.error(`Discord webhook responded ${res.status}`);
         return res.ok;
       } catch (error) {
-        log.error(`Discord notification failed: ${error.message}`);
+        log.error(`Discord notification failed: ${errorMessage(error)}`);
         return false;
       }
     },
 
     // Contact-only kinds have no pull request to fall back on: the Discord
     // message is the only record, so a failed delivery must fail the request.
+    /**
+     * @param {Kind} kind
+     * @param {SubmissionData} data
+     * @param {{ suspect?: boolean }} [options]
+     * @returns {Promise<void>}
+     */
     async notifyContact(kind, data, { suspect = false } = {}) {
       const res = await post(contactNotice(kind, data, { suspect }), CONTACT_TIMEOUT_MS);
       if (!res.ok) throw new Error(`Discord webhook responded ${res.status}`);

@@ -4,8 +4,58 @@
 
 import { zonedDateTime, inTimeZone } from './time-zone.mjs';
 import { sanitizeImage } from './images.mjs';
-import { SPECS } from './specs.mjs';
-import { formatBytes, isPlainObject } from './util.mjs';
+import { SPECS, isKind } from './specs.mjs';
+import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
+
+/**
+ * @import { FieldSpec, StringField, NumberField, EnumField, EmailField, UrlField, DatetimeField, CoordsField,
+ *   StringListField, LinksField, PhotosField } from './specs.mjs'
+ */
+/** @import { SanitizedImage } from './images.mjs' */
+
+/**
+ * A `coords` field: latitude and longitude in degrees.
+ * @typedef {{ lat: number, lng: number }} Coords
+ */
+
+/**
+ * One entry of a `links` field.
+ * @typedef {{ label: string, url: string, type?: string }} LinkEntry
+ */
+
+/**
+ * One photo of a `photos` field: the rebuilt image and its description.
+ * @typedef {SanitizedImage & { alt?: string }} Photo
+ */
+
+/**
+ * A checked field's value. Its spec's type decides which: string, url,
+ * email, enum and datetime fields hold a string, number fields a number,
+ * stringList fields a string[], coords fields Coords, links fields
+ * LinkEntry[] and photos fields Photo[].
+ * @typedef {string | number | string[] | Coords | LinkEntry[] | Photo[]} FieldValue
+ */
+
+/**
+ * Is `value` a checked photo? For code that reads a `photos` field out of
+ * SubmissionData, where every field is a FieldValue.
+ * @param {unknown} value
+ * @returns {value is Photo}
+ */
+export const isPhoto = (value) => isPlainObject(value) && Buffer.isBuffer(value.bytes);
+
+/**
+ * The checked fields of a submission, by field name: only the fields its
+ * kind's spec lists, and only those that were sent.
+ * @typedef {Record<string, FieldValue>} SubmissionData
+ */
+
+/**
+ * What validate() returns: the checked data, or why the payload was refused.
+ * `notes` lists what a reviewer should look at either way.
+ * @typedef {{ ok: true, errors: string[], notes: string[], data: SubmissionData }
+ *   | { ok: false, errors: string[], notes: string[], data: null }} Validation
+ */
 
 const URL_RE = /^https?:\/\/[^\s]+$/i;
 // Deliberately narrower than RFC 5322: no brackets, parentheses, quotes or
@@ -15,6 +65,7 @@ const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+
 // overrides and isolates. Nobody types these on purpose; they can reorder
 // what a reviewer sees or break the YAML parse in CI.
 const UNSAFE_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+/** @param {unknown} value */
 const cleanText = (value) => String(value).replace(UNSAFE_CHARS_RE, '');
 // A raw HTML tag or comment in a markdown body. Astro renders these as HTML.
 // Fenced and inline code is literal text, and `<https://…>` or `<a@b.example>`
@@ -22,9 +73,11 @@ const cleanText = (value) => String(value).replace(UNSAFE_CHARS_RE, '');
 // or the closing bracket.
 const HTML_RE = /<!--|<\/?[A-Za-z][A-Za-z0-9-]*(\s[^>]*)?\/?>/;
 const CODE_RE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(\n\1[^\n]*|$)|(`+)[^`][\s\S]*?\3/gm;
+/** @param {string} markdown */
 const hasRawHtml = (markdown) => HTML_RE.test(markdown.replace(CODE_RE, ''));
 // A copy without the `g` flag: `test` on a global regex keeps state.
 const UNSAFE_CHAR_RE = new RegExp(UNSAFE_CHARS_RE.source);
+/** @param {string} value */
 const webUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_RE.test(value);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -35,12 +88,20 @@ const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}
 const EMAIL_MAX_LENGTH = 254;
 const URL_MAX_LENGTH = 2000;
 const LINK_LABEL_MAX_LENGTH = 80;
+/** @type {readonly string[]} */
 const LINK_TYPES = ['purchase', 'docs', 'download', 'community'];
 
 // One checker per field type. Each gets a value that is present (not
 // undefined, null or ''), returns the normalised value, or pushes an error
 // and returns undefined to leave the field out.
 
+/**
+ * @param {string} name
+ * @param {StringField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {string | undefined}
+ */
 function checkString(name, spec, raw, errors) {
   if (typeof raw !== 'string') return void errors.push(`${name} must be text`);
   const value = cleanText(raw).trim();
@@ -52,6 +113,13 @@ function checkString(name, spec, raw, errors) {
   return value;
 }
 
+/**
+ * @param {string} name
+ * @param {NumberField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {number | undefined}
+ */
 function checkNumber(name, spec, raw, errors) {
   const value = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(value)) return void errors.push(`${name} must be a number`);
@@ -60,21 +128,50 @@ function checkNumber(name, spec, raw, errors) {
   return value;
 }
 
+/**
+ * @param {string} name
+ * @param {EnumField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {string | undefined}
+ */
 function checkEnum(name, spec, raw, errors) {
-  if (!spec.values.includes(raw)) return void errors.push(`${name} must be one of ${spec.values.join(', ')}`);
+  if (typeof raw !== 'string' || !spec.values.includes(raw)) return void errors.push(`${name} must be one of ${spec.values.join(', ')}`);
   return raw;
 }
 
+/**
+ * @param {string} name
+ * @param {EmailField} _spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {string | undefined}
+ */
 function checkEmail(name, _spec, raw, errors) {
   if (typeof raw !== 'string' || raw.length > EMAIL_MAX_LENGTH || !EMAIL_RE.test(raw.trim())) return void errors.push(`${name} must be an email address`);
   return raw.trim();
 }
 
+/**
+ * @param {string} name
+ * @param {UrlField} _spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {string | undefined}
+ */
 function checkUrl(name, _spec, raw, errors) {
   if (typeof raw !== 'string' || raw.length > URL_MAX_LENGTH || !webUrl(raw.trim())) return void errors.push(`${name} must be an http(s) URL`);
   return raw.trim();
 }
 
+/**
+ * @param {string} name
+ * @param {DatetimeField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @param {string[]} notes
+ * @returns {string | undefined}
+ */
 function checkDatetime(name, spec, raw, errors, notes) {
   if (typeof raw !== 'string') return void errors.push(`${name} must be an ISO 8601 date or date-time`);
   if (!spec.timeZone) {
@@ -92,6 +189,13 @@ function checkDatetime(name, spec, raw, errors, notes) {
   return zoned.value;
 }
 
+/**
+ * @param {string} name
+ * @param {CoordsField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {Coords | undefined}
+ */
 function checkCoords(name, spec, raw, errors) {
   if (!isPlainObject(raw)) return void errors.push(`${name} must be an object with lat and lng`);
   const lat = Number(raw.lat);
@@ -105,6 +209,13 @@ function checkCoords(name, spec, raw, errors) {
   return { lat, lng };
 }
 
+/**
+ * @param {string} name
+ * @param {StringListField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {string[] | undefined}
+ */
 function checkStringList(name, spec, raw, errors) {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n|,/) : null;
   if (!list) return void errors.push(`${name} must be a list`);
@@ -114,9 +225,17 @@ function checkStringList(name, spec, raw, errors) {
   return cleaned;
 }
 
+/**
+ * @param {string} name
+ * @param {LinksField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {LinkEntry[] | undefined}
+ */
 function checkLinks(name, spec, raw, errors) {
   if (!Array.isArray(raw)) return void errors.push(`${name} must be a list`);
   if (raw.length > spec.maxItems) return void errors.push(`${name} may have at most ${spec.maxItems} links`);
+  /** @type {LinkEntry[]} */
   const links = [];
   for (const [index, item] of raw.entries()) {
     if (!isPlainObject(item)) {
@@ -127,9 +246,10 @@ function checkLinks(name, spec, raw, errors) {
     const url = typeof item.url === 'string' ? item.url.trim() : '';
     if (!label || label.length > LINK_LABEL_MAX_LENGTH) errors.push(`${name}[${index}].label is required (max ${LINK_LABEL_MAX_LENGTH} characters)`);
     if (!webUrl(url) || url.length > URL_MAX_LENGTH) errors.push(`${name}[${index}].url must be an http(s) URL`);
+    /** @type {LinkEntry} */
     const link = { label, url };
     if (item.type !== undefined && item.type !== '') {
-      if (!LINK_TYPES.includes(item.type)) errors.push(`${name}[${index}].type is invalid`);
+      if (typeof item.type !== 'string' || !LINK_TYPES.includes(item.type)) errors.push(`${name}[${index}].type is invalid`);
       else link.type = item.type;
     }
     links.push(link);
@@ -139,20 +259,29 @@ function checkLinks(name, spec, raw, errors) {
 
 // One photo of a `photos` field. Returns the sanitised image, or pushes an
 // error and returns undefined.
+/**
+ * @param {unknown} item
+ * @param {number} index
+ * @param {PhotosField} spec
+ * @param {string[]} errors
+ * @returns {Photo | undefined}
+ */
 function checkPhoto(item, index, spec, errors) {
   const label = `photo ${index + 1}`;
-  const encoded = isPlainObject(item) ? item.data : undefined;
+  /** @type {Record<string, unknown>} */
+  const fields = isPlainObject(item) ? item : {};
+  const encoded = fields.data;
   if (typeof encoded !== 'string' || !encoded) return void errors.push(`${label} is missing its image data`);
   // Checked on the encoded length so an oversized photo is never decoded.
   if (encoded.length > Math.ceil(spec.maxBytes / 3) * 4) return void errors.push(`${label} is larger than ${formatBytes(spec.maxBytes)}`);
   if (!BASE64_RE.test(encoded)) return void errors.push(`${label} is not valid base64`);
-  const alt = typeof item.alt === 'string' ? cleanText(item.alt).replace(/\s+/g, ' ').trim() : '';
+  const alt = typeof fields.alt === 'string' ? cleanText(fields.alt).replace(/\s+/g, ' ').trim() : '';
   if (alt.length > spec.maxAlt) return void errors.push(`${label} description is longer than ${spec.maxAlt} characters`);
   let image;
   try {
     image = sanitizeImage(Buffer.from(encoded, 'base64'));
   } catch (error) {
-    return void errors.push(`${label} ${error.message}`);
+    return void errors.push(`${label} ${errorMessage(error)}`);
   }
   if (image.width > spec.maxDimension || image.height > spec.maxDimension) {
     return void errors.push(`${label} is larger than ${spec.maxDimension} pixels on a side`);
@@ -160,6 +289,13 @@ function checkPhoto(item, index, spec, errors) {
   return { ...image, ...(alt ? { alt } : {}) };
 }
 
+/**
+ * @param {string} name
+ * @param {PhotosField} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @returns {Photo[] | undefined}
+ */
 function checkPhotos(name, spec, raw, errors) {
   if (!Array.isArray(raw)) return void errors.push(`${name} must be a list`);
   if (raw.length < spec.minItems) return void errors.push(`${name} needs at least ${spec.minItems}`);
@@ -167,39 +303,64 @@ function checkPhotos(name, spec, raw, errors) {
   return raw.map((item, index) => checkPhoto(item, index, spec, errors)).filter((photo) => photo !== undefined);
 }
 
-const CHECKERS = {
-  string: checkString,
-  number: checkNumber,
-  enum: checkEnum,
-  email: checkEmail,
-  url: checkUrl,
-  datetime: checkDatetime,
-  coords: checkCoords,
-  stringList: checkStringList,
-  links: checkLinks,
-  photos: checkPhotos,
-};
-
+/**
+ * Check one field with the checker for its spec's type.
+ * @param {string} name
+ * @param {FieldSpec} spec
+ * @param {unknown} raw
+ * @param {string[]} errors
+ * @param {string[]} notes
+ * @returns {FieldValue | undefined}
+ */
 function checkField(name, spec, raw, errors, notes) {
   if (raw === undefined || raw === null || raw === '') {
     if (spec.required) errors.push(`${name} is required`);
     return undefined;
   }
-  if (!Object.hasOwn(CHECKERS, spec.type)) throw new Error(`Unknown field type ${spec.type}`);
-  return CHECKERS[spec.type](name, spec, raw, errors, notes);
+  const { type } = spec;
+  switch (spec.type) {
+    case 'string':
+      return checkString(name, spec, raw, errors);
+    case 'number':
+      return checkNumber(name, spec, raw, errors);
+    case 'enum':
+      return checkEnum(name, spec, raw, errors);
+    case 'email':
+      return checkEmail(name, spec, raw, errors);
+    case 'url':
+      return checkUrl(name, spec, raw, errors);
+    case 'datetime':
+      return checkDatetime(name, spec, raw, errors, notes);
+    case 'coords':
+      return checkCoords(name, spec, raw, errors);
+    case 'stringList':
+      return checkStringList(name, spec, raw, errors);
+    case 'links':
+      return checkLinks(name, spec, raw, errors);
+    case 'photos':
+      return checkPhotos(name, spec, raw, errors);
+    default:
+      throw new Error(`Unknown field type ${type}`);
+  }
 }
 
 /**
  * Validate a raw JSON payload for `kind`. Returns `{ ok, errors, notes, data }`
  * where `data` contains only the recognised, normalised fields and `notes`
  * lists adjustments a reviewer should know about (DST edge cases).
+ * @param {string} kind
+ * @param {unknown} payload
+ * @returns {Validation}
  */
 export function validate(kind, payload) {
-  const spec = SPECS[kind];
+  const spec = isKind(kind) ? SPECS[kind] : undefined;
   if (!spec) return { ok: false, errors: [`unknown submission kind: ${kind}`], notes: [], data: null };
   if (!isPlainObject(payload)) return { ok: false, errors: ['body must be a JSON object'], notes: [], data: null };
+  /** @type {string[]} */
   const errors = [];
+  /** @type {string[]} */
   const notes = [];
+  /** @type {SubmissionData} */
   const data = {};
   for (const [name, fieldSpec] of Object.entries(spec.fields)) {
     const value = checkField(name, fieldSpec, payload[name], errors, notes);
@@ -208,5 +369,6 @@ export function validate(kind, payload) {
   if (typeof data.content === 'string' && hasRawHtml(data.content)) {
     notes.push('content: contains raw HTML, which the site renders as written. Remove anything that is not plainly harmless (`<meta>`, `<style>`, `<iframe>`, remote images) before merging.');
   }
-  return { ok: errors.length === 0, errors, notes, data: errors.length === 0 ? data : null };
+  if (errors.length) return { ok: false, errors, notes, data: null };
+  return { ok: true, errors, notes, data };
 }

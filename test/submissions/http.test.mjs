@@ -251,6 +251,20 @@ test('a failure after the branch exists deletes the branch, answers 502 and cost
   assert.ok(svc.logs.some((line) => /error: Submission failed \(guide\): GitHub POST .* responded 500/.test(line)));
 });
 
+test('a pull request GitHub opened without saying its number still counts, and is not deleted', async (t) => {
+  // The pull request exists and is public once POST /pulls succeeds, whatever
+  // its answer holds: it must cost a rate limit slot like any other.
+  const svc = await service(t, { routes: { [`POST ${API}/pulls`]: () => json({}, 201) } });
+  for (let i = 0; i < 5; i++) {
+    const res = await svc.submit('guide', GUIDE);
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+  }
+  assert.equal((await svc.submit('guide', GUIDE)).status, 429);
+  assert.equal(svc.made('DELETE', '/git/refs/heads/').length, 0, 'the branch, and with it the pull request, stays');
+  assert.equal(svc.made('POST', '/labels').length, 0, 'no number, nothing to label');
+});
+
 test('labelling is retried once, and a pull request that stays unlabelled is still a success', async (t) => {
   let attempts = 0;
   const svc = await service(t, { routes: { [`POST ${API}/issues/7/labels`]: () => (++attempts === 1 ? json({}, 500) : json([])) } });
@@ -675,6 +689,23 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.match(JSON.parse(handshake(res.text)['data-payload']).error, /token exchange failed: getaddrinfo ENOTFOUND/);
 });
 
+test('a token response of the wrong shape is a failed sign-in, never a token', async (t) => {
+  let answer;
+  const svc = await service(t, { routes: { [`POST ${TOKEN_URL}`]: () => answer() } });
+  const callback = async () => handshake((await svc.request('GET', '/api/auth/callback?code=c&state=s', { headers: { cookie: 'chsmesh_oauth_state=s' } })).text);
+  // JSON null, a list, a number or empty access_token, and error fields that
+  // are not text: each is an error page with the generic message.
+  for (const body of [null, ['gho_abc'], { access_token: 12345 }, { access_token: '' }, { access_token: { value: 'gho_abc' } }, { error: { code: 1 }, error_description: ['x'] }]) {
+    answer = () => json(body);
+    const data = await callback();
+    assert.equal(data['data-status'], 'error', JSON.stringify(body));
+    assert.deepEqual(JSON.parse(data['data-payload']), { error: 'GitHub did not return a token' }, JSON.stringify(body));
+  }
+  // A text error is still reported when the description is not text.
+  answer = () => json({ error: 'access_denied', error_description: 42 });
+  assert.deepEqual(JSON.parse((await callback())['data-payload']), { error: 'access_denied' });
+});
+
 test('cookies that are not ours cannot break the sign-in callback', async (t) => {
   const svc = await service(t, { routes: { [`POST ${TOKEN_URL}`]: () => json({ access_token: 'gho_abc' }) } });
   // A value that is not valid percent-encoding, one with "=" in it, one with no value.
@@ -684,18 +715,32 @@ test('cookies that are not ours cannot break the sign-in callback', async (t) =>
 });
 
 test('an unexpected error in a handler is answered 500 and the server keeps running', async (t) => {
+  // The rate limiter reads the clock outside any of the handlers' own catch
+  // blocks, so a clock that throws reaches the last-resort handler.
   const svc = await service(t, {
-    routes: {
-      // Not an Error with a message: the handlers' own catch blocks cannot read it.
-      [`POST ${DISCORD}`]: () => {
-        throw null;
-      },
+    now: () => {
+      throw new Error('clock failure');
     },
   });
   const res = await svc.submit('host', HOST);
   assert.equal(res.status, 500);
   assert.deepEqual(res.json, { ok: false, error: 'internal error' });
   assert.equal((await svc.request('GET', '/healthz')).status, 200);
+});
+
+test('an upstream failure that is not an Error is still answered 502 and refunds the attempt', async (t) => {
+  const svc = await service(t, {
+    routes: {
+      [`POST ${DISCORD}`]: () => {
+        throw null;
+      },
+    },
+  });
+  for (let i = 0; i < 6; i++) {
+    const res = await svc.submit('host', HOST);
+    assert.equal(res.status, 502);
+    assert.deepEqual(res.json, { ok: false, error: 'could not record the submission, please try again later' });
+  }
 });
 
 test('closing the server stops its housekeeping timer', async (t) => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTraffic } from '../../services/status/traffic.mjs';
+import { hopHistogram } from '../../services/status/summary.mjs';
 
 const HOUR = 3_600_000;
 const T0 = Date.parse('2026-05-01T12:00:00Z');
@@ -49,4 +50,13 @@ test('restore takes saved hours, dropping old channel counts and damaged entries
   ]);
   traffic.restore(undefined);
   assert.deepEqual(traffic.serialize(), [[T0, { packets: 3, text: 1, hops: [3, 0, 0, 0, 0, 0, 0, 0] }]]);
+});
+
+test('a restored hour with fewer hop buckets still counts a high-hop packet as a number', () => {
+  const traffic = createTraffic({ maxSeen: 100, dedupeMs: 600_000 });
+  // Damaged or older saved state: only two hop buckets.
+  traffic.restore([[T0, { packets: 3, text: 0, hops: [1, 2] }]]);
+  traffic.countPacket('!a:1', 5, T0 + 1000);
+  assert.equal(traffic.hours.get(T0).hops[5], 1, 'not NaN');
+  assert.deepEqual(hopHistogram([...traffic.hours.values()]), [1, 2, 0, 0, 0, 1, 0, 0]);
 });

@@ -12,10 +12,25 @@
 // so the type is confirmed from the file's structure, never from a file name
 // or a declared content type.
 
+/**
+ * A photo rebuilt without its metadata: its type, the file extension for
+ * it, its bytes, and its size as displayed.
+ * @typedef {{ type: 'jpeg' | 'png' | 'webp', ext: 'jpg' | 'png' | 'webp', bytes: Buffer, width: number, height: number }} SanitizedImage
+ */
+
+/**
+ * @param {string} message
+ * @returns {never}
+ */
 const fail = (message) => {
   throw new Error(message);
 };
 
+/**
+ * @param {Buffer} buf
+ * @param {number} offset
+ * @param {string} ascii
+ */
 const startsWith = (buf, offset, ascii) =>
   buf.length >= offset + ascii.length && buf.toString('latin1', offset, offset + ascii.length) === ascii;
 
@@ -24,6 +39,10 @@ const startsWith = (buf, offset, ascii) =>
 
 // Read the Orientation tag out of an Exif APP1 payload. Dropping EXIF would
 // otherwise turn every photo taken with the phone held upright on its side.
+/**
+ * @param {Buffer} payload
+ * @returns {number}
+ */
 function exifOrientation(payload) {
   try {
     if (!startsWith(payload, 0, 'Exif\0\0')) return 1;
@@ -31,7 +50,9 @@ function exifOrientation(payload) {
     const order = tiff.toString('latin1', 0, 2);
     if (order !== 'II' && order !== 'MM') return 1;
     const le = order === 'II';
+    /** @param {number} at */
     const u16 = (at) => (le ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at));
+    /** @param {number} at */
     const u32 = (at) => (le ? tiff.readUInt32LE(at) : tiff.readUInt32BE(at));
     if (u16(2) !== 42) return 1;
     const ifd = u32(4);
@@ -50,6 +71,7 @@ function exifOrientation(payload) {
 }
 
 // A minimal Exif APP1 segment holding only the Orientation tag.
+/** @param {number} orientation */
 function orientationSegment(orientation) {
   return Buffer.from([
     0xff, 0xe1, 0x00, 0x22, // APP1, length 34
@@ -61,6 +83,10 @@ function orientationSegment(orientation) {
   ]);
 }
 
+/**
+ * @param {number} marker
+ * @param {Buffer} payload
+ */
 function keepJpegSegment(marker, payload) {
   if (marker === 0xfe) return false; // COM
   if (marker < 0xe0 || marker > 0xef) return true; // tables, frame and scan headers
@@ -72,25 +98,36 @@ function keepJpegSegment(marker, payload) {
 }
 
 // RST0-RST7: markers with no length, which may appear inside scan data.
+/** @param {number} marker */
 const isRestartMarker = (marker) => marker >= 0xd0 && marker <= 0xd7;
 
 // SOF0-SOF15, the frame headers that carry the image size. 0xC4 (DHT), 0xC8
 // (reserved) and 0xCC (DAC) share the range but are not frame headers.
+/** @param {number} marker */
 const isFrameHeader = (marker) => marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 
 // Where the entropy-coded data that starts at `pos` ends: at the next real
 // marker, 0xFF followed by anything but a stuffed zero, a restart marker or
 // a fill byte.
+/**
+ * @param {Buffer} buf
+ * @param {number} pos
+ * @returns {number}
+ */
 function entropyDataEnd(buf, pos) {
   for (;;) {
     pos = buf.indexOf(0xff, pos);
     if (pos === -1 || pos + 1 >= buf.length) fail('is not a complete JPEG');
-    const next = buf[pos + 1];
+    const next = buf.readUInt8(pos + 1);
     if (next !== 0x00 && next !== 0xff && !isRestartMarker(next)) return pos;
     pos += next === 0xff ? 1 : 2;
   }
 }
 
+/**
+ * @param {Buffer} buf
+ * @returns {SanitizedImage}
+ */
 function sanitizeJpeg(buf) {
   const out = [buf.subarray(0, 2)];
   let pos = 2;
@@ -100,7 +137,7 @@ function sanitizeJpeg(buf) {
   let scans = 0;
   for (;;) {
     if (pos + 2 > buf.length || buf[pos] !== 0xff) fail('is not a complete JPEG');
-    const marker = buf[pos + 1];
+    const marker = buf.readUInt8(pos + 1);
     if (marker === 0xff) {
       pos += 1; // fill byte
       continue;
@@ -137,7 +174,7 @@ function sanitizeJpeg(buf) {
   if (!scans || !width || !height) fail('is not a complete JPEG');
   if (orientation !== 1) {
     // After the JFIF header when there is one, where decoders expect it.
-    const at = out.length > 1 && out[1][1] === 0xe0 ? 2 : 1;
+    const at = out.length > 1 && out[1]?.[1] === 0xe0 ? 2 : 1;
     out.splice(at, 0, orientationSegment(orientation));
   }
   // Orientations 5-8 are rotated a quarter turn when displayed.
@@ -153,7 +190,12 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 // zTXt, iTXt), eXIf, tIME and any private chunk are dropped.
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'bKGD', 'pHYs', 'cICP']);
 
+/**
+ * @param {Buffer} buf
+ * @returns {SanitizedImage}
+ */
 function sanitizePng(buf) {
+  /** @type {Buffer[]} */
   const out = [PNG_SIGNATURE];
   let pos = 8;
   let width = 0;
@@ -185,6 +227,10 @@ function sanitizePng(buf) {
 
 // The frame size a lossy (VP8) bitstream decodes to, after checking its
 // start code.
+/**
+ * @param {Buffer} data
+ * @returns {[number, number]}
+ */
 function vp8Size(data) {
   if (data.length < 10 || data[3] !== 0x9d || data[4] !== 0x01 || data[5] !== 0x2a) fail('is not a complete WebP');
   return [data.readUInt16LE(6) & 0x3fff, data.readUInt16LE(8) & 0x3fff];
@@ -192,12 +238,20 @@ function vp8Size(data) {
 
 // The frame size a lossless (VP8L) bitstream decodes to, after checking its
 // signature byte.
+/**
+ * @param {Buffer} data
+ * @returns {[number, number]}
+ */
 function vp8lSize(data) {
   if (data.length < 5 || data[0] !== 0x2f) fail('is not a complete WebP');
   const bits = data.readUInt32LE(1);
   return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
 }
 
+/**
+ * @param {Buffer} buf
+ * @returns {SanitizedImage}
+ */
 function sanitizeWebp(buf) {
   const declaredEnd = Math.min(buf.length, 8 + buf.readUInt32LE(4));
   const out = [];
@@ -220,8 +274,8 @@ function sanitizeWebp(buf) {
     const padded = Buffer.concat([buf.subarray(pos, end), Buffer.alloc(length % 2)]);
     if (type === 'VP8X') {
       if (length < 10) fail('is not a complete WebP');
-      if (data[0] & 0x02) fail('is animated; send a still photo');
-      padded[8] &= ~0x0c; // clear the "has EXIF" and "has XMP" flags
+      if (data.readUInt8(0) & 0x02) fail('is animated; send a still photo');
+      padded[8] = padded.readUInt8(8) & ~0x0c; // clear the "has EXIF" and "has XMP" flags
       width = 1 + data.readUIntLE(4, 3);
       height = 1 + data.readUIntLE(7, 3);
       hasCanvas = true;
@@ -257,6 +311,8 @@ function sanitizeWebp(buf) {
  * Returns `{ type, ext, bytes, width, height }`, with the dimensions as
  * displayed. Throws an Error whose message completes "photo N ..." when the
  * bytes are not a whole, still image of one of those types.
+ * @param {Buffer} buf
+ * @returns {SanitizedImage}
  */
 export function sanitizeImage(buf) {
   if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return sanitizeJpeg(buf);
