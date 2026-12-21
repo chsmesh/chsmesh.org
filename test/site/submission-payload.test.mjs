@@ -9,7 +9,7 @@ const { applyPayloadRules, applyTransformRules, formValues, rejectionMessage, OF
 const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/formConfigs.ts');
 const { readConfig } = await import('../../services/submissions/server.mjs');
 
-/** What one form sends for the given typed values, before the timestamp and token. */
+/** What one form sends for the given typed values, before the Turnstile token. */
 function payloadFor(config, entries) {
   const data = applyTransformRules(formValues(Object.entries(entries), config.fields), config.transformRules);
   return applyPayloadRules(data, config.payloadRules);
@@ -28,7 +28,6 @@ test('the meetup form nests coordinates only when both are given', () => {
   const both = payloadFor(meetupFormConfig, { title: 'Meet', lat: '32.78', lng: '-79.93', maxAttendees: '' });
   assert.deepEqual(both.coordinates, { lat: 32.78, lng: -79.93 });
   assert.equal('lat' in both || 'lng' in both || 'maxAttendees' in both, false);
-  assert.equal(both.featured, false);
 
   const half = payloadFor(meetupFormConfig, { title: 'Meet', lat: '32.78' });
   assert.equal('coordinates' in half || 'lat' in half, false, 'half a location is dropped, not sent');
@@ -44,7 +43,7 @@ test('the resource form splits lines and keeps only complete links', () => {
   const payload = applyPayloadRules(applyTransformRules(data, resourceFormConfig.transformRules), resourceFormConfig.payloadRules);
   assert.deepEqual(payload.pros, ['cheap', 'small']);
   assert.deepEqual(payload.links, [{ label: 'Shop', url: 'https://example.com' }]);
-  assert.equal(payload.order, 999);
+  assert.equal('order' in payload || 'featured' in payload, false, 'the service sets those itself');
 });
 
 test('the guide form splits prerequisites on commas', () => {

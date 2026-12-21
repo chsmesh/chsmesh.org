@@ -78,7 +78,7 @@ function isFilledEntry(item: unknown): boolean {
 
 /** A copy of `data` with the config's payloadRules applied, in the order PayloadRules lists them. */
 export function applyPayloadRules(data: Data, rules: PayloadRules = {}): Data {
-  const payload: Data = { ...data, ...rules.add };
+  const payload: Data = { ...data };
   for (const rule of rules.nest ?? []) nestFields(payload, rule);
   for (const field of rules.filterArrayFields ?? []) {
     const items = payload[field];

@@ -15,7 +15,6 @@ const CONFIG = {
     { name: 'title', label: 'Title', type: 'text', required: true },
     { name: 'note', label: 'Note', type: 'text' },
   ],
-  payloadRules: { add: { order: 999 } },
 };
 
 /** Reads the named controls of a fake form, as FormData reads a real one. */
@@ -100,9 +99,7 @@ test('a submission sends the reshaped values and shows the thanks', async (t) =>
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, '/api/submit/guide');
   assert.equal(requests[0].init.method, 'POST');
-  const { submittedAt, ...body } = requests[0].body;
-  assert.deepEqual(body, { title: 'My guide', order: 999 }, 'the empty optional note is left out');
-  assert.match(submittedAt, /^\d{4}-\d\d-\d\dT/);
+  assert.deepEqual(requests[0].body, { title: 'My guide' }, 'the empty optional note is left out');
   assert.equal(success.classList.contains('hidden'), false);
   assert.equal(success.querySelector('[data-success-text]').textContent, 'Thanks!');
   assert.equal(error.classList.contains('hidden'), true);

@@ -89,11 +89,6 @@ export const guideFormConfig: FormConfig = {
   transformRules: [
     { field: 'prerequisites', type: 'splitCommas', optional: true },
   ],
-  payloadRules: {
-    add: {
-      order: 999,
-    }
-  },
   successMessage: '✓ Guide submitted successfully!',
   disclaimerText: 'By submitting, you agree that your guide will be publicly available under the site\'s license.',
 };
@@ -213,9 +208,6 @@ export const meetupFormConfig: FormConfig = {
     { field: 'maxAttendees', type: 'number', optional: true },
   ],
   payloadRules: {
-    add: {
-      featured: false,
-    },
     nest: [
       { sourceFields: ['lat', 'lng'], targetField: 'coordinates' }
     ]
@@ -343,10 +335,6 @@ export const resourceFormConfig: FormConfig = {
     { field: 'cons', type: 'splitLines', optional: true },
   ],
   payloadRules: {
-    add: {
-      order: 999,
-      featured: false,
-    },
     filterArrayFields: ['links']
   },
   successMessage: '✓ Resource submitted successfully!',

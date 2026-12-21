@@ -187,7 +187,6 @@ function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileA
     for (const field of photoFields) data[field.name] = field.collect();
 
     const payload = applyPayloadRules(data, config.payloadRules);
-    payload.submittedAt = new Date().toISOString();
     if (token) payload.turnstileToken = token;
     return payload;
   }
