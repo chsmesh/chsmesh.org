@@ -60,11 +60,11 @@ function openedPull(value) {
 
 /**
  * @param {{ token: string, repo: string, baseBranch: string, hasContact: boolean,
- *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'> }} options
+ *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'>, now?: () => number }} options
  *   `hasContact` says whether the submitter's details go to Discord, which
- *   the pull request body mentions.
+ *   the pull request body mentions. `now` is the clock that dates entries.
  */
-export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }) {
+export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, now = Date.now }) {
   const repoPath = `/repos/${repo}`;
   const baseRef = encodeURIComponent(baseBranch);
 
@@ -255,7 +255,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
    * @param {string[]} [notes]
    */
   async function openPullRequest(kind, data, notes = []) {
-    const today = zonedDate();
+    const today = zonedDate(now());
     const shortId = crypto.randomBytes(3).toString('hex');
     const wanted = slugify(data.title);
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);

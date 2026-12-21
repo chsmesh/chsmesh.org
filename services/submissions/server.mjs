@@ -111,7 +111,7 @@ export function configErrors(config) {
  * Build the HTTP server without starting it. `config` is what readConfig()
  * returns. Every outbound call goes through `deps.fetch` and every log line
  * through `deps.log`, so the tests can run the whole service with neither a
- * network nor a noisy console; `deps.now` is the rate limiters' clock.
+ * network nor a noisy console; `deps.now` is the clock (rate limits, entry dates).
  *
  * @param {ReturnType<typeof readConfig>} [config]
  * @param {{ fetch?: typeof globalThis.fetch, log?: Pick<Console, 'log' | 'warn' | 'error'>, now?: () => number }} [deps]
@@ -129,6 +129,7 @@ export function createServer(config = readConfig(), deps = {}) {
     hasContact: Boolean(config.discordWebhookUrl),
     fetch,
     log,
+    now,
   });
   const discord = createDiscordNotifier({ webhookUrl: config.discordWebhookUrl, fetch, log });
   const verifyTurnstile = createTurnstileVerifier({ secret: config.turnstileSecret, siteOrigin: config.siteOrigin, fetch, log });

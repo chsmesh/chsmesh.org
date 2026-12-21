@@ -194,6 +194,14 @@ test('a guide becomes a branch, a commit, a labelled pull request and a Discord 
   assert.equal(svc.made('DELETE', '/git/refs/').length, 0);
 });
 
+test('entries are dated by the injected clock, in the site time zone', async (t) => {
+  // 03:30 UTC on 1 March is still 28 February in Charleston.
+  const svc = await service(t, { now: () => Date.parse('2026-03-01T03:30:00Z') });
+  assert.equal((await svc.submit('guide', GUIDE)).status, 200);
+  const file = Buffer.from(svc.made('PUT', '/contents/')[0].body.content, 'base64').toString('utf8');
+  assert.match(file, /\nlastUpdated: "2026-02-28"\n/);
+});
+
 test('a taken slug gets a suffix, whether the probe sees it or the branch is created first by someone else', async (t) => {
   const taken = await service(t, { routes: { [`GET ${API}/contents/src/content/guides/mounting-a-relay.md`]: () => json({ sha: 'x' }) } });
   assert.equal((await taken.submit('guide', GUIDE)).status, 200);
