@@ -22,14 +22,16 @@ export const NODE_ID = /^![0-9a-f]{8}$/;
  */
 
 /**
- * The node id `s` names, lower-cased, or null when it is not one.
+ * The node id the string `s` names, lower-cased, or null when it is not one
+ * (or not a string).
  * @param {unknown} s
  * @returns {string | null}
  */
-export const cleanNodeId = (s) => {
-  const id = String(s ?? '').toLowerCase();
+export function cleanNodeId(s) {
+  if (typeof s !== 'string') return null;
+  const id = s.toLowerCase();
   return NODE_ID.test(id) ? id : null;
-};
+}
 
 // C0 and C1 control characters, DEL, the line and paragraph separators, and
 // the Unicode bidi controls (ALM, LRM, RLM, embeddings, overrides, isolates).
@@ -118,8 +120,9 @@ export function parseBounds(text) {
   if (s === 'off' || s === 'none') return null;
   const parts = s.split(',').map((x) => x.trim());
   if (parts.length !== 4 || parts.some((x) => x === '')) return undefined;
-  const [south, west, north, east] = parts.map(Number);
-  const b = { south: Number(south), west: Number(west), north: Number(north), east: Number(east) };
+  // parts has four entries, so the NaN defaults only satisfy the type checker.
+  const [south = NaN, west = NaN, north = NaN, east = NaN] = parts.map(Number);
+  const b = { south, west, north, east };
   return validBounds(b) ? b : undefined;
 }
 

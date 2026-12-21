@@ -17,11 +17,14 @@ import { fileURLToPath } from 'node:url';
 import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from './mqtt.mjs';
 import { decodeServiceEnvelope } from './mesh.mjs';
 import { createStore, DEFAULTS } from './store.mjs';
-import { parseBounds, cleanNodeId, cleanName, NAME_MAX } from './sanitize.mjs';
+import { parseBounds } from './sanitize.mjs';
 import { MINUTE } from './time.mjs';
 
-/** @import { InfrastructureSite, Store } from './store.mjs' */
+/** @import { Store } from './store.mjs' */
 /** @import { SubscriberOptions } from './mqtt.mjs' */
+// Type only: the client's copy of the summary's shape, so a change here that
+// the status page would not read is a type error (nothing is loaded at runtime).
+/** @import { Summary } from '../../src/client/statusSummary.ts' */
 
 /**
  * Where the service logs. Tests pass a recorder in place of the console.
@@ -43,10 +46,17 @@ const SAVE_EVERY_MS = 5 * MINUTE;
 const SNAPSHOT_TTL_MS = 15_000;
 const OVERSIZE_LOG_EVERY_MS = MINUTE;
 const STORE_ERROR_LOG_EVERY_MS = MINUTE;
+const REQUEST_ERROR_LOG_EVERY_MS = MINUTE;
 const SHUTDOWN_GRACE_MS = 3000; // exit anyway if open connections keep the server from closing
 
 /** @param {unknown} err */
 const errorMessage = (err) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * An error with its stack, for the log lines that report a bug.
+ * @param {unknown} err
+ */
+const errorStack = (err) => (err instanceof Error ? err.stack || err.message : String(err));
 
 /**
  * The service's settings, read from the environment (or any object like it).
@@ -76,32 +86,9 @@ export function readConfig(source = process.env, log = globalThis.console) {
     return fallback;
   }
 
-  const PORT = envInt('PORT', 3001, 65535);
-  const MQTT_URL = env('STATUS_MQTT_URL', 'mqtts://mqtt.locomesh.cc:8883');
-  // mqtt:// sends the password unencrypted, so it needs this explicit opt-in.
-  const MQTT_ALLOW_PLAINTEXT = env('STATUS_MQTT_ALLOW_PLAINTEXT') === '1';
-  const MQTT_MAX_PACKET_BYTES = envInt('STATUS_MQTT_MAX_PACKET_BYTES', DEFAULT_MAX_PACKET_BYTES);
-  const MQTT_USERNAME = env('STATUS_MQTT_USERNAME', 'chsmesh-status');
-  const MQTT_PASSWORD = env('STATUS_MQTT_PASSWORD');
-  const MQTT_ROOT = env('STATUS_MQTT_ROOT', 'msh/US/SC/LoCo').replace(/\/+$/, '');
-  // Optional LoCoMesh feeder reports (JSON), e.g.
-  // `locomesh/feed/+/rx,locomesh/feed/+/nodedb`. Off unless set; the broker login
-  // needs read access to these topics too. A malformed filter is dropped with a
-  // warning: sent to the broker it would close the connection, and with it the
-  // root subscription.
-  const FEED_TOPICS = env('STATUS_FEED_TOPICS')
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s && !s.startsWith(`${MQTT_ROOT}/`) && s !== '#')
-    .filter((s) => {
-      if (isValidTopicFilter(s)) return true;
-      log.warn(`STATUS_FEED_TOPICS: ignoring "${s}", not a valid MQTT topic filter ('+' and '#' must be whole levels, '#' only last).`);
-      return false;
-    });
-  const DATA_DIR = env('STATUS_DATA_DIR', '/data');
-
-  // Hard caps on what unauthenticated mesh traffic can make the collector keep
-  // and publish (see store.mjs DEFAULTS), and the region positions must be in.
+  /**
+   * The region positions must be in (null: anywhere), or undefined for the default.
+   */
   function positionBounds() {
     const raw = env('STATUS_POSITION_BOUNDS');
     if (!raw) return undefined;
@@ -109,24 +96,46 @@ export function readConfig(source = process.env, log = globalThis.console) {
     if (bounds === undefined) log.warn(`STATUS_POSITION_BOUNDS: ignoring "${raw}", expected "south,west,north,east" in degrees or "off"; using the default region.`);
     return bounds;
   }
-  const STORE_OPTIONS = {
-    maxNodes: envInt('STATUS_MAX_NODES', DEFAULTS.maxNodes),
-    maxGateways: envInt('STATUS_MAX_GATEWAYS', DEFAULTS.maxGateways),
-    maxSnapshotNodes: envInt('STATUS_MAX_SNAPSHOT_NODES', DEFAULTS.maxSnapshotNodes),
-    positionBounds: positionBounds(),
-  };
 
+  /** @param {string} root */
+  function feedTopics(root) {
+    return env('STATUS_FEED_TOPICS')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s && !s.startsWith(`${root}/`) && s !== '#')
+      .filter((s) => {
+        if (isValidTopicFilter(s)) return true;
+        log.warn(`STATUS_FEED_TOPICS: ignoring "${s}", not a valid MQTT topic filter ('+' and '#' must be whole levels, '#' only last).`);
+        return false;
+      });
+  }
+
+  const mqttRoot = env('STATUS_MQTT_ROOT', 'msh/US/SC/LoCo').replace(/\/+$/, '');
   return {
-    port: PORT,
-    mqttUrl: MQTT_URL,
-    mqttAllowPlaintext: MQTT_ALLOW_PLAINTEXT,
-    mqttMaxPacketBytes: MQTT_MAX_PACKET_BYTES,
-    mqttUsername: MQTT_USERNAME,
-    mqttPassword: MQTT_PASSWORD,
-    mqttRoot: MQTT_ROOT,
-    feedTopics: FEED_TOPICS,
-    dataDir: DATA_DIR,
-    storeOptions: STORE_OPTIONS,
+    port: envInt('PORT', 3001, 65535),
+    mqttUrl: env('STATUS_MQTT_URL', 'mqtts://mqtt.locomesh.cc:8883'),
+    // mqtt:// sends the password unencrypted, so it needs this explicit opt-in.
+    mqttAllowPlaintext: env('STATUS_MQTT_ALLOW_PLAINTEXT') === '1',
+    mqttMaxPacketBytes: envInt('STATUS_MQTT_MAX_PACKET_BYTES', DEFAULT_MAX_PACKET_BYTES),
+    mqttUsername: env('STATUS_MQTT_USERNAME', 'chsmesh-status'),
+    mqttPassword: env('STATUS_MQTT_PASSWORD'),
+    mqttRoot,
+    // Optional LoCoMesh feeder reports (JSON), e.g.
+    // `locomesh/feed/+/rx,locomesh/feed/+/nodedb`. Off unless set; the broker login
+    // needs read access to these topics too. Topics under the root are already
+    // subscribed, and '#' would be everything. A malformed filter is dropped with
+    // a warning: sent to the broker it would close the connection, and with it
+    // the root subscription.
+    feedTopics: feedTopics(mqttRoot),
+    dataDir: env('STATUS_DATA_DIR', '/data'),
+    // Hard caps on what unauthenticated mesh traffic can make the collector keep
+    // and publish (see store.mjs DEFAULTS), and the region positions must be in.
+    storeOptions: {
+      maxNodes: envInt('STATUS_MAX_NODES', DEFAULTS.maxNodes),
+      maxGateways: envInt('STATUS_MAX_GATEWAYS', DEFAULTS.maxGateways),
+      maxSnapshotNodes: envInt('STATUS_MAX_SNAPSHOT_NODES', DEFAULTS.maxSnapshotNodes),
+      positionBounds: positionBounds(),
+    },
   };
 }
 
@@ -152,42 +161,21 @@ function readSiteList(file, key, consequence, log) {
 }
 
 /**
- * The listed infrastructure sites from infrastructure.json. An entry without a
- * valid node id is skipped with a warning; the rest still load. Its name, area
- * and role are published as they are cleaned here (cleanName: a string,
- * control and bidi characters removed, trimmed, at most NAME_MAX.long
- * characters); one that is not usable is left out with a warning and the site
- * is kept. Nothing else in an entry is kept. Missing or unreadable means none.
+ * The listed infrastructure sites from infrastructure.json, raw: the store
+ * checks them (locations.mjs cleanInfrastructure). Missing or unreadable
+ * means none.
  * @param {Pick<Console, 'warn'>} [log]
  * @param {string} [file]
- * @returns {InfrastructureSite[]}
+ * @returns {unknown[]}
  */
 export function loadInfrastructure(log = globalThis.console, file = path.join(here, 'infrastructure.json')) {
-  /** @type {InfrastructureSite[]} */
-  const sites = [];
-  for (const entry of readSiteList(file, 'sites', 'no infrastructure will be listed', log)) {
-    const raw = /** @type {Record<string, unknown> | null} */ (entry);
-    const id = raw?.id;
-    if (typeof id !== 'string' || !cleanNodeId(id)) {
-      log.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
-      continue;
-    }
-    /** @type {InfrastructureSite} */
-    const site = { id };
-    for (const key of /** @type {const} */ (['name', 'area', 'role'])) {
-      if (raw?.[key] === undefined || raw[key] === null) continue;
-      const value = cleanName(raw[key], NAME_MAX.long);
-      if (value) site[key] = value;
-      else log.warn(`infrastructure.json: ${id} has an unusable ${key}; it is left out.`);
-    }
-    sites.push(site);
-  }
-  return sites;
+  return readSiteList(file, 'sites', 'no infrastructure will be listed', log);
 }
 
 /**
- * Owner-opted-in approximate locations from site-locations.json (raw; the
- * store validates and rounds them). Missing or unreadable means none.
+ * Owner-opted-in approximate locations from site-locations.json, raw: the
+ * store checks and rounds them (locations.mjs cleanLocations). Missing or
+ * unreadable means none.
  * @param {Pick<Console, 'warn'>} [log]
  * @returns {unknown[]}
  */
@@ -222,20 +210,46 @@ function send(res, status, body, headers = {}) {
  * Persistence: a single JSON file, written atomically. A missing or
  * unwritable data directory only costs history across restarts. The periodic
  * save writes without blocking the event loop; only the save on shutdown is
- * synchronous.
+ * synchronous. A file that cannot be read or written is a warning about the
+ * file; an error from the store while serialising or restoring is a bug, and
+ * is logged as an error with its stack.
  * @param {Pick<Store, 'load' | 'serialize'>} store
  * @param {string} stateFile
- * @param {Pick<Console, 'log' | 'warn'>} [log]
+ * @param {Pick<Console, 'log' | 'warn' | 'error'>} [log]
  */
 export function createPersistence(store, stateFile, log = globalThis.console) {
   function loadState() {
+    let state;
     try {
-      if (store.load(JSON.parse(fs.readFileSync(stateFile, 'utf8')))) log.log(`Loaded state from ${stateFile}.`);
-      // The next save overwrites the file, so say that its history is lost.
-      else log.warn(`${stateFile} is not state this version can read; starting fresh, and the next save replaces it.`);
+      state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     } catch (err) {
       const missing = err instanceof Error && 'code' in err && err.code === 'ENOENT';
       if (!missing) log.warn(`Could not load ${stateFile}: ${errorMessage(err)}`);
+      return;
+    }
+    let loaded;
+    try {
+      loaded = store.load(state);
+    } catch (err) {
+      log.error(`Could not restore the state read from ${stateFile}; carrying on with what was restored before this error: ${errorStack(err)}`);
+      return;
+    }
+    if (loaded) log.log(`Loaded state from ${stateFile}.`);
+    // The next save overwrites the file, so say that its history is lost.
+    else log.warn(`${stateFile} is not state this version can read; starting fresh, and the next save replaces it.`);
+  }
+
+  /**
+   * The store's state as JSON, or null (with the error logged) when the
+   * store cannot produce it.
+   * @returns {string | null}
+   */
+  function stateJson() {
+    try {
+      return JSON.stringify(store.serialize());
+    } catch (err) {
+      log.error(`Could not serialise the state; nothing was saved to ${stateFile}: ${errorStack(err)}`);
+      return null;
     }
   }
 
@@ -248,10 +262,12 @@ export function createPersistence(store, stateFile, log = globalThis.console) {
   }
   async function saveState() {
     if (saving) return; // the previous write is still running; the next round saves again
+    const json = stateJson();
+    if (json === null) return;
     saving = true;
     try {
       const tmp = `${stateFile}.tmp`;
-      await fs.promises.writeFile(tmp, JSON.stringify(store.serialize()));
+      await fs.promises.writeFile(tmp, json);
       await fs.promises.rename(tmp, stateFile);
       saveWarned = false;
     } catch (err) {
@@ -263,9 +279,11 @@ export function createPersistence(store, stateFile, log = globalThis.console) {
   // On shutdown. Its own temporary file, so it cannot collide with a periodic
   // save that is still being written.
   function saveStateSync() {
+    const json = stateJson();
+    if (json === null) return;
     try {
       const tmp = `${stateFile}.exit.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(store.serialize()));
+      fs.writeFileSync(tmp, json);
       fs.renameSync(tmp, stateFile);
     } catch (err) {
       saveFailed(err);
@@ -318,13 +336,13 @@ export function createMessageHandler(store, isFeed, counters, onStoreError) {
    * @param {string} topic
    * @param {() => void} record
    */
-  const recordSafely = (topic, record) => {
+  function recordSafely(topic, record) {
     try {
       record();
     } catch (err) {
       onStoreError(err, topic);
     }
-  };
+  }
   return (topic, payload) => {
     if (isFeed(topic)) {
       counters.feedMessages++;
@@ -386,7 +404,7 @@ export function createStoreErrorLogger(now, log) {
     log: (line) => log.error(line),
     now,
     intervalMs: STORE_ERROR_LOG_EVERY_MS,
-    format: (count, /** @type {unknown} */ err, /** @type {string} */ topic) => `Could not record ${count} message(s); the latest, on ${topic}: ${err instanceof Error ? err.stack || err.message : err}`,
+    format: (count, /** @type {unknown} */ err, /** @type {string} */ topic) => `Could not record ${count} message(s); the latest, on ${topic}: ${errorStack(err)}`,
   });
 }
 
@@ -424,12 +442,48 @@ function watchSubscriber(mqtt, { config, now, log, onMessage }) {
 }
 
 /**
+ * Handler for an error thrown while answering a request (a bug, such as the
+ * store failing to build its snapshot): logged at most once a minute, with
+ * how many there were since the last line.
+ * @param {() => number} now
+ * @param {Pick<Console, 'error'>} log
+ * @returns {(err: unknown, target: string) => void}
+ */
+export function createRequestErrorLogger(now, log) {
+  return createThrottledLogger({
+    log: (line) => log.error(line),
+    now,
+    intervalMs: REQUEST_ERROR_LOG_EVERY_MS,
+    format: (count, /** @type {unknown} */ err, /** @type {string} */ target) => `Could not answer ${count} request(s); the latest, for ${target}: ${errorStack(err)}`,
+  });
+}
+
+/**
  * The HTTP routes: /healthz answers `health()`, /api/status/summary the bytes
- * from `summary()`; anything else is 400, 404 or 405.
- * @param {{ health: () => object, summary: () => Buffer }} routes
+ * from `summary()`; anything else is 400, 404 or 405. A throw from either
+ * route is answered 500 and passed to `onError`, so it cannot take the
+ * process down.
+ * @param {{ health: () => object, summary: () => Buffer, onError?: (err: unknown, target: string) => void }} routes
  * @returns {(req: http.IncomingMessage, res: http.ServerResponse) => void}
  */
-export function createRequestHandler({ health, summary }) {
+export function createRequestHandler({ health, summary, onError = (err) => globalThis.console.error(err) }) {
+  /**
+   * @param {http.ServerResponse} res
+   * @param {string} target
+   * @param {() => unknown} body
+   * @param {Record<string, string>} headers
+   */
+  function answer(res, target, body, headers) {
+    let payload;
+    try {
+      payload = body();
+    } catch (err) {
+      onError(err, target);
+      return send(res, 500, { error: 'internal error' }, { 'cache-control': 'no-store' });
+    }
+    send(res, 200, payload, headers);
+  }
+
   return (req, res) => {
     // A request target such as `//[` is not a parseable URL; answer 400 rather
     // than letting the throw take the process down.
@@ -442,11 +496,11 @@ export function createRequestHandler({ health, summary }) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD' });
 
     if (url.pathname === '/healthz') {
-      return send(res, 200, health(), { 'cache-control': 'no-store' });
+      return answer(res, url.pathname, health, { 'cache-control': 'no-store' });
     }
 
     if (url.pathname === '/api/status/summary') {
-      return send(res, 200, summary(), { 'cache-control': 'public, max-age=30' });
+      return answer(res, url.pathname, summary, { 'cache-control': 'public, max-age=30' });
     }
 
     send(res, 404, { error: 'not found' }, { 'cache-control': 'no-store' });
@@ -464,7 +518,7 @@ export function createRequestHandler({ health, summary }) {
  * place of the MQTT client, and `exit` in place of process.exit.
  * @param {Config} [config]
  * @param {{ log?: Log, now?: () => number, exit?: (code: number) => void, createSubscriber?: CreateSubscriber,
- *   infrastructure?: InfrastructureSite[], locations?: unknown[] }} [deps]
+ *   infrastructure?: unknown[], locations?: unknown[] }} [deps]
  */
 export function createService(config = readConfig(), deps = {}) {
   const log = deps.log ?? globalThis.console;
@@ -490,7 +544,9 @@ export function createService(config = readConfig(), deps = {}) {
   let cachedAt = 0;
   function summaryBytes() {
     if (!cached || now() - cachedAt > SNAPSHOT_TTL_MS) {
-      const summary = { ...store.snapshot(), collector: { mqtt: mqttState(mqtt), feeders: feedTopics.length > 0 } };
+      const collector = { mqtt: mqttState(mqtt), feeders: feedTopics.length > 0 };
+      /** @type {Summary} */
+      const summary = { ...store.snapshot(), collector };
       cached = Buffer.from(JSON.stringify(summary));
       cachedAt = now();
     }
@@ -502,16 +558,31 @@ export function createService(config = readConfig(), deps = {}) {
     messages: mqtt?.messages ?? 0,
     decodeErrors: counters.decodeErrors,
     oversized: mqtt?.oversized ?? 0,
-    feeds: feedTopics.length ? { topics: feedTopics, messages: counters.feedMessages, errors: counters.feedErrors } : 'off',
+    feeds: { enabled: feedTopics.length > 0, topics: feedTopics, messages: counters.feedMessages, errors: counters.feedErrors },
   });
 
-  const server = http.createServer(createRequestHandler({ health, summary: summaryBytes }));
+  const server = http.createServer(createRequestHandler({ health, summary: summaryBytes, onError: createRequestErrorLogger(now, log) }));
 
   /** @type {NodeJS.Timeout | undefined} */
   let housekeeping;
 
   /**
-   * Load saved state, connect to the broker and listen on `port`.
+   * Every SAVE_EVERY_MS: prune, then save. An error from prune() is a bug; it
+   * is logged and the state is still saved.
+   */
+  function housekeep() {
+    try {
+      store.prune();
+    } catch (err) {
+      log.error(`Could not prune old state: ${errorStack(err)}`);
+    }
+    saveState();
+  }
+
+  /**
+   * Load saved state, connect to the broker and listen on `port`. Rejects,
+   * with the broker connection and housekeeping stopped again, when the port
+   * cannot be bound (in use, or not allowed).
    * @param {number} [port]
    * @param {string} [host]
    * @returns {Promise<http.Server>}
@@ -519,13 +590,18 @@ export function createService(config = readConfig(), deps = {}) {
   function start(port = config.port, host) {
     loadState();
     mqtt?.start();
-    housekeeping = setInterval(() => {
-      store.prune();
-      saveState();
-    }, SAVE_EVERY_MS);
+    housekeeping = setInterval(housekeep, SAVE_EVERY_MS);
     housekeeping.unref();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      /** @param {Error} err */
+      function failed(err) {
+        mqtt?.stop();
+        clearInterval(housekeeping);
+        reject(err);
+      }
+      server.once('error', failed);
       server.listen(port, host, () => {
+        server.off('error', failed);
         const address = server.address();
         log.log(`chsmesh status service listening on :${address && typeof address === 'object' ? address.port : address}`);
         resolve(server);
@@ -559,7 +635,10 @@ function isMain() {
 }
 if (isMain()) {
   const service = createService();
-  service.start();
+  service.start().catch((err) => {
+    console.error(`Could not start the status service: ${errorMessage(err)}`);
+    process.exit(1);
+  });
   process.on('SIGTERM', service.shutdown);
   process.on('SIGINT', service.shutdown);
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeServiceEnvelope, decryptPacket, readFields, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
-import { createStore, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
+import { createStore, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreTimes } from '../../services/status/store.mjs';
 import { parseTopic } from '../../services/status/sanitize.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
@@ -188,13 +188,6 @@ test('a never-heard site is unseen for the grace period, then down, and stays ou
   assert.equal(mtp(s).lastHeard, null);
   assert.equal(s.infrastructure.find((r) => r.id === '!0000aaaa').status, 'unseen', 'a site added later gets its own grace period');
   assert.equal(s.totals.infrastructureUnseen, 1);
-
-  // State saved before infraSince existed ages from the collector start.
-  const old = store.serialize();
-  delete old.infraSince;
-  const upgraded = createStore({ infrastructure: INFRA, root: ROOT, now });
-  upgraded.load(JSON.parse(JSON.stringify(old)));
-  assert.equal(mtp(upgraded.snapshot()).status, 'down');
 });
 
 test('a node heard before it was listed as infrastructure keeps that evidence', () => {
@@ -276,7 +269,7 @@ test('channel names are never kept in saved state', () => {
   const a = createStore({ infrastructure: INFRA, root: ROOT, now });
   a.ingest(topic('LoCo-Chat'), env('locoChat'));
   assert.doesNotMatch(JSON.stringify(a.serialize()), /LoCo-Chat/);
-  // State written by earlier versions carried per-channel counts; loading drops them.
+  // A saved hour is rebuilt from its counts alone, so anything else in it is dropped.
   const old = JSON.parse(JSON.stringify(a.serialize()));
   for (const [, h] of old.hours) h.channels = { 'LoCo-Chat': 1 };
   const b = createStore({ infrastructure: INFRA, root: ROOT, now });
@@ -297,7 +290,7 @@ test('a channel name containing a slash never leaks into the gateway slot', () =
   assert.doesNotMatch(JSON.stringify(a.serialize()), /zzqq/i);
   assert.equal(a.size.gateways, 1);
 
-  // State saved by earlier versions may already hold such a fragment.
+  // A saved state file that holds such a fragment (damaged or edited by hand).
   const old = JSON.parse(JSON.stringify(a.serialize()));
   old.nodes[0].heardBy.zzqq = { at: now(), hops: 0, hopsAt: now() };
   old.gateways.push(['!zzqq', { lastUpload: now(), uploads: {} }]);
@@ -374,13 +367,14 @@ test('only LongFast packets are decoded, whether they arrive decoded or encrypte
   assert.equal(publicData({ channel: 'LongFast' }, env('locoChat').packet), null, 'a packet the default key does not open');
 });
 
-test('saved pairs are restored through the filter, revived, and a missing list restores nothing', () => {
+test('saved times are restored through the id filter; bad times, bad pairs and a missing list restore nothing', () => {
   const map = new Map([['keep', 1]]);
-  restoreEntries(map, [['a', 2], ['b', 'x'], ['c', 3]], (key, value) => Number.isFinite(value) && key !== 'c', (value) => value * 10);
-  assert.deepEqual([...map], [['keep', 1], ['a', 20]]);
-  restoreEntries(map, undefined);
-  restoreEntries(map, [['d', 4]]);
-  assert.deepEqual([...map], [['keep', 1], ['a', 20], ['d', 4]]);
+  restoreTimes(map, [['a', 2], ['b', 'x'], ['c', 3], [7, 4], 'junk', ['e', NaN]], (id) => id !== 'c');
+  assert.deepEqual([...map], [['keep', 1], ['a', 2]]);
+  restoreTimes(map, undefined);
+  restoreTimes(map, new Map([['f', 6]]), () => true);
+  restoreTimes(map, [['d', 4]]);
+  assert.deepEqual([...map], [['keep', 1], ['a', 2], ['d', 4]]);
 });
 
 test('a channel utilisation the node reported as NaN (stored as null) stays out of the median', () => {
@@ -444,19 +438,49 @@ test('a listed site with an empty configured name is labelled like everywhere el
   assert.equal(row.name, '!aabbccdd');
 });
 
-test('links saved by older versions are brought to the current shape when state is loaded', () => {
+test('saved links are checked when state is loaded: unusable ones are dropped, an impossible hop count reads unknown', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const a = createStore({ infrastructure: INFRA, root: ROOT, now });
   a.ingest(`${ROOT}/2/e/LongFast/!3d506c26`, env('nodeinfo'));
-  const old = JSON.parse(JSON.stringify(a.serialize()));
+  const saved = JSON.parse(JSON.stringify(a.serialize()));
   const t = now();
-  // The time alone, a link without hopsAt, and one that is not a link at all.
-  old.nodes[0].heardBy = { '!3d506c26': t - 1000, '!0000aaaa': { at: t - 2000, hops: 1 }, '!0000bbbb': 'yesterday' };
+  // A good link, one with an impossible hop count, and three that are not links: a bare time, one without hopsAt, and a string.
+  saved.nodes[0].heardBy = {
+    '!3d506c26': { at: t - 1000, hops: 0, hopsAt: t - 1000 },
+    '!0000aaaa': { at: t - 2000, hops: 99, hopsAt: t - 2000 },
+    '!0000bbbb': t,
+    '!0000cccc': { at: t, hops: 1 },
+    '!0000dddd': 'yesterday',
+  };
   const b = createStore({ infrastructure: INFRA, root: ROOT, now });
-  assert.equal(b.load(old), true);
+  assert.equal(b.load(saved), true);
   assert.deepEqual(b.serialize().nodes[0].heardBy, {
-    '!3d506c26': { at: t - 1000, hops: null, hopsAt: t - 1000 },
-    '!0000aaaa': { at: t - 2000, hops: 1, hopsAt: t - 2000 },
+    '!3d506c26': { at: t - 1000, hops: 0, hopsAt: t - 1000 },
+    '!0000aaaa': { at: t - 2000, hops: null, hopsAt: t - 2000 },
   });
   assert.equal(b.snapshot().nodes[0].gateways, 2);
+});
+
+test('saved nodes and gateways are rebuilt field by field and held to the limits live traffic is', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const t = now();
+  const hour = Math.floor(t / 3_600_000) * 3_600_000;
+  const store = createStore({ root: ROOT, now });
+  const good = {
+    id: '!00000001', longName: 'A', shortName: 'a', role: 'ROUTER', hw: 'HELTEC_V3', firstHeard: t - 1000, lastHeard: t,
+    pos: { lat: 32.78, lon: -79.93, at: t }, telemetry: { channelUtilization: 12.5, airUtilTx: 1.5, at: t }, heardBy: { '!3d506c26': { at: t, hops: 1, hopsAt: t } },
+  };
+  const damaged = {
+    id: '!00000002', longName: 'B\u202e', shortName: 7, role: '<b>admin</b>', hw: 42, firstHeard: 'x', lastHeard: t,
+    pos: { lat: 32.78, lon: -79.93 }, telemetry: { channelUtilization: '50', airUtilTx: null, at: 'now' }, heardBy: {}, secret: 'not kept',
+  };
+  const uploads = { [hour]: 3, [hour - 3_600_000]: 'x', [hour - 7_200_000]: -1, [hour - 10_800_000]: 1.5, junk: 2 };
+  assert.equal(store.load({ version: 1, startedAt: t, lastMessageAt: t, nodes: [good, damaged], gateways: [['!3d506c26', { lastUpload: t, uploads, extra: 1 }]] }), true);
+  const saved = store.serialize();
+  assert.deepEqual(saved.nodes, [
+    good,
+    { id: '!00000002', longName: 'B', shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} },
+  ]);
+  assert.deepEqual(saved.gateways, [['!3d506c26', { lastUpload: t, uploads: { [hour]: 3 } }]]);
+  assert.equal(store.snapshot().gateways[0].uploads24h, 3, 'a count saved as text does not turn the sum into a string');
 });

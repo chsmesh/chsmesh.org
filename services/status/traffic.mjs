@@ -5,13 +5,13 @@
 import { MAX_HOPS } from './sanitize.mjs';
 import { hourStart } from './time.mjs';
 
-const HOP_BUCKETS = MAX_HOPS + 1;
+export const HOP_BUCKETS = MAX_HOPS + 1; // hop counts 0..MAX_HOPS
 
 /**
  * A saved count: a whole number of at least 0, else 0.
  * @param {unknown} n
  */
-const count = (n) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : 0);
+const savedCount = (n) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : 0);
 
 /**
  * One hour's packets: each counted once, how many were text messages, and
@@ -20,9 +20,8 @@ const count = (n) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n
  */
 
 /**
- * An hour as saved: [hourStart, bucket]. Hours saved by earlier versions
- * also carry per-channel counts, which restore() drops.
- * @typedef {[number | string, HourBucket & { channels?: unknown }]} SavedHour
+ * An hour as saved: [hourStart, bucket].
+ * @typedef {[number, HourBucket]} SavedHour
  */
 
 /**
@@ -31,8 +30,8 @@ const count = (n) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n
  *   `dedupeMs` (prune drops older ones).
  */
 export function createTraffic({ maxSeen, dedupeMs }) {
-  // hourStart -> { packets, text, hops: [0..7] }  (no per-channel counts: channel
-  // names, private ones included, are neither published nor kept on disk)
+  // By hour start. No per-channel counts: channel names, private ones
+  // included, are neither published nor kept on disk.
   /** @type {Map<number, HourBucket>} */
   const hours = new Map();
   // packet key -> first seen ms, for counting each packet once across gateways
@@ -40,7 +39,7 @@ export function createTraffic({ maxSeen, dedupeMs }) {
   const seen = new Map();
 
   /** @param {number} t */
-  const hour = (t) => {
+  function hour(t) {
     const k = hourStart(t);
     let h = hours.get(k);
     if (!h) {
@@ -48,11 +47,11 @@ export function createTraffic({ maxSeen, dedupeMs }) {
       hours.set(k, h);
     }
     return h;
-  };
+  }
 
-  // Count each packet once, however many gateways upload it. Returns whether
-  // this is the first copy.
   /**
+   * Count each packet once, however many gateways upload it. `hops` is
+   * hopCount()'s: null, or 0..MAX_HOPS. Returns whether this is the first copy.
    * @param {string} key
    * @param {number | null} hops
    * @param {number} t
@@ -68,10 +67,7 @@ export function createTraffic({ maxSeen, dedupeMs }) {
     seen.set(key, t);
     const h = hour(t);
     h.packets++;
-    if (hops !== null) {
-      const bucket = Math.min(hops, MAX_HOPS);
-      h.hops[bucket] = (h.hops[bucket] ?? 0) + 1;
-    }
+    if (hops !== null) h.hops[hops] = (h.hops[hops] ?? 0) + 1;
     return true;
   }
 
@@ -79,9 +75,9 @@ export function createTraffic({ maxSeen, dedupeMs }) {
    * A text message was among the packets counted at `t`.
    * @param {number} t
    */
-  const countText = (t) => {
+  function countText(t) {
     hour(t).text++;
-  };
+  }
 
   /**
    * Forget de-duplication keys older than dedupeMs and hours before `cutoff`.
@@ -93,13 +89,19 @@ export function createTraffic({ maxSeen, dedupeMs }) {
     for (const k of hours.keys()) if (k < cutoff) hours.delete(k);
   }
 
-  /** @returns {[number, HourBucket][]} */
-  const serialize = () => [...hours.entries()];
+  /** @returns {SavedHour[]} */
+  function serialize() {
+    return [...hours.entries()];
+  }
 
-  // Each saved hour is rebuilt in the shape hour() makes, so a damaged entry
-  // can neither abort the load nor break the snapshot later: a missing or bad
-  // count reads 0. Per-channel counts that earlier versions saved are dropped.
-  /** @param {Iterable<SavedHour> | null | undefined} saved */
+  /**
+   * Restore what serialize() saved, read back from JSON. Each saved hour is
+   * rebuilt in the shape hour() makes, so a damaged entry can neither abort
+   * the load nor break the snapshot later: a missing or bad count reads 0,
+   * and anything that is not a list of [hourStart, bucket] pairs restores
+   * nothing.
+   * @param {unknown} saved
+   */
   function restore(saved) {
     if (!Array.isArray(saved)) return;
     for (const pair of saved) {
@@ -108,7 +110,7 @@ export function createTraffic({ maxSeen, dedupeMs }) {
       const key = Number(k);
       if (!Number.isFinite(key) || !entry || typeof entry !== 'object') continue;
       const hops = Array.isArray(entry.hops) ? entry.hops : [];
-      hours.set(key, { packets: count(entry.packets), text: count(entry.text), hops: Array.from({ length: HOP_BUCKETS }, (_, i) => count(hops[i])) });
+      hours.set(key, { packets: savedCount(entry.packets), text: savedCount(entry.text), hops: Array.from({ length: HOP_BUCKETS }, (_, i) => savedCount(hops[i])) });
     }
   }
 

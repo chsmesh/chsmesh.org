@@ -1,7 +1,9 @@
-// Approximate, owner-opted-in map locations for routers and MQTT gateways
+// The two site lists the store is given, checked here: the listed
+// infrastructure sites (infrastructure.json) and the approximate,
+// owner-opted-in map locations for routers and MQTT gateways
 // (site-locations.json). Pure: no I/O, tested in test/status/locations.test.mjs.
 //
-// Privacy rules:
+// Privacy rules for the map locations:
 //   - a node is placed from this list only if its owner added it (by PR); a
 //     node that is not listed is never placed from it
 //   - coordinates are never exact: they are rounded to `precision` decimal
@@ -9,9 +11,10 @@
 //     read, whatever the file says
 //   - a location outside the region (the store's positionBounds) is dropped
 
-import { NODE_ID, POSITION_DECIMALS, roundPosition, isCoordinate, inBounds } from './sanitize.mjs';
+import { POSITION_DECIMALS, NAME_MAX, cleanNodeId, cleanName, roundPosition, isCoordinate, inBounds } from './sanitize.mjs';
 
 /** @import { Bounds } from './sanitize.mjs' */
+/** @import { InfrastructureSite } from './types.mjs' */
 
 /**
  * What a listed site is: a router, an MQTT gateway, or both.
@@ -85,8 +88,8 @@ export function cleanLocations(list, { bounds = null, warn = () => {} } = {}) {
   /** @type {Map<string, SiteLocation>} */
   const out = new Map();
   for (const entry of Array.isArray(list) ? list : []) {
-    const id = typeof entry?.id === 'string' ? entry.id.toLowerCase() : '';
-    if (!NODE_ID.test(id)) {
+    const id = cleanNodeId(entry?.id);
+    if (!id) {
       warn(`site-locations.json: ignoring an entry without a valid node id (!xxxxxxxx).`);
       continue;
     }
@@ -99,6 +102,44 @@ export function cleanLocations(list, { bounds = null, warn = () => {} } = {}) {
     else warn(`site-locations.json: ${problem}`);
   }
   return [...out.values()];
+}
+
+/** @type {readonly ('name' | 'area' | 'role')[]} */
+const SITE_LABELS = ['name', 'area', 'role'];
+
+/**
+ * The listed infrastructure sites from the raw infrastructure.json `sites`
+ * array. An entry without a valid node id is skipped with a warning; the rest
+ * still load, under the lower-cased id. Its name, area and role are published
+ * as they are cleaned here (cleanName: a string, control and bidi characters
+ * removed, trimmed, at most NAME_MAX.long characters); one that is not usable
+ * is left out with a warning and the site is kept. Nothing else in an entry
+ * is kept.
+ * @param {unknown} list
+ * @param {(message: string) => void} [warn]
+ * @returns {InfrastructureSite[]}
+ */
+export function cleanInfrastructure(list, warn = () => {}) {
+  /** @type {InfrastructureSite[]} */
+  const sites = [];
+  for (const entry of Array.isArray(list) ? list : []) {
+    const raw = /** @type {Record<string, unknown> | null} */ (entry);
+    const id = cleanNodeId(raw?.id);
+    if (!id) {
+      warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
+      continue;
+    }
+    /** @type {InfrastructureSite} */
+    const site = { id };
+    for (const key of SITE_LABELS) {
+      if (raw?.[key] === undefined || raw[key] === null) continue;
+      const value = cleanName(raw[key], NAME_MAX.long);
+      if (value) site[key] = value;
+      else warn(`infrastructure.json: ${id} has an unusable ${key}; it is left out.`);
+    }
+    sites.push(site);
+  }
+  return sites;
 }
 
 /**
