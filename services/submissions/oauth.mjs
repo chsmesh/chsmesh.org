@@ -6,6 +6,15 @@
 
 import crypto from 'node:crypto';
 import { send, UPSTREAM_TIMEOUT_MS } from './http.mjs';
+import { errorMessage, isPlainObject } from './util.mjs';
+
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+
+/**
+ * The outcome of a sign-in, for the callback page to post to the CMS.
+ * @typedef {{ status: 'success', payload: { provider: string, token: string } }
+ *   | { status: 'error', payload: { error: string } }} SignIn
+ */
 
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
@@ -27,16 +36,23 @@ export const CALLBACK_JS = `(function () {
   window.opener.postMessage('authorizing:' + provider, origin);
 })();`;
 
+/**
+ * @param {string} [header] a Cookie request header
+ * @returns {Record<string, string>}
+ */
 export function parseCookies(header = '') {
   return Object.fromEntries(
     header
       .split(';')
-      .map((part) => {
+      .flatMap((part) => {
         // Only the first "=" separates the name: a value may hold more.
         const at = part.indexOf('=');
-        return at === -1 ? [] : [part.slice(0, at).trim(), part.slice(at + 1).trim()];
+        const k = at === -1 ? '' : part.slice(0, at).trim();
+        const v = at === -1 ? '' : part.slice(at + 1).trim();
+        /** @type {[string, string][]} */
+        const pair = k && v ? [[k, v]] : [];
+        return pair;
       })
-      .filter(([k, v]) => k && v)
       .map(([k, v]) => {
         // Any cookie set for the site arrives here. One of them not being
         // valid percent-encoding must not fail the sign-in.
@@ -49,6 +65,7 @@ export function parseCookies(header = '') {
   );
 }
 
+/** @param {unknown} value */
 const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /**
@@ -65,6 +82,11 @@ export function createOAuthHandlers(config, { fetch }) {
   const redirectUri = `${siteOrigin}/api/auth/callback`;
   const ready = () => Boolean(siteOrigin && oauthClientId && oauthClientSecret);
 
+  /**
+   * @param {IncomingMessage} _req
+   * @param {ServerResponse} res
+   * @param {URL} url
+   */
   function start(_req, res, url) {
     if (!ready()) return send(res, 503, { ok: false, error: 'CMS sign-in is not configured' });
     const provider = url.searchParams.get('provider') ?? 'github';
@@ -96,6 +118,11 @@ export function createOAuthHandlers(config, { fetch }) {
   }
 
   // Swap the code for a token. Resolves `{ status, payload }` for the page.
+  /**
+   * @param {string} code
+   * @param {string} provider
+   * @returns {Promise<SignIn>}
+   */
   async function exchange(code, provider) {
     try {
       const tokenRes = await fetch(GITHUB_TOKEN_URL, {
@@ -104,14 +131,24 @@ export function createOAuthHandlers(config, { fetch }) {
         body: JSON.stringify({ client_id: oauthClientId, client_secret: oauthClientSecret, code, redirect_uri: redirectUri }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
+      // GitHub answers a JSON object: access_token on success, error and
+      // error_description otherwise. Anything else is no token.
       const token = await tokenRes.json();
-      if (token.access_token) return { status: 'success', payload: { provider, token: token.access_token } };
-      return { status: 'error', payload: { error: token.error_description || token.error || 'GitHub did not return a token' } };
+      /** @type {Record<string, unknown>} */
+      const fields = isPlainObject(token) ? token : {};
+      if (typeof fields.access_token === 'string' && fields.access_token) return { status: 'success', payload: { provider, token: fields.access_token } };
+      const reason = [fields.error_description, fields.error].find((value) => typeof value === 'string' && value);
+      return { status: 'error', payload: { error: typeof reason === 'string' ? reason : 'GitHub did not return a token' } };
     } catch (error) {
-      return { status: 'error', payload: { error: `token exchange failed: ${error.message}` } };
+      return { status: 'error', payload: { error: `token exchange failed: ${errorMessage(error)}` } };
     }
   }
 
+  /**
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {URL} url
+   */
   async function callback(req, res, url) {
     if (!ready()) return send(res, 503, { ok: false, error: 'CMS sign-in is not configured' });
     const provider = 'github';
@@ -120,6 +157,7 @@ export function createOAuthHandlers(config, { fetch }) {
     const code = url.searchParams.get('code');
     const { [STATE_COOKIE]: expected } = parseCookies(req.headers.cookie);
 
+    /** @type {SignIn} */
     const { status, payload } =
       !code || !state || !expected || state !== expected
         ? { status: 'error', payload: { error: 'invalid or expired sign-in state; close this window and try again' } }

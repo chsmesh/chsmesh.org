@@ -665,6 +665,23 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.match(JSON.parse(handshake(res.text)['data-payload']).error, /token exchange failed: getaddrinfo ENOTFOUND/);
 });
 
+test('a token response of the wrong shape is a failed sign-in, never a token', async (t) => {
+  let answer;
+  const svc = await service(t, { routes: { [`POST ${TOKEN_URL}`]: () => answer() } });
+  const callback = async () => handshake((await svc.request('GET', '/api/auth/callback?code=c&state=s', { headers: { cookie: 'chsmesh_oauth_state=s' } })).text);
+  // JSON null, a list, a number or empty access_token, and error fields that
+  // are not text: each is an error page with the generic message.
+  for (const body of [null, ['gho_abc'], { access_token: 12345 }, { access_token: '' }, { access_token: { value: 'gho_abc' } }, { error: { code: 1 }, error_description: ['x'] }]) {
+    answer = () => json(body);
+    const data = await callback();
+    assert.equal(data['data-status'], 'error', JSON.stringify(body));
+    assert.deepEqual(JSON.parse(data['data-payload']), { error: 'GitHub did not return a token' }, JSON.stringify(body));
+  }
+  // A text error is still reported when the description is not text.
+  answer = () => json({ error: 'access_denied', error_description: 42 });
+  assert.deepEqual(JSON.parse((await callback())['data-payload']), { error: 'access_denied' });
+});
+
 test('cookies that are not ours cannot break the sign-in callback', async (t) => {
   const svc = await service(t, { routes: { [`POST ${TOKEN_URL}`]: () => json({ access_token: 'gho_abc' }) } });
   // A value that is not valid percent-encoding, one with "=" in it, one with no value.
