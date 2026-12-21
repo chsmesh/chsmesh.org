@@ -219,9 +219,13 @@ test('a packet declaring more than the size limit is skipped from its header alo
 });
 
 // Run a subscriber against a broker that sends `stream` in `size`-byte pieces
-// after each subscription, until `want` messages arrived (or `ms` passed).
-async function receive(stream, { size, want, maxPacketBytes, ms = 2000 }) {
-  const broker = await fakeBroker((sock) => dribble(sock, stream, size));
+// after each subscription, then one more message, 'end'. Its arrival on the
+// first connection proves every byte before it was read without dropping the
+// connection; a wrongly dropped one shows as a second connect. Gives up after
+// `ms`.
+async function receive(stream, { size, maxPacketBytes, ms = 2000 }) {
+  const end = publishPacket('t/end', Buffer.from('end'));
+  const broker = await fakeBroker((sock) => dribble(sock, Buffer.concat([stream, end]), size));
   const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40, maxPacketBytes });
   const got = [];
   const errors = [];
@@ -231,12 +235,11 @@ async function receive(stream, { size, want, maxPacketBytes, ms = 2000 }) {
   sub.on('oversize', (n) => sizes.push(n));
   sub.on('close', () => closes++);
   const done = new Promise((resolve) => {
-    sub.on('message', (topic, payload) => got.push([topic, payload.toString()]) >= want && resolve());
+    sub.on('message', (topic, payload) => (topic === 't/end' ? resolve() : got.push([topic, payload.toString()])));
     setTimeout(resolve, ms).unref();
   });
   sub.start();
   await done;
-  await new Promise((r) => setTimeout(r, 60)); // time for a wrongly dropped connection to show
   const result = { got, errors, sizes, closes, connects: broker.connects(), oversized: sub.oversized, connected: sub.connected };
   sub.stop();
   broker.server.close();
@@ -246,7 +249,7 @@ async function receive(stream, { size, want, maxPacketBytes, ms = 2000 }) {
 test('an oversized packet arriving in many small chunks is skipped and the connection carries on', async () => {
   const stream = Buffer.concat([publishPacket('t/a', Buffer.from('before')), oversizedPacket(70000), publishPacket('t/b', Buffer.from('after'))]);
   // The filler is 0x30 bytes: read as packets it would be a stream of PUBLISH headers.
-  const r = await receive(stream, { size: 113, want: 2, maxPacketBytes: 65536 });
+  const r = await receive(stream, { size: 113, maxPacketBytes: 65536 });
   assert.deepEqual(r.got, [['t/a', 'before'], ['t/b', 'after']]);
   assert.deepEqual(r.sizes, [70000], 'reported by declared size');
   assert.equal(r.oversized, 1);
@@ -259,7 +262,7 @@ test('an oversized packet arriving in many small chunks is skipped and the conne
 test('an oversized packet whose header is split across chunks is still skipped exactly', async () => {
   const stream = Buffer.concat([oversizedPacket(20000), publishPacket('t/b', Buffer.from('after'))]);
   for (const size of [1, 2, 3, 7, 4096, stream.length]) {
-    const r = await receive(stream, { size, want: 1, maxPacketBytes: 1000 });
+    const r = await receive(stream, { size, maxPacketBytes: 1000 });
     assert.deepEqual([r.got, r.sizes, r.errors, r.connects], [[['t/b', 'after']], [20000], [], 1], `chunks of ${size}`);
   }
 });
@@ -267,7 +270,7 @@ test('an oversized packet whose header is split across chunks is still skipped e
 test('two oversized packets back to back are both skipped', async () => {
   const stream = Buffer.concat([oversizedPacket(3000), oversizedPacket(5000), publishPacket('t/c', Buffer.from('still here'))]);
   for (const size of [50, 2999, 3003, 16384]) {
-    const r = await receive(stream, { size, want: 1, maxPacketBytes: 1024 });
+    const r = await receive(stream, { size, maxPacketBytes: 1024 });
     assert.deepEqual([r.got, r.sizes, r.errors, r.connects], [[['t/c', 'still here']], [3000, 5000], [], 1], `chunks of ${size}`);
   }
 });
@@ -285,9 +288,11 @@ test('an oversized packet followed by a partial normal packet waits for the rest
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
   const done = new Promise((resolve) => sub.on('message', (topic, payload) => resolve(got.push([topic, payload.toString()]))));
+  // The oversized packet and the first bytes of the next arrive in one write,
+  // so by the time it is reported the partial packet has been read too.
+  const skipped = new Promise((resolve) => sub.once('oversize', resolve));
   sub.start();
-  for (let i = 0; i < 100 && sub.oversized === 0; i++) await new Promise((r) => setTimeout(r, 10));
-  await new Promise((r) => setTimeout(r, 30));
+  await skipped;
   assert.equal(sub.oversized, 1);
   assert.deepEqual(got, [], 'nothing is delivered from half a packet');
   finish();
