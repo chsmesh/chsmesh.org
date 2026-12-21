@@ -421,3 +421,9 @@ test('a saved hours value that is not a list is ignored, and the rest still load
     assert.deepEqual(b.snapshot().infrastructure, a.snapshot().infrastructure, JSON.stringify(hours));
   }
 });
+
+test('a listed site with an empty configured name is labelled like everywhere else: node name, else id', () => {
+  const store = createStore({ infrastructure: [{ id: '!aabbccdd', name: '' }], now: () => Date.parse('2026-11-28T13:20:00Z') });
+  const [row] = store.snapshot().infrastructure;
+  assert.equal(row.name, '!aabbccdd');
+});

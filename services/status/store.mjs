@@ -20,11 +20,11 @@
 
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
-import { cleanLocations, siteIcon, areaRadiusM } from './locations.mjs';
+import { cleanLocations } from './locations.mjs';
 import { NAME_MAX, NODE_ID, cleanNodeId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
 import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
 import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
-import { BLOCK_HOURS, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
+import { BLOCK_HOURS, blockStart, round1, median, lastDayBuckets, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
 import { createTraffic } from './traffic.mjs';
 
 /** @import { HeardBy } from './links.mjs' */
@@ -719,7 +719,6 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
         },
         t,
         opt,
-        { siteIcon, areaRadiusM },
       ),
     );
   }
@@ -746,7 +745,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const t = now();
     const activeSince = t - opt.activeHours * HOUR;
     const active = [...nodes.values()].filter((n) => n.lastHeard >= activeSince);
-    const day = lastDay(traffic.hours, t);
+    const dayBuckets = lastDayBuckets(traffic.hours, t);
     const infrastructure = infrastructureRows(t);
     const onlineMs = opt.gatewayOnlineMinutes * MINUTE;
     const gatewaysOnline = [...gateways.values()].filter((g) => t - g.lastUpload <= onlineMs).length;
@@ -774,12 +773,12 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
         infrastructureTotal: infrastructure.length,
         infrastructureUnseen: infrastructure.filter((r) => r.status === 'unseen').length,
         gatewaysOnline,
-        packets24h: day.reduce((a, h) => a + h.packets, 0),
-        textMessages24h: day.reduce((a, h) => a + h.text, 0),
+        packets24h: dayBuckets.reduce((a, h) => a + h.packets, 0),
+        textMessages24h: dayBuckets.reduce((a, h) => a + h.text, 0),
         channelUtilizationMedian: round1(median(recentUtil)),
       },
       roles: roleCounts(active),
-      hops: hopHistogram(day),
+      hops: hopHistogram(dayBuckets),
       hourly: hourlySeries(traffic.hours, t),
       blockHours: BLOCK_HOURS,
       infrastructure,
