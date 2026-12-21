@@ -18,22 +18,53 @@ import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BY
 import { decodeServiceEnvelope } from './mesh.mjs';
 import { createStore, parseBounds, DEFAULTS } from './store.mjs';
 
+/** @import { InfrastructureSite, Store } from './store.mjs' */
+/** @import { SubscriberOptions } from './mqtt.mjs' */
+
+/**
+ * Where the service logs. Tests pass a recorder in place of the console.
+ * @typedef {Pick<Console, 'log' | 'warn' | 'error'>} Log
+ */
+
+/**
+ * The service's settings (see readConfig).
+ * @typedef {ReturnType<typeof readConfig>} Config
+ */
+
+/**
+ * Builds the MQTT client; the tests pass a fake.
+ * @typedef {(options: SubscriberOptions & { topics: string[] }) => MqttSubscriber} CreateSubscriber
+ */
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SAVE_EVERY_MS = 5 * 60_000;
 const SNAPSHOT_TTL_MS = 15_000;
 const OVERSIZE_LOG_EVERY_MS = 60_000;
 const SHUTDOWN_GRACE_MS = 3000; // exit anyway if open connections keep the server from closing
 
+/** @param {unknown} err */
+const errorMessage = (err) => (err instanceof Error ? err.message : String(err));
+
 /**
  * The service's settings, read from the environment (or any object like it).
  * Anything unusable is ignored with a warning through `log`.
+ * @param {Record<string, string | undefined>} [source]
+ * @param {Pick<Console, 'warn'>} [log]
  */
 export function readConfig(source = process.env, log = console) {
   const console = log;
+  /**
+   * @param {string} name
+   * @param {string} [fallback]
+   */
   const env = (name, fallback = '') => (source[name] ?? fallback).trim();
 
-  // A positive whole number from the environment, or the default (with a
-  // warning when something unusable was set).
+  /**
+   * A positive whole number from the environment, or the default (with a
+   * warning when something unusable was set).
+   * @param {string} name
+   * @param {number} fallback
+   */
   function envInt(name, fallback) {
     const raw = env(name);
     if (!raw) return fallback;
@@ -96,12 +127,17 @@ export function readConfig(source = process.env, log = console) {
   };
 }
 
+/**
+ * @param {Pick<Console, 'warn'>} [console]
+ * @returns {InfrastructureSite[]}
+ */
 export function loadInfrastructure(console = globalThis.console) {
   try {
+    /** @type {{ sites?: InfrastructureSite[] }} */
     const raw = JSON.parse(fs.readFileSync(path.join(here, 'infrastructure.json'), 'utf8'));
     return (raw.sites ?? []).filter((s) => /^![0-9a-f]{8}$/i.test(s.id ?? ''));
   } catch (err) {
-    console.warn(`infrastructure.json could not be read (${err.message}); no infrastructure will be listed.`);
+    console.warn(`infrastructure.json could not be read (${errorMessage(err)}); no infrastructure will be listed.`);
     return [];
   }
 }
@@ -109,21 +145,33 @@ export function loadInfrastructure(console = globalThis.console) {
 /**
  * Owner-opted-in approximate locations from site-locations.json (raw; the
  * store validates and rounds them). Missing or unreadable means none.
+ * @param {Pick<Console, 'warn'>} [console]
+ * @returns {unknown[]}
  */
 export function loadLocations(console = globalThis.console) {
   try {
+    /** @type {{ locations?: unknown }} */
     const raw = JSON.parse(fs.readFileSync(path.join(here, 'site-locations.json'), 'utf8'));
     return Array.isArray(raw.locations) ? raw.locations : [];
   } catch (err) {
-    console.warn(`site-locations.json could not be read (${err.message}); no approximate site locations will be shown.`);
+    console.warn(`site-locations.json could not be read (${errorMessage(err)}); no approximate site locations will be shown.`);
     return [];
   }
 }
 
-/** The collector's MQTT state, as /healthz and the summary report it. */
+/**
+ * The collector's MQTT state, as /healthz and the summary report it.
+ * @param {{ connected: boolean } | null} mqtt
+ */
 export const mqttState = (mqtt) => (mqtt ? (mqtt.connected ? 'connected' : 'connecting') : 'disabled');
 
-/** `body` is sent as JSON; a Buffer is taken to be JSON already serialised. */
+/**
+ * `body` is sent as JSON; a Buffer is taken to be JSON already serialised.
+ * @param {http.ServerResponse} res
+ * @param {number} status
+ * @param {unknown} body
+ * @param {Record<string, string>} [headers]
+ */
 function send(res, status, body, headers = {}) {
   const payload = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
   res.writeHead(status, {
@@ -139,20 +187,25 @@ function send(res, status, body, headers = {}) {
  * unwritable data directory only costs history across restarts. The periodic
  * save writes without blocking the event loop; only the save on shutdown is
  * synchronous.
+ * @param {Pick<Store, 'load' | 'serialize'>} store
+ * @param {string} stateFile
+ * @param {Pick<Console, 'log' | 'warn'>} [console]
  */
 export function createPersistence(store, stateFile, console = globalThis.console) {
   function loadState() {
     try {
       if (store.load(JSON.parse(fs.readFileSync(stateFile, 'utf8')))) console.log(`Loaded state from ${stateFile}.`);
     } catch (err) {
-      if (err.code !== 'ENOENT') console.warn(`Could not load ${stateFile}: ${err.message}`);
+      const missing = err instanceof Error && 'code' in err && err.code === 'ENOENT';
+      if (!missing) console.warn(`Could not load ${stateFile}: ${errorMessage(err)}`);
     }
   }
 
   let saveWarned = false;
   let saving = false;
+  /** @param {unknown} err */
   function saveFailed(err) {
-    if (!saveWarned) console.warn(`Could not save state to ${stateFile}: ${err.message} (history will not survive a restart)`);
+    if (!saveWarned) console.warn(`Could not save state to ${stateFile}: ${errorMessage(err)} (history will not survive a restart)`);
     saveWarned = true;
   }
   async function saveState() {
@@ -188,6 +241,10 @@ export function createPersistence(store, stateFile, console = globalThis.console
  * The MQTT client for `config`, or null when the collector stays off: no
  * password, or a broker URL the client refuses. Either is logged and the
  * service carries on serving what it has.
+ * @param {Config} config
+ * @param {CreateSubscriber} createSubscriber
+ * @param {Log} console
+ * @returns {MqttSubscriber | null}
  */
 function buildSubscriber(config, createSubscriber, console) {
   if (!config.mqttPassword) {
@@ -201,7 +258,7 @@ function buildSubscriber(config, createSubscriber, console) {
     // A URL that is not mqtts:// (or mqtt:// with the opt-in), or not a URL at
     // all: never connect, and so never send the password, rather than guess.
     // Logged, not thrown: the HTTP side still serves saved state and /healthz.
-    console.error(`STATUS_MQTT_URL: ${err.message}. The collector will not connect and /status will show no new data.`);
+    console.error(`STATUS_MQTT_URL: ${errorMessage(err)}. The collector will not connect and /status will show no new data.`);
     return null;
   }
 }
@@ -211,6 +268,10 @@ function buildSubscriber(config, createSubscriber, console) {
  * everything else is decoded as a ServiceEnvelope for store.ingest. What
  * cannot be parsed is counted in `counters` (feedMessages, feedErrors,
  * decodeErrors), never thrown.
+ * @param {Pick<Store, 'ingest' | 'ingestFeed'>} store
+ * @param {(topic: string) => boolean} isFeed
+ * @param {{ feedMessages: number, feedErrors: number, decodeErrors: number }} counters
+ * @returns {(topic: string, payload: Buffer) => void}
  */
 export function createMessageHandler(store, isFeed, counters) {
   return (topic, payload) => {
@@ -236,6 +297,10 @@ export function createMessageHandler(store, isFeed, counters) {
  * Handler for the subscriber's 'oversize' event. Oversized packets are dropped
  * unread; this logs them at most once a minute, with the declared size only
  * (/healthz carries the running count).
+ * @param {() => number} now
+ * @param {Pick<Console, 'warn'>} console
+ * @param {number} maxPacketBytes
+ * @returns {(bytes: number) => void}
  */
 export function createOversizeLogger(now, console, maxPacketBytes) {
   let loggedAt = 0;
@@ -249,13 +314,17 @@ export function createOversizeLogger(now, console, maxPacketBytes) {
   };
 }
 
-/** Log the subscriber's connection events and pass its messages to `onMessage`. */
+/**
+ * Log the subscriber's connection events and pass its messages to `onMessage`.
+ * @param {MqttSubscriber} mqtt
+ * @param {{ config: Config, now: () => number, console: Log, onMessage: (topic: string, payload: Buffer) => void }} context
+ */
 function watchSubscriber(mqtt, { config, now, console, onMessage }) {
   if (config.mqttAllowPlaintext && mqtt.endpoint.secure === false) console.warn('STATUS_MQTT_ALLOW_PLAINTEXT=1: connecting without TLS; the broker password is sent unencrypted.');
   const topics = mqtt.topics;
   mqtt.on('connect', () => console.log(`Connected to ${mqtt.endpoint.host}:${mqtt.endpoint.port} as ${config.mqttUsername}; subscribed to ${topics.join(', ')}.`));
-  mqtt.on('close', (reason) => console.warn(`MQTT connection closed (${reason}); reconnecting.`));
-  mqtt.on('error', (err) => console.warn(`MQTT: ${err.message}`));
+  mqtt.on('close', (/** @type {string} */ reason) => console.warn(`MQTT connection closed (${reason}); reconnecting.`));
+  mqtt.on('error', (/** @type {Error} */ err) => console.warn(`MQTT: ${err.message}`));
   mqtt.on('oversize', createOversizeLogger(now, console, config.mqttMaxPacketBytes));
   mqtt.on('message', onMessage);
 }
@@ -263,6 +332,8 @@ function watchSubscriber(mqtt, { config, now, console, onMessage }) {
 /**
  * The HTTP routes: /healthz answers `health()`, /api/status/summary the bytes
  * from `summary()`; anything else is 400, 404 or 405.
+ * @param {{ health: () => object, summary: () => Buffer }} routes
+ * @returns {(req: http.IncomingMessage, res: http.ServerResponse) => void}
  */
 export function createRequestHandler({ health, summary }) {
   return (req, res) => {
@@ -270,7 +341,7 @@ export function createRequestHandler({ health, summary }) {
     // than letting the throw take the process down.
     let url;
     try {
-      url = new URL(req.url, 'http://localhost');
+      url = new URL(req.url ?? '', 'http://localhost');
     } catch {
       return send(res, 400, { error: 'bad request' }, { 'cache-control': 'no-store' });
     }
@@ -297,11 +368,15 @@ export function createRequestHandler({ health, summary }) {
  * `infrastructure` in place of infrastructure.json, `locations` in place of
  * site-locations.json, `createSubscriber` in
  * place of the MQTT client, and `exit` in place of process.exit.
+ * @param {Config} [config]
+ * @param {{ log?: Log, now?: () => number, exit?: (code: number) => void, createSubscriber?: CreateSubscriber,
+ *   infrastructure?: InfrastructureSite[], locations?: unknown[] }} [deps]
  */
 export function createService(config = readConfig(), deps = {}) {
   const console = deps.log ?? globalThis.console;
   const now = deps.now ?? Date.now;
   const exit = deps.exit ?? ((code) => process.exit(code));
+  /** @type {CreateSubscriber} */
   const createSubscriber = deps.createSubscriber ?? ((options) => new MqttSubscriber(options));
   const { mqttRoot, feedTopics } = config;
 
@@ -309,12 +384,14 @@ export function createService(config = readConfig(), deps = {}) {
   const { loadState, saveState, saveStateSync } = createPersistence(store, path.join(config.dataDir, 'status-state.json'), console);
 
   const counters = { decodeErrors: 0, feedMessages: 0, feedErrors: 0 };
+  /** @param {string} topic */
   const isFeed = (topic) => feedTopics.some((f) => topicMatches(f, topic)) && !topic.startsWith(`${mqttRoot}/`);
   const mqtt = buildSubscriber(config, createSubscriber, console);
   if (mqtt) watchSubscriber(mqtt, { config, now, console, onMessage: createMessageHandler(store, isFeed, counters) });
 
   // The summary is serialised once per SNAPSHOT_TTL_MS and the bytes reused, so
   // a burst of requests costs neither a snapshot nor a JSON.stringify each.
+  /** @type {Buffer | null} */
   let cached = null;
   let cachedAt = 0;
   function summaryBytes() {
@@ -336,9 +413,15 @@ export function createService(config = readConfig(), deps = {}) {
 
   const server = http.createServer(createRequestHandler({ health, summary: summaryBytes }));
 
-  let housekeeping = null;
+  /** @type {NodeJS.Timeout | undefined} */
+  let housekeeping;
 
-  /** Load saved state, connect to the broker and listen on `port`. */
+  /**
+   * Load saved state, connect to the broker and listen on `port`.
+   * @param {number} [port]
+   * @param {string} [host]
+   * @returns {Promise<http.Server>}
+   */
   function start(port = config.port, host) {
     loadState();
     mqtt?.start();
@@ -349,7 +432,8 @@ export function createService(config = readConfig(), deps = {}) {
     housekeeping.unref();
     return new Promise((resolve) => {
       server.listen(port, host, () => {
-        console.log(`chsmesh status service listening on :${server.address().port}`);
+        const address = server.address();
+        console.log(`chsmesh status service listening on :${address && typeof address === 'object' ? address.port : address}`);
         resolve(server);
       });
     });
@@ -373,7 +457,8 @@ export function createService(config = readConfig(), deps = {}) {
 // Only when run as `node server.mjs`, not when a test imports this file.
 function isMain() {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+    const script = process.argv[1];
+    return !!script && fs.realpathSync(script) === fileURLToPath(import.meta.url);
   } catch {
     return false;
   }

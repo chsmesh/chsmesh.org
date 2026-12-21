@@ -16,7 +16,16 @@ export const MAX_HOPS = 7; // the most hops a Meshtastic packet can travel
 // channel name containing '/', for example) must never be stored.
 export const GATEWAY_ID = /^![0-9a-f]{8}$/;
 
-/** The node id `s` names, lower-cased, or '' when it is not one. */
+/**
+ * A region box in degrees, edges included.
+ * @typedef {{ south: number, west: number, north: number, east: number }} Bounds
+ */
+
+/**
+ * The node id `s` names, lower-cased, or '' when it is not one.
+ * @param {unknown} s
+ * @returns {string}
+ */
 export const gatewayId = (s) => {
   const id = String(s ?? '').toLowerCase();
   return GATEWAY_ID.test(id) ? id : '';
@@ -31,25 +40,69 @@ const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\
  * A name from the mesh made safe to show: control and bidi characters removed,
  * trimmed, and cut to `max` characters (code points, so an emoji is never
  * split). Returns '' when nothing usable is left.
+ * @param {unknown} s
+ * @param {number} max
+ * @returns {string}
  */
 export function cleanName(s, max) {
   if (typeof s !== 'string') return '';
   return Array.from(s.replace(UNSAFE_NAME_CHARS, '').trim()).slice(0, max).join('').trim();
 }
 
-/** Position rounded to `d` decimal places; null stays null. */
-export const roundPosition = (x, d = POSITION_DECIMALS) => (x === null || x === undefined ? null : Math.round(x * 10 ** d) / 10 ** d);
+/**
+ * Position rounded to `d` decimal places; null stays null.
+ * @overload
+ * @param {number} x
+ * @param {number} [d]
+ * @returns {number}
+ */
+/**
+ * @overload
+ * @param {number | null | undefined} x
+ * @param {number} [d]
+ * @returns {number | null}
+ */
+/**
+ * @param {number | null | undefined} x
+ * @param {number} [d]
+ * @returns {number | null}
+ */
+export function roundPosition(x, d = POSITION_DECIMALS) {
+  return x === null || x === undefined ? null : Math.round(x * 10 ** d) / 10 ** d;
+}
 
-/** A real coordinate: finite, latitude -90..90, longitude -180..180. */
-export const isCoordinate = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+/**
+ * A real coordinate: finite, latitude -90..90, longitude -180..180.
+ * @param {unknown} lat
+ * @param {unknown} lon
+ * @returns {boolean}
+ */
+export const isCoordinate = (lat, lon) =>
+  typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
-/** Inside `bounds` ({ south, west, north, east }), edges included. */
+/**
+ * Inside `bounds` ({ south, west, north, east }), edges included.
+ * @param {number} lat
+ * @param {number} lon
+ * @param {Bounds} b
+ */
 export const inBounds = (lat, lon, b) => lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east;
 
-/** A real coordinate inside the region; `bounds` null means anywhere. */
-export const inRegion = (lat, lon, bounds) => isCoordinate(lat, lon) && (!bounds || inBounds(lat, lon, bounds));
+/**
+ * A real coordinate inside the region; `bounds` null means anywhere.
+ * @param {unknown} lat
+ * @param {unknown} lon
+ * @param {Bounds | null} bounds
+ * @returns {boolean}
+ */
+export const inRegion = (lat, lon, bounds) =>
+  typeof lat === 'number' && typeof lon === 'number' && isCoordinate(lat, lon) && (!bounds || inBounds(lat, lon, bounds));
 
-/** A usable region box: finite edges, on the globe, south of north and west of east. */
+/**
+ * A usable region box: finite edges, on the globe, south of north and west of east.
+ * @param {Bounds | null | undefined} b
+ * @returns {b is Bounds}
+ */
 export const validBounds = (b) =>
   !!b && [b.south, b.west, b.north, b.east].every(Number.isFinite) && b.south >= -90 && b.north <= 90 && b.west >= -180 && b.east <= 180 && b.south < b.north && b.west < b.east;
 
@@ -57,6 +110,8 @@ export const validBounds = (b) =>
  * Parse STATUS_POSITION_BOUNDS: "south,west,north,east" in degrees, or "off"
  * for no regional check (null). Returns undefined when it is not usable, so
  * the caller can warn and keep the default.
+ * @param {string | null | undefined} text
+ * @returns {Bounds | null | undefined}
  */
 export function parseBounds(text) {
   const s = String(text ?? '').trim().toLowerCase();
@@ -64,15 +119,24 @@ export function parseBounds(text) {
   const parts = s.split(',').map((x) => x.trim());
   if (parts.length !== 4 || parts.some((x) => x === '')) return undefined;
   const [south, west, north, east] = parts.map(Number);
-  const b = { south, west, north, east };
+  const b = { south: Number(south), west: Number(west), north: Number(north), east: Number(east) };
   return validBounds(b) ? b : undefined;
 }
+
+/**
+ * What an upload topic names: a packet on a channel (with the uploading
+ * gateway, when the topic names one), or a map report.
+ * @typedef {{ kind: 'packet', channel: string, gateway: string | null } | { kind: 'map', channel?: undefined, gateway?: undefined }} Topic
+ */
 
 /**
  * Parse an upload topic under the root: <root>/2/e/<channel>/<gateway> or
  * <root>/2/map/... Returns null for anything else (JSON, stat, feeders).
  * The gateway is the last segment, so a channel name may contain '/'; it is
  * null unless it is a node id.
+ * @param {string} topic
+ * @param {string} root
+ * @returns {Topic | null}
  */
 export function parseTopic(topic, root) {
   if (!topic.startsWith(`${root}/`)) return null;
@@ -89,10 +153,17 @@ export function parseTopic(topic, root) {
  * How many relays a packet took to reach the gateway, from its hop_start and
  * hop_limit, capped at MAX_HOPS; null when unknown (hop_start 0 or less than
  * hop_limit).
+ * @param {number} hopStart
+ * @param {number} hopLimit
+ * @returns {number | null}
  */
 export const hopCount = (hopStart, hopLimit) => (hopStart > 0 && hopStart >= hopLimit ? Math.min(hopStart - hopLimit, MAX_HOPS) : null);
 
-/** A node id in a feeder report (a number or "!xxxxxxxx"), or null. */
+/**
+ * A node id in a feeder report (a number or "!xxxxxxxx"), or null.
+ * @param {unknown} v
+ * @returns {string | null}
+ */
 export function feedNodeId(v) {
   if (typeof v === 'number') return Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null;
   const s = String(v ?? '').toLowerCase();
@@ -104,6 +175,10 @@ export function feedNodeId(v) {
  * ahead of `t` by more than FEED_SKEW_MS, or older than `maxAgeMs`. Feeders
  * spool reports while offline and send them later, so the time a report
  * arrives says nothing about when the reception happened.
+ * @param {unknown} seconds
+ * @param {number} t
+ * @param {number} maxAgeMs
+ * @returns {number | null}
  */
 export function feedTime(seconds, t, maxAgeMs) {
   const ms = Number(seconds) * 1000;
@@ -111,5 +186,9 @@ export function feedTime(seconds, t, maxAgeMs) {
   return Math.min(ms, t);
 }
 
-/** An SNR or RSSI reading that was actually taken (0 means none). */
+/**
+ * An SNR or RSSI reading that was actually taken (0 means none).
+ * @param {unknown} x
+ * @returns {boolean}
+ */
 export const hasSignal = (x) => typeof x === 'number' && Number.isFinite(x) && x !== 0;

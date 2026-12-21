@@ -365,3 +365,12 @@ test('saved pairs are restored through the filter, revived, and a missing list r
   restoreEntries(map, [['d', 4]]);
   assert.deepEqual([...map], [['keep', 1], ['a', 20], ['d', 4]]);
 });
+
+test('a channel utilisation the node reported as NaN (stored as null) stays out of the median', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const t = now();
+  const store = createStore({ root: ROOT, now });
+  const node = (id, channelUtilization) => ({ id, longName: null, shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: { channelUtilization, airUtilTx: null, at: t }, heardBy: {} });
+  assert.equal(store.load({ version: 1, startedAt: t, lastMessageAt: t, nodes: [node('!00000001', 10), node('!00000002', null)], gateways: [] }), true);
+  assert.equal(store.snapshot().totals.channelUtilizationMedian, 10);
+});

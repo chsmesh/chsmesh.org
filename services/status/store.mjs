@@ -29,6 +29,94 @@ import { createTraffic } from './traffic.mjs';
 // The store's public helpers, kept importable from here.
 export { NAME_MAX, cleanName, parseBounds, parseTopic } from './sanitize.mjs';
 
+/** @import { HeardBy } from './links.mjs' */
+/** @import { Bounds, Topic } from './sanitize.mjs' */
+/** @import { MeshData, MeshPacket } from './mesh.mjs' */
+/** @import { SavedHour } from './traffic.mjs' */
+/** @import { InfrastructureRow } from './summary.mjs' */
+
+/**
+ * A site listed in infrastructure.json. `name` and `area` are its public
+ * labels; `role` is shown until the node reports its own.
+ * @typedef {{ id: string, name?: string, area?: string, role?: string }} InfrastructureSite
+ */
+
+/**
+ * A node heard on the mesh. Names are cleaned (cleanName), the position is
+ * rounded and inside the region, and `heardBy` holds its gateway links (see
+ * links.mjs). Times are epoch ms.
+ * @typedef {object} MeshNode
+ * @property {string} id
+ * @property {string | null} longName
+ * @property {string | null} shortName
+ * @property {string | null} role
+ * @property {string | null} hw
+ * @property {number} firstHeard
+ * @property {number} lastHeard
+ * @property {{ lat: number, lon: number, at: number } | null} pos
+ * @property {{ channelUtilization: number | null, airUtilTx: number | null, at: number } | null} telemetry
+ * @property {HeardBy} heardBy
+ */
+
+/**
+ * A gateway: when it last uploaded, and how many uploads it made in each
+ * hour, keyed by the hour's start (epoch ms).
+ * @typedef {{ lastUpload: number, uploads: Record<string, number> }} Gateway
+ */
+
+/**
+ * The store's limits and windows (see DEFAULTS). `positionBounds` null turns
+ * the regional check off.
+ * @typedef {object} StoreOptions
+ * @property {number} retentionDays
+ * @property {number} activeHours
+ * @property {number} gatewayOnlineMinutes
+ * @property {number} routerUpHours
+ * @property {number} dedupeMinutes
+ * @property {number} unseenGraceDays
+ * @property {number} maxNodes
+ * @property {number} maxGateways
+ * @property {number} maxHeardBy
+ * @property {number} maxSeen
+ * @property {number} maxSnapshotNodes
+ * @property {Bounds | null} positionBounds
+ */
+
+/**
+ * What serialize() returns. load() takes it back; fields added in later
+ * versions may be missing from older state.
+ * @typedef {object} SavedState
+ * @property {1} version
+ * @property {number} startedAt
+ * @property {number | null} lastMessageAt
+ * @property {MeshNode[]} nodes
+ * @property {[string, Gateway][]} gateways
+ * @property {SavedHour[]} hours
+ * @property {[string, number[]][]} infraBlocks
+ * @property {[string, number][]} infraLast
+ * @property {[string, number][]} infraSince
+ * @property {[string, number][]} siteSince
+ * @property {[string, number][]} infraFeed
+ * @property {number | null} lastFeedAt
+ */
+
+/**
+ * One upload as the store reads it: the decoded ServiceEnvelope (mesh.mjs).
+ * @typedef {{ packet?: MeshPacket | null, gatewayId?: string }} Upload
+ */
+
+/**
+ * A feeder report's JSON body (an rx or a nodedb report). Every field is
+ * the feeder's claim and is checked before use.
+ * @typedef {{ from?: unknown, via_mqtt?: unknown, snr?: unknown, rssi?: unknown, ts?: unknown, nodes?: unknown }} FeedReport
+ */
+
+/**
+ * The store createStore() returns.
+ * @typedef {ReturnType<typeof createStore>} Store
+ */
+
+/** @type {Readonly<StoreOptions>} */
 export const DEFAULTS = Object.freeze({
   retentionDays: 7,
   activeHours: 24, // a node counts as active if heard this recently
@@ -51,10 +139,16 @@ export const DEFAULTS = Object.freeze({
 });
 
 const FEED_NODES_MAX = 1000; // nodes read from one feeder nodedb report
+/** @type {readonly ('maxNodes' | 'maxGateways' | 'maxHeardBy' | 'maxSeen' | 'maxSnapshotNodes')[]} */
 const CAPS = ['maxNodes', 'maxGateways', 'maxHeardBy', 'maxSeen', 'maxSnapshotNodes'];
 
-/** DEFAULTS overridden by `options`; unusable caps and bounds fall back to the default. */
+/**
+ * DEFAULTS overridden by `options`; unusable caps and bounds fall back to the default.
+ * @param {Partial<StoreOptions>} [options]
+ * @returns {StoreOptions}
+ */
 export function resolveOptions(options = {}) {
+  /** @type {StoreOptions} */
   const opt = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) };
   for (const k of CAPS) {
     if (!Number.isInteger(opt[k]) || opt[k] < 1) opt[k] = DEFAULTS[k];
@@ -63,9 +157,15 @@ export function resolveOptions(options = {}) {
   return opt;
 }
 
+/** @param {string} id */
 const lastByte = (id) => parseInt(id.slice(1), 16) & 0xff;
 
-/** The uploading gateway: the one the topic names, else the envelope's claim; null when neither is a gateway id. */
+/**
+ * The uploading gateway: the one the topic names, else the envelope's claim; null when neither is a gateway id.
+ * @param {Topic} where
+ * @param {Upload} envelope
+ * @returns {string | null}
+ */
 export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where.gateway) || gatewayId(envelope.gatewayId) || null;
 
 /**
@@ -73,42 +173,83 @@ export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where
  * one decoded; null for any other channel or a packet that does not decrypt.
  * Uploads arrive either encrypted or, from gateways with encryption off,
  * already decoded.
+ * @param {Topic} where
+ * @param {MeshPacket} p
+ * @returns {MeshData | null}
  */
 export const publicData = (where, p) => (where.channel === 'LongFast' ? (p.decoded ?? decryptPacket(p, DEFAULT_KEY)) : null);
 
 /**
  * Copy saved [key, value] pairs into `map`, keeping only those `accept(key,
  * value)` allows and storing `revive(value)`. A missing list restores nothing.
+ * @template K, V
+ * @overload
+ * @param {Map<K, V>} map
+ * @param {Iterable<[K, V]> | null | undefined} saved
+ * @param {(key: K, value: V) => boolean} [accept]
+ * @returns {void}
+ */
+/**
+ * @template K, V, R
+ * @overload
+ * @param {Map<K, R>} map
+ * @param {Iterable<[K, V]> | null | undefined} saved
+ * @param {((key: K, value: V) => boolean) | undefined} accept
+ * @param {(value: V) => R} revive
+ * @returns {void}
+ */
+/**
+ * @param {Map<unknown, unknown>} map
+ * @param {Iterable<[unknown, unknown]> | null | undefined} saved
+ * @param {(key: unknown, value: unknown) => boolean} [accept]
+ * @param {(value: unknown) => unknown} [revive]
  */
 export function restoreEntries(map, saved, accept = () => true, revive = (value) => value) {
   for (const [key, value] of saved ?? []) if (accept(key, value)) map.set(key, revive(value));
 }
 
+/**
+ * The status store. `infrastructure` is the infrastructure.json list,
+ * `locations` the raw site-locations.json list (checked here), `root` the
+ * MQTT topic root uploads arrive under, `now` the clock, and `warn` where
+ * problems with the lists are reported.
+ * @param {{ infrastructure?: InfrastructureSite[], locations?: unknown, root?: string, now?: () => number,
+ *   options?: Partial<StoreOptions>, warn?: (message: string) => void }} [config]
+ */
 export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {}, warn = () => {} } = {}) {
   const opt = resolveOptions(options);
+  /** @type {Map<string, InfrastructureSite>} */
   const infra = new Map(infrastructure.map((s) => [s.id.toLowerCase(), s]));
   // Owner-opted-in approximate locations (site-locations.json), already rounded.
   const siteLocations = cleanLocations(locations, { bounds: opt.positionBounds, warn });
   const siteIds = new Set(siteLocations.map((l) => l.id));
   // Sites on either list keep their node and gateway entries: neither prune()
   // nor a full map drops them, so a quiet site reads "down", not "unseen".
+  /** @param {string} id */
   const kept = (id) => infra.has(id) || siteIds.has(id);
 
   // node id -> { id, longName, shortName, role, hw, firstHeard, lastHeard, pos, telemetry,
   //              heardBy: {gw: { at, hops, hopsAt }} } (see links.mjs)
+  /** @type {Map<string, MeshNode>} */
   const nodes = new Map();
   // gateway id -> { lastUpload, uploads: {hourStart: n} }
+  /** @type {Map<string, Gateway>} */
   const gateways = new Map();
   // Packets per hour, each counted once (traffic.mjs).
   const traffic = createTraffic({ maxSeen: opt.maxSeen, dedupeMs: opt.dedupeMinutes * MINUTE });
   // infra id -> Set(blockStart ms) of blocks the node was heard in
+  /** @type {Map<string, Set<number>>} */
   const infraBlocks = new Map();
   // infra id -> last time it was heard in any way (own packet, gateway upload, relay)
+  /** @type {Map<string, number>} */
   const infraLast = new Map();
   // infra id -> last time a LoCoMesh feeder's node heard it over the air. Kept
   // apart from infraLast so the page can say where the evidence came from.
+  /** @type {Map<string, number>} */
   const infraFeed = new Map();
+  /** @type {number | null} */
   let lastFeedAt = null;
+  /** @type {number | null} */
   let lastMessageAt = null;
   let startedAt = now();
   // infra id -> when this collector started tracking the site, so a site that
@@ -120,12 +261,16 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
 
   // last id byte -> Set(ids) of every listed site, known node and known
   // gateway, so a relay byte is resolved without scanning every node
+  /** @type {Map<number, Set<string>>} */
   const byByte = new Map();
+  /** @param {string} id */
   const indexAdd = (id) => {
     const b = lastByte(id);
-    if (!byByte.has(b)) byByte.set(b, new Set());
-    byByte.get(b).add(id);
+    const set = byByte.get(b);
+    if (set) set.add(id);
+    else byByte.set(b, new Set([id]));
   };
+  /** @param {string} id */
   const indexDrop = (id) => {
     if (nodes.has(id) || gateways.has(id) || infra.has(id)) return;
     const b = lastByte(id);
@@ -137,11 +282,22 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // `nodes` and `gateways` are kept in least-recently-heard-first order: an
   // entry is moved to the end each time it is heard (touch), so the first
   // entry that is not a listed site is the one to evict when the map is full.
+  /**
+   * @template V
+   * @param {Map<string, V>} map
+   * @param {string} id
+   * @param {V} value
+   */
   const touch = (map, id, value) => {
     map.delete(id);
     map.set(id, value);
     indexAdd(id);
   };
+  /**
+   * @param {Map<string, unknown>} map
+   * @param {number} max
+   * @param {string} keep
+   */
   const evict = (map, max, keep) => {
     if (map.size <= max) return;
     for (const id of map.keys()) {
@@ -152,6 +308,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   };
 
+  /**
+   * @param {string} id
+   * @param {number} t
+   * @returns {MeshNode}
+   */
   const node = (id, t) => {
     const n = nodes.get(id) ?? { id, longName: null, shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} };
     touch(nodes, id, n);
@@ -160,10 +321,25 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   };
 
   // A position is kept only when it is a real coordinate inside the region.
+  /**
+   * @param {unknown} lat
+   * @param {unknown} lon
+   */
   const validPosition = (lat, lon) => inRegion(lat, lon, opt.positionBounds);
+  /**
+   * @param {MeshNode} n
+   * @param {number | null} lat
+   * @param {number | null} lon
+   * @param {number} t
+   */
   const setPosition = (n, lat, lon, t) => {
-    if (validPosition(lat, lon)) n.pos = { lat: roundPosition(lat), lon: roundPosition(lon), at: t };
+    if (lat !== null && lon !== null && validPosition(lat, lon)) n.pos = { lat: roundPosition(lat), lon: roundPosition(lon), at: t };
   };
+  /**
+   * @param {MeshNode} n
+   * @param {unknown} longName
+   * @param {unknown} shortName
+   */
   const setNames = (n, longName, shortName) => {
     const long = cleanName(longName, NAME_MAX.long);
     const short = cleanName(shortName, NAME_MAX.short);
@@ -171,23 +347,40 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     if (short) n.shortName = short;
   };
   // NodeInfo and map reports both describe the node itself.
+  /**
+   * @param {MeshNode} n
+   * @param {{ longName: string, shortName: string, role: number, hwModel: number }} u
+   */
   const setIdentity = (n, u) => {
     setNames(n, u.longName, u.shortName);
     n.role = roleName(u.role);
     n.hw = hardwareName(u.hwModel);
   };
 
+  /**
+   * @param {string} id
+   * @param {number} t
+   */
   const markBlock = (id, t) => {
-    if (!infraBlocks.has(id)) infraBlocks.set(id, new Set());
-    infraBlocks.get(id).add(blockStart(t));
+    const blocks = infraBlocks.get(id);
+    if (blocks) blocks.add(blockStart(t));
+    else infraBlocks.set(id, new Set([blockStart(t)]));
   };
 
+  /**
+   * @param {string} id
+   * @param {number} t
+   */
   const markInfra = (id, t) => {
     if (!infra.has(id)) return;
     infraLast.set(id, Math.max(infraLast.get(id) ?? 0, t));
     markBlock(id, t);
   };
 
+  /**
+   * @param {string} id
+   * @param {number} t
+   */
   const markFeed = (id, t) => {
     if (!infra.has(id)) return false;
     infraFeed.set(id, Math.max(infraFeed.get(id) ?? 0, t));
@@ -219,22 +412,39 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   //
   // Candidates come from byByte, so the cost is the ids sharing that byte,
   // not every node the collector knows.
+  /**
+   * @param {number} byte
+   * @param {number} t
+   * @param {string | null} gw
+   * @param {string | null} from
+   */
   const relayCandidates = (byte, t, gw, from) => {
     const since = t - opt.activeHours * HOUR;
     const matches = [];
     for (const id of byByte.get(byte) ?? []) {
       if (id === gw || id === from) continue;
-      if (infra.has(id) || nodes.get(id)?.lastHeard >= since || gateways.get(id)?.lastUpload >= since) matches.push(id);
+      if (infra.has(id) || (nodes.get(id)?.lastHeard ?? -Infinity) >= since || (gateways.get(id)?.lastUpload ?? -Infinity) >= since) matches.push(id);
     }
     return matches;
   };
+  /**
+   * @param {number} byte
+   * @param {number} t
+   * @param {string | null} [gw]
+   * @param {string | null} [from]
+   */
   const relayOwner = (byte, t, gw = null, from = null) => {
     const windows = { upMs: opt.routerUpHours * HOUR, activeMs: opt.activeHours * HOUR };
-    const evidenceOf = gw ? (id) => oneHopEvidence(nodes.get(id)?.heardBy?.[gw], t, windows) : null;
+    const evidenceOf = gw ? (/** @type {string} */ id) => oneHopEvidence(nodes.get(id)?.heardBy?.[gw], t, windows) : null;
     const owner = pickRelay(relayCandidates(byte, t, gw, from), evidenceOf);
     return owner && infra.has(owner) ? owner : null;
   };
 
+  /**
+   * @param {MeshNode} n
+   * @param {MeshData} data
+   * @param {number} t
+   */
   function applyData(n, data, t) {
     try {
       if (data.portnum === PORTNUM.NODEINFO_APP) {
@@ -254,6 +464,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
+  /**
+   * @param {MeshNode} n
+   * @param {MeshData | null} data
+   * @param {number} t
+   */
   function applyMapReport(n, data, t) {
     if (data?.portnum !== PORTNUM.MAP_REPORT_APP) return;
     try {
@@ -266,7 +481,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
-  // The gateway uploaded something at `t`.
+  /**
+   * The gateway uploaded something at `t`.
+   * @param {string} gw
+   * @param {number} t
+   */
   function recordUpload(gw, t) {
     const g = gateways.get(gw) ?? { lastUpload: t, uploads: {} };
     touch(gateways, gw, g);
@@ -277,6 +496,12 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     markInfra(gw, t);
   }
 
+  /**
+   * @param {MeshNode} n
+   * @param {string} gw
+   * @param {number | null} hops
+   * @param {number} t
+   */
   function recordLink(n, gw, hops, t) {
     const prev = n.heardBy[gw];
     n.heardBy[gw] = nextLink(prev, hops, t, opt.activeHours * HOUR);
@@ -286,13 +511,24 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // The relay byte names whoever transmitted the copy the gateway heard. A
   // packet that came straight from its sender (0 hops), or whose hop count is
   // unknown (null), has no relay to credit.
+  /**
+   * @param {MeshPacket} p
+   * @param {number | null} hops
+   * @param {number} t
+   * @param {string | null} gw
+   * @param {string} from
+   */
   function creditRelay(p, hops, t, gw, from) {
-    if (p.relayNode === undefined || !(hops > 0)) return;
+    if (p.relayNode === undefined || hops === null || !(hops > 0)) return;
     const owner = relayOwner(p.relayNode & 0xff, t, gw, from);
     if (owner) markInfra(owner, t);
   }
 
-  /** Ingest one MQTT message. Returns what was recorded, for tests and logs. */
+  /**
+   * Ingest one MQTT message. Returns what was recorded, for tests and logs.
+   * @param {string} topic
+   * @param {Upload | null | undefined} envelope
+   */
   function ingest(topic, envelope) {
     const t = now();
     const where = parseTopic(topic, root);
@@ -327,7 +563,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
 
   const retentionMs = () => opt.retentionDays * DAY;
 
-  // One reception reported by a feeder's node.
+  /**
+   * One reception reported by a feeder's node.
+   * @param {FeedReport} msg
+   * @param {number} t
+   */
   function feedRx(msg, t) {
     const from = feedNodeId(msg.from);
     if (!from) return { ignored: true, reason: 'no sender' };
@@ -339,7 +579,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     return { from, credited: markFeed(from, heard) };
   }
 
-  // A feeder node's whole node database: credit the sites it heard directly.
+  /**
+   * A feeder node's whole node database: credit the sites it heard directly.
+   * @param {FeedReport} msg
+   * @param {number} t
+   */
   function feedNodedb(msg, t) {
     const credited = [];
     for (const n of Array.isArray(msg.nodes) ? msg.nodes.slice(0, FEED_NODES_MAX) : []) {
@@ -364,6 +608,8 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * `last_heard`), not by when the report arrives: feeders spool reports while
    * offline and send them later. Feeder reports never add nodes, gateways or packet counts; those stay
    * "heard by gateways". Returns what was credited, for tests and logs.
+   * @param {string} topic
+   * @param {unknown} msg
    */
   function ingestFeed(topic, msg) {
     const t = now();
@@ -374,6 +620,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     return { ignored: true, reason: 'unknown report' };
   }
 
+  /**
+   * @param {number} cutoff
+   * @param {number} linkCutoff
+   */
   function pruneNodes(cutoff, linkCutoff) {
     for (const [id, n] of nodes) {
       if (n.lastHeard < cutoff && !kept(id)) {
@@ -385,6 +635,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
+  /** @param {number} cutoff */
   function pruneGateways(cutoff) {
     for (const [id, g] of gateways) {
       if (g.lastUpload < cutoff && !kept(id)) {
@@ -407,8 +658,13 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
 
   // A listed site is always shown under its configured name: the name a node
   // broadcasts is unauthenticated, so anyone could rename a site on the page.
+  /**
+   * @param {string} id
+   * @returns {string}
+   */
   const label = (id) => infra.get(id)?.name || nodes.get(id)?.longName || id;
 
+  /** @param {number} t */
   function infrastructureRows(t) {
     return [...infra.values()].map((site) => {
       const id = site.id.toLowerCase();
@@ -434,6 +690,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
 
   // Listed routers and gateways at their owner-given, rounded location, drawn
   // even when quiet. A node not in site-locations.json is never placed here.
+  /**
+   * @param {InfrastructureRow[]} infraRows
+   * @param {number} t
+   */
   function locationRows(infraRows, t) {
     const infraById = new Map(infraRows.map((r) => [r.id, r]));
     return siteLocations.map((loc) =>
@@ -453,6 +713,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     );
   }
 
+  /**
+   * @param {MeshNode} n
+   * @param {number} activeSince
+   */
   const nodeRow = (n, activeSince) => ({
     id: n.id,
     name: infra.get(n.id)?.name || n.longName,
@@ -475,7 +739,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const infrastructure = infrastructureRows(t);
     const onlineMs = opt.gatewayOnlineMinutes * MINUTE;
     const gatewaysOnline = [...gateways.values()].filter((g) => t - g.lastUpload <= onlineMs).length;
-    const recentUtil = [...nodes.values()].filter((n) => n.telemetry && t - n.telemetry.at <= 2 * HOUR).map((n) => n.telemetry.channelUtilization);
+    // A node can report NaN utilization, which round1 stores as null; that is
+    // no reading, so it is left out of the median.
+    const recentUtil = [...nodes.values()].flatMap(({ telemetry }) =>
+      telemetry && telemetry.channelUtilization !== null && t - telemetry.at <= 2 * HOUR ? [telemetry.channelUtilization] : [],
+    );
     // Most recently heard first, at most maxSnapshotNodes. When that cuts the
     // list, listed sites stay on it; totals.activeNodes still counts everyone.
     const nodeList = nodesToList(active, opt.maxSnapshotNodes, (id) => infra.has(id)).map((n) => nodeRow(n, activeSince));
@@ -510,7 +778,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     };
   }
 
-  /** Plain-object state for persistence across restarts. */
+  /**
+   * Plain-object state for persistence across restarts.
+   * @returns {SavedState}
+   */
   function serialize() {
     return {
       version: 1,
@@ -533,6 +804,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // again and positions checked again (state saved by an earlier version, or
   // under larger caps, may hold more than is now allowed). Earlier versions
   // could save part of a channel name as a gateway id; those links are dropped.
+  /** @param {MeshNode[] | undefined} saved */
   function restoreNodes(saved) {
     const list = (Array.isArray(saved) ? saved : [])
       .filter((n) => n && typeof n === 'object' && GATEWAY_ID.test(n.id) && Number.isFinite(n.lastHeard))
@@ -546,6 +818,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
+  /** @param {[string, Gateway][] | undefined} saved */
   function restoreGateways(saved) {
     const list = (Array.isArray(saved) ? saved : [])
       .filter((e) => Array.isArray(e) && GATEWAY_ID.test(e[0]) && e[1] && typeof e[1] === 'object' && Number.isFinite(e[1].lastUpload))
@@ -556,10 +829,20 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
+  /** @param {string} id */
   const isListed = (id) => infra.has(id);
+  /**
+   * @param {string} id
+   * @param {number} ms
+   */
   const isListedAt = (id, ms) => infra.has(id) && Number.isFinite(ms);
+  /**
+   * @param {string} id
+   * @param {number} ms
+   */
   const isLocatedAt = (id, ms) => siteIds.has(id) && Number.isFinite(ms);
 
+  /** @param {Partial<SavedState>} state */
   function restoreSiteTimes(state) {
     restoreEntries(infraBlocks, state.infraBlocks, undefined, (list) => new Set(list));
     restoreEntries(infraLast, state.infraLast);
@@ -573,7 +856,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     restoreEntries(infraFeed, state.infraFeed, isListedAt);
   }
 
-  /** Restore what serialize() saved. Returns false, changing nothing, for anything else. */
+  /**
+   * Restore what serialize() saved. Returns false, changing nothing, for anything else.
+   * @param {Partial<SavedState> | null | undefined} state
+   */
   function load(state) {
     if (!state || state.version !== 1) return false;
     startedAt = state.startedAt ?? startedAt;

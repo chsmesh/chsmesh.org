@@ -10,20 +10,29 @@ import crypto from 'node:crypto';
 // Protobuf wire format
 
 /**
+ * One raw field value: a varint as a BigInt, anything else as its bytes.
+ * @typedef {bigint | Buffer} WireValue
+ */
+
+/**
  * Split a protobuf message into its fields. Returns a Map of field number to
  * an array of raw values: varints as BigInt, fixed64/fixed32 and
  * length-delimited fields as Buffers. Throws on malformed input.
+ * @param {Buffer} buf
+ * @returns {Map<number, WireValue[]>}
  */
 export function readFields(buf) {
+  /** @type {Map<number, WireValue[]>} */
   const fields = new Map();
   let pos = 0;
 
+  /** @returns {bigint} */
   const varint = () => {
     let result = 0n;
     let shift = 0n;
     for (;;) {
       if (pos >= buf.length) throw new Error('truncated varint');
-      const byte = buf[pos++];
+      const byte = buf.readUInt8(pos++);
       result |= BigInt(byte & 0x7f) << shift;
       if ((byte & 0x80) === 0) return result;
       shift += 7n;
@@ -31,6 +40,7 @@ export function readFields(buf) {
     }
   };
 
+  /** @param {number} n */
   const take = (n) => {
     if (n < 0 || pos + n > buf.length) throw new Error('truncated field');
     const out = buf.subarray(pos, pos + n);
@@ -49,25 +59,36 @@ export function readFields(buf) {
     else if (wire === 2) value = take(Number(varint()));
     else if (wire === 5) value = take(4);
     else throw new Error(`unsupported wire type ${wire}`);
-    if (!fields.has(field)) fields.set(field, []);
-    fields.get(field).push(value);
+    const values = fields.get(field);
+    if (values) values.push(value);
+    else fields.set(field, [value]);
   }
   return fields;
 }
 
-const last = (fields, n) => {
-  const values = fields.get(n);
-  return values ? values[values.length - 1] : undefined;
-};
+/**
+ * The last value of field `n` (protobuf: the last one wins), if any.
+ * @param {Map<number, WireValue[]>} fields
+ * @param {number} n
+ */
+const last = (fields, n) => fields.get(n)?.at(-1);
 
+/** @param {WireValue | undefined} v */
 const asUint = (v) => (typeof v === 'bigint' ? Number(BigInt.asUintN(32, v)) : undefined);
 // int32 fields are sign-extended to 64 bits on the wire.
+/** @param {WireValue | undefined} v */
 const asInt = (v) => (typeof v === 'bigint' ? Number(BigInt.asIntN(32, v)) : undefined);
+/** @param {WireValue | undefined} v */
 const asBool = (v) => (typeof v === 'bigint' ? v !== 0n : false);
+/** @param {WireValue | undefined} v */
 const asFixed32 = (v) => (Buffer.isBuffer(v) && v.length === 4 ? v.readUInt32LE(0) : undefined);
+/** @param {WireValue | undefined} v */
 const asSfixed32 = (v) => (Buffer.isBuffer(v) && v.length === 4 ? v.readInt32LE(0) : undefined);
+/** @param {WireValue | undefined} v */
 const asFloat = (v) => (Buffer.isBuffer(v) && v.length === 4 ? v.readFloatLE(0) : undefined);
+/** @param {WireValue | undefined} v */
 const asString = (v) => (Buffer.isBuffer(v) ? v.toString('utf8') : undefined);
+/** @param {WireValue | undefined} v */
 const asBytes = (v) => (Buffer.isBuffer(v) ? v : undefined);
 
 // ---------------------------------------------------------------------------
@@ -89,16 +110,55 @@ const ROLES = Object.freeze([
   'TAK', 'CLIENT_HIDDEN', 'LOST_AND_FOUND', 'TAK_TRACKER', 'ROUTER_LATE', 'CLIENT_BASE',
 ]);
 
+/**
+ * @param {number | undefined} n
+ * @returns {string | null}
+ */
 export const roleName = (n) => (n === undefined ? null : ROLES[n] ?? `ROLE_${n}`);
 
 /** The public default channel key ("AQ==" expanded), used by LongFast. */
 export const DEFAULT_KEY = Buffer.from('d4f1bb3a20290759f0bcffabcf4e6901', 'hex');
 
+/**
+ * @param {number} num
+ * @returns {string}
+ */
 export const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 
 // ---------------------------------------------------------------------------
 // Messages
 
+/**
+ * A Data message: the port number says how to read the payload.
+ * @typedef {ReturnType<typeof decodeData>} MeshData
+ */
+
+/**
+ * A MeshPacket. `decoded` is set when the gateway uploaded it unencrypted,
+ * `encrypted` when it did not.
+ * @typedef {object} MeshPacket
+ * @property {number} from
+ * @property {number} to
+ * @property {number} channel
+ * @property {number} id
+ * @property {number | undefined} rxTime
+ * @property {number | undefined} rxSnr
+ * @property {number} hopLimit
+ * @property {boolean} wantAck
+ * @property {number | undefined} rxRssi
+ * @property {boolean} viaMqtt
+ * @property {number} hopStart
+ * @property {number | undefined} relayNode
+ * @property {MeshData | null} decoded
+ * @property {Buffer | null} encrypted
+ */
+
+/**
+ * The MQTT ServiceEnvelope a gateway uploads.
+ * @typedef {ReturnType<typeof decodeServiceEnvelope>} ServiceEnvelope
+ */
+
+/** @param {Buffer} buf */
 function decodeData(buf) {
   const f = readFields(buf);
   return {
@@ -109,8 +169,13 @@ function decodeData(buf) {
   };
 }
 
+/**
+ * @param {Buffer} buf
+ * @returns {MeshPacket}
+ */
 function decodeMeshPacket(buf) {
   const f = readFields(buf);
+  /** @type {MeshPacket} */
   const packet = {
     from: asFixed32(last(f, 1)) ?? 0,
     to: asFixed32(last(f, 2)) ?? 0,
@@ -132,6 +197,7 @@ function decodeMeshPacket(buf) {
   return packet;
 }
 
+/** @param {Buffer} buf */
 export function decodeServiceEnvelope(buf) {
   const f = readFields(buf);
   const packet = asBytes(last(f, 1));
@@ -142,6 +208,7 @@ export function decodeServiceEnvelope(buf) {
   };
 }
 
+/** @param {Buffer} buf */
 export function decodeUser(buf) {
   const f = readFields(buf);
   return {
@@ -153,6 +220,7 @@ export function decodeUser(buf) {
   };
 }
 
+/** @param {Buffer} buf */
 export function decodePosition(buf) {
   const f = readFields(buf);
   const latI = asSfixed32(last(f, 1));
@@ -165,8 +233,22 @@ export function decodePosition(buf) {
   };
 }
 
+/**
+ * Device metrics from a Telemetry message.
+ * @typedef {{ batteryLevel: number | null, voltage: number | null, channelUtilization: number | null,
+ *   airUtilTx: number | null, uptimeSeconds: number | null }} DeviceMetrics
+ */
+
+/**
+ * Local mesh statistics from a Telemetry message.
+ * @typedef {{ channelUtilization: number | null, airUtilTx: number | null, numOnlineNodes: number | null,
+ *   noiseFloor: number | null }} LocalStats
+ */
+
+/** @param {Buffer} buf */
 export function decodeTelemetry(buf) {
   const f = readFields(buf);
+  /** @type {{ time: number | null, device: DeviceMetrics | null, local: LocalStats | null }} */
   const out = { time: asFixed32(last(f, 1)) ?? null, device: null, local: null };
   const device = asBytes(last(f, 2));
   if (device) {
@@ -192,6 +274,7 @@ export function decodeTelemetry(buf) {
   return out;
 }
 
+/** @param {Buffer} buf */
 export function decodeMapReport(buf) {
   const f = readFields(buf);
   const latI = asSfixed32(last(f, 9));
@@ -217,6 +300,9 @@ export function decodeMapReport(buf) {
  * packet id as a little-endian u64 followed by the sender's node number).
  * Returns the decoded Data, or null when the key does not fit: a wrong key
  * yields bytes that fail to parse or carry no plausible port number.
+ * @param {Pick<MeshPacket, 'id' | 'from' | 'encrypted'> | null | undefined} packet
+ * @param {Buffer} [key]
+ * @returns {MeshData | null}
  */
 export function decryptPacket(packet, key = DEFAULT_KEY) {
   if (!packet?.encrypted?.length) return null;
