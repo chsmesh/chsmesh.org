@@ -779,7 +779,7 @@ no registry, so a fork can be hosted the same way.
 
 ```bash
 git clone https://github.com/chsmesh/chsmesh.org.git && cd chsmesh.org
-cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN and the rest
+cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN, TURNSTILE_SECRET and the rest
 scripts/server-update.sh  # build the three images and start them
 ```
 
