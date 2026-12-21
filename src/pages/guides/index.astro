@@ -9,25 +9,25 @@ import { getCollection } from 'astro:content';
 import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy.ts';
 import { getGlobal } from '../../utils/global.ts';
 import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta.ts';
-import { resolveLink } from '../../utils/siteLinks.ts';
+import { resolveHref } from '../../utils/siteLinks.ts';
 import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.ts';
 
 const allGuides = await getCollection('guides');
 const guidesPage = await getGlobal('guides');
 const handbook = await getGlobal('handbook');
 const site = await getGlobal('site');
-const resolveHref = (href: string) => resolveLink(href, site.links);
+const resolve = (href: string) => resolveHref(href, site.links);
 const taxonomy = await getTaxonomyData();
 const guideCategoryTaxonomy = taxonomy.guideCategories;
 const guideCategoryLabels = createLabelMap(guideCategoryTaxonomy);
 
 const emptyCta = {
   ...guidesPage.empty.cta,
-  href: resolveHref(guidesPage.empty.cta.href),
+  href: resolve(guidesPage.empty.cta.href),
 };
 const contributeCta = {
   ...guidesPage.contribute.cta,
-  href: resolveHref(guidesPage.contribute.cta.href),
+  href: resolve(guidesPage.contribute.cta.href),
 };
 
 // Group guides by category

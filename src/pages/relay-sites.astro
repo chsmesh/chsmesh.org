@@ -3,15 +3,15 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
 import { hostFormConfig } from '../utils/formConfigs.ts';
-import { resolveLink } from '../utils/siteLinks.ts';
+import { resolveHref } from '../utils/siteLinks.ts';
 import { getGlobal } from '../utils/global.ts';
 import { getCtaClass, getCtaLinkAttrs, type CtaVariant } from '../utils/cta.ts';
 
 const page = await getGlobal('relay-sites');
 const site = await getGlobal('site');
-const resolveHref = (href: string) => resolveLink(href, site.links);
+const resolve = (href: string) => resolveHref(href, site.links);
 const resolveCtas = (ctas: { label: string; href: string; variant?: CtaVariant }[]) =>
-  ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
+  ctas.map((cta) => ({ ...cta, href: resolve(cta.href) }));
 
 const heroCtas = resolveCtas(page.hero.ctas);
 const contactCtas = resolveCtas(page.contactCta.ctas);

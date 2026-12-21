@@ -3,25 +3,25 @@
 // build instead.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isExternalHref, newTabAttrs, resolveLink, resolveSiteLink } from '../../src/utils/siteLinks.ts';
+import { isExternalHref, newTabAttrs, resolveHref, resolveSiteLink } from '../../src/utils/siteLinks.ts';
 import { getCtaLinkAttrs } from '../../src/utils/cta.ts';
 
 const LINKS = { discord: 'https://discord.gg/example', github: 'https://github.com/chsmesh' };
 
 test('should resolve a known link token', () => {
-  assert.equal(resolveLink('@links.discord', LINKS), 'https://discord.gg/example');
+  assert.equal(resolveHref('@links.discord', LINKS), 'https://discord.gg/example');
 });
 
 test('should fail on a link token that names no link, and say which ones exist', () => {
-  assert.throws(() => resolveLink('@links.discrod', LINKS), /Unknown link "@links\.discrod".*@links\.discord, @links\.github/);
-  assert.throws(() => resolveLink('@links.discord'), /Unknown link "@links\.discord".*has no links/);
-  assert.throws(() => resolveLink('@links.', LINKS), /Unknown link/);
+  assert.throws(() => resolveHref('@links.discrod', LINKS), /Unknown link "@links\.discrod".*@links\.discord, @links\.github/);
+  assert.throws(() => resolveHref('@links.discord'), /Unknown link "@links\.discord".*has no links/);
+  assert.throws(() => resolveHref('@links.', LINKS), /Unknown link/);
 });
 
 test('should leave other hrefs to the trailing-slash rule', () => {
-  assert.equal(resolveLink('/about', LINKS), '/about/');
-  assert.equal(resolveLink('https://example.com/a', LINKS), 'https://example.com/a');
-  assert.equal(resolveLink('', LINKS), '');
+  assert.equal(resolveHref('/about', LINKS), '/about/');
+  assert.equal(resolveHref('https://example.com/a', LINKS), 'https://example.com/a');
+  assert.equal(resolveHref('', LINKS), '');
 });
 
 test('should open a link to another website in a new tab unless the editor said otherwise', () => {
