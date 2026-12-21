@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from './mqtt.mjs';
 import { decodeServiceEnvelope } from './mesh.mjs';
 import { createStore, DEFAULTS } from './store.mjs';
-import { parseBounds, cleanNodeId } from './sanitize.mjs';
+import { parseBounds, cleanNodeId, cleanName, NAME_MAX } from './sanitize.mjs';
 import { MINUTE } from './time.mjs';
 
 /** @import { InfrastructureSite, Store } from './store.mjs' */
@@ -153,22 +153,36 @@ function readSiteList(file, key, consequence, log) {
 
 /**
  * The listed infrastructure sites from infrastructure.json. An entry without a
- * valid node id is skipped with a warning; the rest still load. Missing or
- * unreadable means none.
+ * valid node id is skipped with a warning; the rest still load. Its name, area
+ * and role are published as they are cleaned here (cleanName: a string,
+ * control and bidi characters removed, trimmed, at most NAME_MAX.long
+ * characters); one that is not usable is left out with a warning and the site
+ * is kept. Nothing else in an entry is kept. Missing or unreadable means none.
  * @param {Pick<Console, 'warn'>} [log]
  * @param {string} [file]
  * @returns {InfrastructureSite[]}
  */
 export function loadInfrastructure(log = globalThis.console, file = path.join(here, 'infrastructure.json')) {
-  return readSiteList(file, 'sites', 'no infrastructure will be listed', log).filter(
-    /** @returns {s is InfrastructureSite} */
-    (s) => {
-      const id = /** @type {{ id?: unknown } | null} */ (s)?.id;
-      if (cleanNodeId(id)) return true;
+  /** @type {InfrastructureSite[]} */
+  const sites = [];
+  for (const entry of readSiteList(file, 'sites', 'no infrastructure will be listed', log)) {
+    const raw = /** @type {Record<string, unknown> | null} */ (entry);
+    const id = raw?.id;
+    if (typeof id !== 'string' || !cleanNodeId(id)) {
       log.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
-      return false;
-    },
-  );
+      continue;
+    }
+    /** @type {InfrastructureSite} */
+    const site = { id };
+    for (const key of /** @type {const} */ (['name', 'area', 'role'])) {
+      if (raw?.[key] === undefined || raw[key] === null) continue;
+      const value = cleanName(raw[key], NAME_MAX.long);
+      if (value) site[key] = value;
+      else log.warn(`infrastructure.json: ${id} has an unusable ${key}; it is left out.`);
+    }
+    sites.push(site);
+  }
+  return sites;
 }
 
 /**

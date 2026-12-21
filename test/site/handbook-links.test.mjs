@@ -12,7 +12,7 @@ function handbook(linksInA) {
   const chapterA = h(document, 'section', { id: 'guide-a', class: 'handbook-chapter' }, h(document, 'div', { class: 'prose' }, h(document, 'h2', { id: 'overview' }, 'Overview'), ...links));
   const chapterB = h(document, 'section', { id: 'guide-b', class: 'handbook-chapter' }, h(document, 'div', { class: 'prose' }, h(document, 'h2', { id: 'setup' }, 'Setup')));
   document.body.append(h(document, 'article', { class: 'handbook' }, chapterA, chapterB));
-  setUpHandbookLinks({ root: document });
+  setUpHandbookLinks({ win: { document } });
   return links.map((link) => link.getAttribute('href'));
 }
 

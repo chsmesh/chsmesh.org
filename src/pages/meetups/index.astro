@@ -3,13 +3,12 @@ import Layout from '../../layouts/Layout.astro';
 import Hero from '../../components/Hero.astro';
 import MeetupCard from '../../components/MeetupCard.astro';
 import Modal from '../../components/Modal.astro';
-import ExternalLinkIcon from '../../components/ExternalLinkIcon.astro';
+import CtaLink from '../../components/CtaLink.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
 import { meetupFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
-import { isExternalHref, resolveHref } from '../../utils/siteLinks.ts';
+import { resolveHref } from '../../utils/siteLinks.ts';
 import { getGlobal } from '../../utils/global.ts';
-import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta.ts';
 import { isPastMeetup } from '../../utils/meetupDates.ts';
 
 const allMeetups = await getCollection('meetups');
@@ -74,10 +73,7 @@ const pastMeetups = allMeetups
           </svg>
           <h2 class="heading-md text-xl font-semibold mb-2">{meetupsPage.empty.heading}</h2>
           <p class="text-neutral-600 mb-4">{meetupsPage.empty.body}</p>
-          <a href={emptyCta.href} {...getCtaLinkAttrs(emptyCta.href)} class={getCtaClass(emptyCta.variant)}>
-            {emptyCta.label}
-            {isExternalHref(emptyCta.href) && <ExternalLinkIcon class="w-4 h-4 ml-2" />}
-          </a>
+          <CtaLink href={emptyCta.href} label={emptyCta.label} variant={emptyCta.variant} />
         </div>
       </div>
 
@@ -100,13 +96,7 @@ const pastMeetups = allMeetups
     <div class="container-narrow text-center">
       <h2 class="text-2xl font-semibold mb-2">{meetupsPage.host.heading}</h2>
       <p class="text-neutral-600 mb-6">{meetupsPage.host.body}</p>
-      <a
-        href={hostCta.href}
-        {...getCtaLinkAttrs(hostCta.href)}
-        class={getCtaClass(hostCta.variant)}
-      >
-        {hostCta.label}
-      </a>
+      <CtaLink href={hostCta.href} label={hostCta.label} variant={hostCta.variant} />
     </div>
   </section>
 
