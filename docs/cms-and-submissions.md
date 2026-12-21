@@ -247,7 +247,7 @@ Runtime values are read by the submissions service when it starts.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. When `GITHUB_TOKEN` is set the service refuses to start without it, and it refuses to start with a value that is not an origin (a path or a missing scheme). |
+| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. The service refuses to start with a value that is not an origin (a path or a missing scheme), token or not. When `GITHUB_TOKEN` is set it also refuses to start without one. |
 | `GITHUB_TOKEN` | Yes | Token the service uses to open pull requests. See [GitHub setup](#github-setup). |
 | `GITHUB_REPO` | No | Defaults to `chsmesh/chsmesh.org`. |
 | `GITHUB_BASE_BRANCH` | No | Defaults to `main`. |
