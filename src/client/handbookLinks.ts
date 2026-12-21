@@ -5,10 +5,6 @@
 // alone.
 import { handbookAnchor } from '../utils/downloads.ts';
 
-export interface HandbookLinksOptions {
-  root?: Document;
-}
-
 /** A URL fragment decoded, or null when it is malformed ("%E0%A4%A"). */
 function decodeFragment(fragment: string): string | null {
   try {
@@ -18,7 +14,8 @@ function decodeFragment(fragment: string): string | null {
   }
 }
 
-export function setUpHandbookLinks({ root = document }: HandbookLinksOptions = {}): void {
+export function setUpHandbookLinks({ win = window }: { win?: Window } = {}): void {
+  const root = win.document;
   // Every guide brings its own heading ids, and several share "overview" or
   // "next-steps". Prefix them with the chapter's id so each is unique, and
   // keep a guide's links to its own sections pointing at them.
