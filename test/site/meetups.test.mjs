@@ -17,6 +17,7 @@ import {
   isUpcomingMeetup,
   meetupEndsAt,
   parseMeetupDate,
+  splitMeetupsByTime,
 } from '../../src/utils/meetupDates.ts';
 import { meetupHasEnded, nextMeetupEnd } from '../../src/client/meetupStatus.ts';
 
@@ -168,4 +169,28 @@ test('should wait for the next meetup on the page to end', () => {
   assert.equal(nextMeetupEnd(['2026-05-10T00:00:00Z', '2026-05-16T01:00:00Z', '2026-05-15T23:00:00Z', undefined, 'soon'], now), 60 * 60 * 1000);
   assert.equal(nextMeetupEnd(['2026-05-10T00:00:00Z'], now), null);
   assert.equal(nextMeetupEnd([], now), null);
+});
+
+test('should list upcoming meetups soonest first and past ones most recent first', () => {
+  const entry = (id, date, endDate) => ({ id, data: meetup(date, endDate) });
+  const meetups = [
+    entry('later', '2026-06-20T18:00'),
+    entry('old', '2026-03-01T18:00'),
+    entry('b-soon', '2026-06-01T18:00'),
+    entry('a-soon', '2026-06-01T18:00'),
+    entry('running', '2026-05-15T12:00', '2026-05-15T20:00'),
+    entry('recent', '2026-05-01T18:00'),
+    entry('just-ended', '2026-05-15T09:00', '2026-05-15T11:00'),
+  ];
+  // Noon, May 15 in Charleston: 'running' has started but not ended, and
+  // 'just-ended' ends at 11:00 Charleston time.
+  const nowMs = Date.parse('2026-05-15T16:00:00Z');
+  const { upcoming, past } = splitMeetupsByTime(meetups, nowMs);
+  assert.deepEqual(upcoming.map((m) => m.id), ['running', 'a-soon', 'b-soon', 'later']);
+  assert.deepEqual(past.map((m) => m.id), ['just-ended', 'recent', 'old']);
+
+  // A meetup whose end is exactly now is past, as isPastMeetup decides.
+  const atEnd = splitMeetupsByTime([entry('edge', '2026-05-15T09:00', '2026-05-15T12:00')], nowMs);
+  assert.deepEqual([atEnd.upcoming.length, atEnd.past.map((m) => m.id)], [0, ['edge']]);
+  assert.deepEqual(meetups[0].id, 'later', 'the input is not reordered');
 });
