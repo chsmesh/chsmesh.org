@@ -3,24 +3,31 @@
 // them through an injected fetch.
 
 import { SPECS } from './specs.mjs';
-import { pullRequestLabels } from './pull-request.mjs';
+import { CMS_STATUS_LABEL } from './pull-request.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
-import { errorMessage } from './util.mjs';
+import { errorMessage, truncate } from './util.mjs';
 
-/** @import { Kind } from './specs.mjs' */
+/** @import { ContactKind, ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
 
 /**
  * What the moderators are told about a content submission. `title` and
  * `email` are the submitter's text and are escaped before posting.
  * `prUrl` is null when GitHub's answer did not include it.
- * @typedef {{ kind: Kind, title: unknown, email: unknown, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
+ * @typedef {{ kind: ContentKind, title: unknown, email: unknown, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
  */
 
 /**
  * What the moderators are told about a contact-only offer: everything the
  * submitter sent. `suspect` marks an offer that tripped the honeypot.
- * @typedef {{ kind: Kind, data: SubmissionData, suspect?: boolean }} ContactNoticeInput
+ * @typedef {{ kind: ContactKind, data: SubmissionData, suspect?: boolean }} ContactNoticeInput
+ */
+
+/**
+ * The webhook body: one embed, and no mentions. Discord refuses the whole
+ * message when a field value is empty or not a string.
+ * @typedef {{ name: string, value: string }} EmbedField
+ * @typedef {{ allowed_mentions: { parse: [] }, embeds: [{ title: string, url?: string, fields: EmbedField[] }] }} WebhookBody
  */
 
 // A contact-only offer's webhook call gives up sooner than other upstream
@@ -32,18 +39,23 @@ const CONTACT_TIMEOUT_MS = 10_000;
 const DISCORD_FIELD_MAX = 1024;
 const DISCORD_TITLE_MAX = 256;
 
-// Embed field values render Discord markdown. Escape it so submitter text
-// shows as typed and cannot pose as a masked link ("[Verify](https://evil)").
+const NO_PR_URL = 'GitHub did not return the pull request URL; look for it among the open pull requests.';
+
 /**
+ * Submitter text for an embed, at most `max` characters. Embed text renders
+ * Discord markdown, so it is escaped to show as typed and so it cannot pose
+ * as a masked link ("[Verify](https://evil)"). A cut never ends on half an
+ * escape or half a surrogate pair.
  * @param {unknown} value
  * @param {number} [max]
  * @returns {string}
  */
 function discordText(value, max = DISCORD_FIELD_MAX) {
-  const escaped = String(value).replace(/[\\`*_~|[\]()<>]/g, '\\$&');
-  if (escaped.length <= max) return escaped;
-  // Do not end on half an escape or half a surrogate pair.
-  return `${escaped.slice(0, max - 1).replace(/(\\|[\uD800-\uDBFF])$/, '')}…`;
+  const cut = truncate(String(value).replace(/[\\`*_~|[\]()<>]/g, '\\$&'), max);
+  // Escapes come in pairs, so an odd run of backslashes before the ellipsis
+  // ends in half of one.
+  const backslashes = /\\*(?=…$)/.exec(cut)?.[0].length ?? 0;
+  return backslashes % 2 ? `${cut.slice(0, -2)}…` : cut;
 }
 
 /**
@@ -51,6 +63,7 @@ function discordText(value, max = DISCORD_FIELD_MAX) {
  * request. The title and email are the submitter's text, so they are escaped
  * and can never mention anyone.
  * @param {SubmissionNoticeInput} notice
+ * @returns {WebhookBody}
  */
 export function submissionNotice({ kind, title, email, prUrl, labelled }) {
   const prefix = `New ${SPECS[kind].label.toLowerCase()} submission: `;
@@ -59,13 +72,11 @@ export function submissionNotice({ kind, title, email, prUrl, labelled }) {
     embeds: [
       {
         title: `${prefix}${discordText(title, DISCORD_TITLE_MAX - prefix.length)}`,
-        url: prUrl,
+        ...(prUrl ? { url: prUrl } : {}),
         fields: [
-          { name: 'Pull request', value: prUrl },
+          { name: 'Pull request', value: prUrl ?? NO_PR_URL },
           { name: 'Submitter email', value: discordText(email) },
-          ...(labelled
-            ? []
-            : [{ name: 'Not in the CMS', value: `Labelling failed. Add the \`${pullRequestLabels(kind)[0]}\` label on GitHub to show it under In review.` }]),
+          ...(labelled ? [] : [{ name: 'Not in the CMS', value: `Labelling failed. Add the \`${CMS_STATUS_LABEL}\` label on GitHub to show it under In review.` }]),
         ],
       },
     ],
@@ -79,18 +90,18 @@ export function submissionNotice({ kind, title, email, prUrl, labelled }) {
  * `suspect` marks an offer that tripped the honeypot. Unlike content
  * submissions it is still delivered, flagged, because nothing else records it.
  * @param {ContactNoticeInput} notice
+ * @returns {WebhookBody}
  */
 export function contactNotice({ kind, data, suspect = false }) {
   const spec = SPECS[kind];
-  if (!spec?.contactOnly) throw new Error(`${kind} is not a contact-only kind`);
-  const fields = Object.entries(spec.contactLabels ?? {})
+  const fields = Object.entries(spec.contactLabels)
     .filter(([key]) => data[key] !== undefined)
     .map(([key, name]) => ({ name, value: discordText(data[key]) }));
-  const title = `${suspect ? 'Possible spam - ' : ''}${spec.label}: ${discordText(data.area)}`;
+  const prefix = `${suspect ? 'Possible spam - ' : ''}${spec.label}: `;
   return {
     // Submitter text must never ping anyone in the moderators' channel.
     allowed_mentions: { parse: [] },
-    embeds: [{ title: title.slice(0, DISCORD_TITLE_MAX), fields }],
+    embeds: [{ title: `${prefix}${discordText(data.area, DISCORD_TITLE_MAX - prefix.length)}`, fields }],
   };
 }
 
@@ -99,7 +110,7 @@ export function contactNotice({ kind, data, suspect = false }) {
  */
 export function createDiscordNotifier({ webhookUrl, fetch, log }) {
   /**
-   * @param {object} body
+   * @param {WebhookBody} body
    * @param {number} timeoutMs
    */
   const post = (body, timeoutMs) =>
@@ -130,9 +141,10 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
       }
     },
 
-    // Contact-only kinds have no pull request to fall back on: the Discord
-    // message is the only record, so a failed delivery must fail the request.
     /**
+     * Forward a contact-only offer. Contact-only kinds have no pull request to
+     * fall back on: the Discord message is the only record, so a failed
+     * delivery rejects and fails the request.
      * @param {ContactNoticeInput} notice
      * @returns {Promise<void>}
      */

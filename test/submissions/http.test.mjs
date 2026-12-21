@@ -295,6 +295,42 @@ test('a pull request GitHub opened without saying its number still counts, and i
   assert.equal(svc.made('POST', '/labels').length, 0, 'no number, nothing to label');
 });
 
+test('a pull request GitHub opened without its URL is still announced, in a notice Discord accepts', async (t) => {
+  // Discord refuses an embed whose url or field value is null, which would
+  // lose the only notice the moderators get.
+  const svc = await service(t, { routes: { [`POST ${API}/pulls`]: () => json({ number: 7 }, 201) } });
+  assert.equal((await svc.submit('guide', GUIDE)).status, 200);
+  const [embed] = svc.made('POST', DISCORD)[0].body.embeds;
+  assert.equal('url' in embed, false, 'no url rather than a null one');
+  for (const field of embed.fields) assert.ok(typeof field.value === 'string' && field.value !== '', `${field.name} has text`);
+  assert.match(embed.fields.find((field) => field.name === 'Pull request').value, /did not return/);
+});
+
+test('a GitHub call that times out or answers garbage is answered 502 and logged with the call that failed', async (t) => {
+  let answer;
+  const svc = await service(t, { routes: { [`GET ${API}/pulls?`]: () => answer() } });
+  const failures = [
+    [
+      () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      },
+      /The operation was aborted due to timeout/,
+    ],
+    [() => new Response('<html>', { status: 200 }), /JSON/],
+  ];
+  for (const [respond, reason] of failures) {
+    answer = respond;
+    for (let i = 0; i < 3; i++) {
+      const res = await svc.submit('guide', GUIDE);
+      assert.equal(res.status, 502, 'never 429: an upstream failure hands the slot back');
+      assert.deepEqual(res.json, { ok: false, error: 'could not record the submission, please try again later' });
+    }
+    const logged = svc.logs.filter((line) => line.startsWith('error: Submission failed (guide): GitHub GET /repos/owner/site/pulls?'));
+    assert.ok(logged.some((line) => / failed: /.test(line) && reason.test(line)), svc.logs.join('\n'));
+  }
+  assert.equal(svc.made('POST', '/pulls').length, 0);
+});
+
 test('labelling is retried once, and a pull request that stays unlabelled is still a success', async (t) => {
   let attempts = 0;
   const svc = await service(t, { routes: { [`POST ${API}/issues/7/labels`]: () => (++attempts === 1 ? json({}, 500) : json([])) } });
@@ -581,13 +617,6 @@ test('Turnstile: the token is checked with Cloudflare for this site and this for
     ['a failed check', () => json({ success: false, 'error-codes': ['timeout-or-duplicate'] })],
     ['a token for another site', () => json({ ...verdict, hostname: 'evil.example' })],
     ['a token for another form', () => json({ ...verdict, action: 'submit-meetup' })],
-    ['an answer that is not JSON', () => new Response('<html>', { status: 502 })],
-    [
-      'an unreachable Cloudflare',
-      () => {
-        throw new Error('connect ETIMEDOUT');
-      },
-    ],
   ];
   const pulls = svc.made('POST', '/pulls').length;
   for (const [what, respond] of refusals) {
@@ -604,6 +633,29 @@ test('Turnstile: the token is checked with Cloudflare for this site and this for
   assert.equal(svc.made('POST', SITEVERIFY).length, asked);
   assert.equal(svc.made('POST', '/pulls').length, pulls, 'nothing was published for a refused check');
   assert.ok(svc.logs.some((line) => /Turnstile: rejected \(guide\).*hostname mismatch/.test(line)));
+
+  // Cloudflare itself failing is an outage on our side, answered like a
+  // GitHub or Discord outage, not as a bad token the visitor should retry.
+  const outages = [
+    ['an answer that is not JSON', () => new Response('<html>', { status: 200 })],
+    ['an error status', () => json({ success: false, 'error-codes': ['internal-error'] }, 500)],
+    [
+      'an unreachable Cloudflare',
+      () => {
+        throw new Error('connect ETIMEDOUT');
+      },
+    ],
+  ];
+  for (const [what, respond] of outages) {
+    answer = respond;
+    for (let i = 0; i < 6; i++) {
+      const res = await svc.submit('guide', { ...GUIDE, turnstileToken: 'token' }, { 'x-real-ip': '203.0.113.77' });
+      assert.equal(res.status, 502, `${what}, and never 429: the slot is handed back`);
+      assert.deepEqual(res.json, { ok: false, error: 'could not reach the verification service, please try again later' }, what);
+    }
+  }
+  assert.equal(svc.made('POST', '/pulls').length, pulls, 'nothing was published during an outage');
+  assert.ok(svc.logs.some((line) => line.startsWith('error: Turnstile: siteverify request failed')));
 
   // Host offers are checked the same way, with their own action.
   answer = () => json({ ...verdict, action: 'submit-host' });
@@ -722,6 +774,12 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   res = await callback();
   assert.equal(res.status, 200);
   assert.match(JSON.parse(handshake(res.text)['data-payload']).error, /token exchange failed: getaddrinfo ENOTFOUND/);
+
+  // Each failure reaches the operator's log too, without the code or a secret.
+  assert.ok(svc.logs.includes('warn: CMS sign-in failed: The code "passed" is <b>incorrect</b> & expired.'), svc.logs.join('\n'));
+  assert.ok(svc.logs.includes('warn: CMS sign-in failed: access_denied'));
+  assert.ok(svc.logs.some((line) => line.startsWith('error: CMS sign-in failed: token exchange failed: getaddrinfo ENOTFOUND')));
+  assert.ok(svc.logs.every((line) => !line.includes('client-secret') && !line.includes('code=c')));
 });
 
 test('a token response of the wrong shape is a failed sign-in, never a token', async (t) => {

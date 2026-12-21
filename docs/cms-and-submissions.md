@@ -395,7 +395,7 @@ Submission responses:
 | `413` | The body is over the limit: 64 KB, or 13 MB for a build. |
 | `429` | Rate limited. |
 | `503` | The service has no `GITHUB_TOKEN` (for a host offer: no `DISCORD_WEBHOOK_URL`). |
-| `502` | GitHub or the network failed while opening the pull request (for a host offer: the Discord webhook failed). |
+| `502` | GitHub or the network failed while opening the pull request (for a host offer: the Discord webhook failed), or Cloudflare's Turnstile check could not be reached (`error` is `could not reach the verification service, please try again later`). |
 
 ### Troubleshooting
 
@@ -403,6 +403,7 @@ Submission responses:
 | --- | --- |
 | CMS sign-in says `unknown site <host>` | The CMS was opened on a hostname other than `SITE_ORIGIN`'s. Open it at exactly that host. |
 | GitHub says the `redirect_uri` is not associated with this application | The OAuth App's callback URL is not `<SITE_ORIGIN>/api/auth/callback`. Fix it in the app settings; no restart needed. |
+| CMS sign-in window says `Sign-in failed` | The service log has the same reason on a `CMS sign-in failed:` line: GitHub's answer (after a rotated `GITHUB_OAUTH_CLIENT_SECRET`: `The client_id and/or client_secret passed are incorrect.`) or why GitHub could not be reached. |
 | CMS sign-in returns 503 | `GITHUB_OAUTH_CLIENT_ID` or `GITHUB_OAUTH_CLIENT_SECRET` is empty. |
 | Forms fail and `/api/` returns 502 | nginx cannot reach the service. Check that the `submissions` container is running and healthy. |
 | Form says verification failed | Turnstile rejected the token. The service log names the reason. A hostname mismatch means the widget's hostnames do not include this site. |

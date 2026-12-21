@@ -3,20 +3,22 @@
 // a pull request (content kinds) or forwards the offer to Discord
 // (contact-only kinds).
 
-import { KINDS, CONTACT_KINDS, SPECS, isKind, trippedHoneypot } from './specs.mjs';
+import { SPECS, isContactKind, isKind, trippedHoneypot } from './specs.mjs';
 import { validate } from './validate.mjs';
 import { createRateLimiter, rateLimitKey } from './rate-limit.mjs';
-import { errorMessage, errorStatus, isPlainObject } from './util.mjs';
-import { clientIp, readJson, send } from './http.mjs';
+import { errorMessage, isPlainObject } from './util.mjs';
+import { RequestBodyError, clientIp, readJson, sendJson } from './http.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
-/** @import { Kind } from './specs.mjs' */
+/** @import { ContactKind, ContentKind, Kind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
+/** @import { TurnstileOutcome } from './turnstile.mjs' */
 
 /**
- * Answer the request with `status` and `body`, handing the visitor's rate
- * limit slot back first.
- * @typedef {(status: number, body: object) => void} Refuse
+ * Hand the visitor's rate limit slot back, then answer the request with
+ * `status` and `body`. Every refusal after the slot is taken goes through
+ * this; the slot is handed back at most once however often it is called.
+ * @typedef {(status: number, body: object) => void} RefundAndSend
  */
 
 // Request body cap for every kind that does not set its own `maxBodyBytes`
@@ -33,6 +35,7 @@ const GLOBAL_LIMIT = { windowMs: HOUR_MS, max: 20 };
 const MAX_OPEN_SUBMISSIONS = 25;
 
 const UNAVAILABLE = 'submissions are temporarily unavailable';
+const VERIFICATION_UNAVAILABLE = 'could not reach the verification service, please try again later';
 
 /**
  * The body of every 400: `error` says in one line what is wrong, and
@@ -46,16 +49,16 @@ const badRequest = (error, errors = []) => ({ ok: false, error, errors });
 const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
- * Build the submit route handler.
+ * Build the submit route handler. The settings are readConfig()'s.
  *
- * @param {{ siteOrigin: string, githubToken: string, discordWebhookUrl: string }} config
- * @param {{ github: ReturnType<typeof import('./github.mjs').createGitHub>,
+ * @param {{ siteOrigin: string, githubToken: string, discordWebhookUrl: string,
+ *   github: ReturnType<typeof import('./github.mjs').createGitHub>,
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
- *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<boolean>,
- *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} deps
+ *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<TurnstileOutcome>,
+ *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} options
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
-export function createSubmitHandler(config, { github, discord, verifyTurnstile, log, now }) {
+export function createSubmitHandler({ siteOrigin, githubToken, discordWebhookUrl, github, discord, verifyTurnstile, log, now }) {
   const clientLimiter = createRateLimiter({ ...CLIENT_LIMIT, now });
   const globalLimiter = createRateLimiter({ ...GLOBAL_LIMIT, now });
   const sweeper = setInterval(() => {
@@ -68,77 +71,82 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
   // simultaneous submissions count each other toward the cap.
   let opening = 0;
 
-  // Why the request cannot be a submission at all, as the arguments for
-  // send() after `res`, or null when it may go on.
   /**
+   * Why the request cannot be a submission at all, as the arguments for
+   * sendJson() after `res`, or null when it may go on. Checked before a rate
+   * limit slot is taken.
    * @param {IncomingMessage} req
    * @param {Kind} kind
-   * @param {boolean} contactOnly
    * @returns {[status: number, body: object, headers?: Record<string, string>] | null}
    */
-  function refusal(req, kind, contactOnly) {
-    if (!contactOnly && !KINDS.includes(kind)) return [404, { ok: false, error: 'unknown submission kind' }];
+  function preflightError(req, kind) {
     if (req.method !== 'POST') return [405, { ok: false, error: 'method not allowed' }, { allow: 'POST' }];
     const origin = req.headers.origin;
-    if (config.siteOrigin && origin && origin !== config.siteOrigin) return [403, { ok: false, error: 'cross-origin submissions are not accepted' }];
-    if (contactOnly ? !config.discordWebhookUrl : !config.githubToken) return [503, { ok: false, error: UNAVAILABLE }];
+    if (siteOrigin && origin && origin !== siteOrigin) return [403, { ok: false, error: 'cross-origin submissions are not accepted' }];
+    if (isContactKind(kind) ? !discordWebhookUrl : !githubToken) return [503, { ok: false, error: UNAVAILABLE }];
     return null;
   }
 
   /**
    * @param {ServerResponse} res
-   * @param {Kind} kind
+   * @param {ContactKind} kind
    * @param {SubmissionData} data
-   * @param {{ suspect: boolean, refuse: Refuse }} options
+   * @param {{ suspect: boolean, refundAndSend: RefundAndSend }} options
    */
-  async function forwardContact(res, kind, data, { suspect, refuse }) {
+  async function forwardContact(res, kind, data, { suspect, refundAndSend }) {
     try {
       await discord.notifyContact({ kind, data, suspect });
       // The offer's details stay out of the logs; Discord has them.
       log.log(`Forwarded ${kind} offer to the moderators' channel`);
-      return send(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true });
     } catch (error) {
       log.error(`Could not forward ${kind} offer: ${errorMessage(error)}`);
-      return refuse(502, { ok: false, error: NOT_RECORDED });
+      return refundAndSend(502, { ok: false, error: NOT_RECORDED });
     }
   }
 
   /**
    * @param {ServerResponse} res
-   * @param {Kind} kind
+   * @param {ContentKind} kind
    * @param {{ data: SubmissionData, notes: string[] }} submission
-   * @param {() => void} refundClient hands the visitor's rate limit slot back
+   * @param {{ refundAndSend: RefundAndSend }} options
    */
-  async function openSubmission(res, kind, { data, notes }, refundClient) {
+  async function openSubmission(res, kind, { data, notes }, { refundAndSend }) {
     const refundGlobal = globalLimiter.take('pr');
     if (!refundGlobal) {
       log.warn(`Refused ${kind} submission: ${GLOBAL_LIMIT.max} pull requests already opened this hour`);
-      refundClient();
-      return send(res, 503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
+      return refundAndSend(503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
     }
+    /**
+     * Refuse without having published anything: neither the visitor nor the
+     * hourly total pays.
+     * @type {RefundAndSend}
+     */
+    const refundAllAndSend = (status, body) => {
+      refundGlobal();
+      refundAndSend(status, body);
+    };
     opening += 1;
-    let opened = false;
     try {
-      if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
-        log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
-        return send(res, 503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
+      let pr;
+      try {
+        if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
+          log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
+          return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
+        }
+        pr = await github.openPullRequest(kind, data, { notes, hasContact: Boolean(discordWebhookUrl) });
+      } catch (error) {
+        // Logged for the operator; the visitor gets a generic 502.
+        log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
+        return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
       }
-      const pr = await github.openPullRequest(kind, data, notes);
-      opened = true;
+      // The pull request is public now, so the submission counts against
+      // both limits whatever happens next. notifySubmission never rejects.
       const notified = await discord.notifySubmission({ kind, title: pr.title, email: data.submitterEmail, prUrl: pr.url, labelled: pr.labelled });
       if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${data.submitterEmail}`);
-      return send(res, 200, { ok: true, pullRequest: pr.url });
-    } catch (error) {
-      // Logged for the operator; the visitor gets a generic 502.
-      log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
-      if (!res.headersSent) send(res, 502, { ok: false, error: NOT_RECORDED });
+      return sendJson(res, 200, { ok: true, pullRequest: pr.url });
     } finally {
       opening -= 1;
-      // Nothing was published: neither the visitor nor the hourly total pays.
-      if (!opened) {
-        refundClient();
-        refundGlobal();
-      }
     }
   }
 
@@ -148,10 +156,9 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
    * @param {string | undefined} kind the last segment of the path
    */
   async function handle(req, res, kind) {
-    if (!isKind(kind)) return send(res, 404, { ok: false, error: 'unknown submission kind' });
-    const contactOnly = CONTACT_KINDS.includes(kind);
-    const refused = refusal(req, kind, contactOnly);
-    if (refused) return send(res, ...refused);
+    if (!isKind(kind)) return sendJson(res, 404, { ok: false, error: 'unknown submission kind' });
+    const preflight = preflightError(req, kind);
+    if (preflight) return sendJson(res, ...preflight);
 
     const ip = clientIp(req);
     const limitKey = `${kind}:${rateLimitKey(ip)}`;
@@ -160,43 +167,47 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     // a typo, a failed check or an outage on our side does not cost a real
     // visitor one of their submissions. nginx bounds the attempts.
     const refundClient = clientLimiter.take(limitKey);
-    if (!refundClient) return send(res, 429, { ok: false, error: 'too many submissions, try again later' });
-    /** @type {Refuse} */
-    const refuse = (status, body) => {
+    if (!refundClient) return sendJson(res, 429, { ok: false, error: 'too many submissions, try again later' });
+    /** @type {RefundAndSend} */
+    const refundAndSend = (status, body) => {
       refundClient();
-      return send(res, status, body);
+      sendJson(res, status, body);
     };
 
     let payload;
     try {
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
-      const status = errorStatus(error) ?? 400;
-      return refuse(status, status === 400 ? badRequest(errorMessage(error)) : { ok: false, error: errorMessage(error) });
+      // readJson rejects with a RequestBodyError, whose status and message
+      // are meant for the client.
+      const { status, message } = error instanceof RequestBodyError ? error : { status: 400, message: 'request body could not be read' };
+      return refundAndSend(status, status === 400 ? badRequest(message) : { ok: false, error: message });
     }
 
     // validate() refuses a body that is not an object too, but checking here
     // spares Cloudflare a siteverify call for a request that cannot succeed.
-    if (!isPlainObject(payload)) return refuse(400, badRequest('body must be a JSON object'));
+    if (!isPlainObject(payload)) return refundAndSend(400, badRequest('body must be a JSON object'));
 
     // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in
     // specs.mjs); bots do. Pretend success.
     // A contact-only offer has no other record and its form is all identity
     // fields a browser may autofill, so it is delivered flagged instead.
     const honeypot = trippedHoneypot(payload);
-    if (honeypot && !contactOnly) {
+    if (honeypot && !isContactKind(kind)) {
       log.log(`Dropped honeypot submission (${kind}) from ${ip}`);
-      return send(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true });
     }
-    if (!(await verifyTurnstile(payload.turnstileToken, ip, kind))) {
-      return refuse(400, badRequest('verification failed, please retry'));
-    }
+    const verification = await verifyTurnstile(payload.turnstileToken, ip, kind);
+    // Cloudflare being unreachable is an outage on our side, answered like
+    // any other; only a refused token is the visitor's to retry.
+    if (verification === 'unavailable') return refundAndSend(502, { ok: false, error: VERIFICATION_UNAVAILABLE });
+    if (verification === 'rejected') return refundAndSend(400, badRequest('verification failed, please retry'));
 
     const { ok, errors, notes, data } = validate(kind, payload);
-    if (!ok) return refuse(400, badRequest('some fields need fixing', errors));
+    if (!ok) return refundAndSend(400, badRequest('some fields need fixing', errors));
 
-    if (contactOnly) return forwardContact(res, kind, data, { suspect: honeypot, refuse });
-    return openSubmission(res, kind, { data, notes }, refundClient);
+    if (isContactKind(kind)) return forwardContact(res, kind, data, { suspect: honeypot, refundAndSend });
+    return openSubmission(res, kind, { data, notes }, { refundAndSend });
   }
 
   return { handle, stop: () => clearInterval(sweeper) };

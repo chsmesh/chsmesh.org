@@ -2,10 +2,9 @@
 // with YAML front matter the Astro content collections expect. Pure, no I/O.
 
 import { SPECS } from './specs.mjs';
-import { isPlainObject } from './util.mjs';
-import { isPhoto } from './validate.mjs';
+import { isPhoto, isPlainObject } from './util.mjs';
 
-/** @import { Kind } from './specs.mjs' */
+/** @import { ContentKind } from './specs.mjs' */
 /** @import { FieldValue, SubmissionData } from './validate.mjs' */
 
 /**
@@ -114,9 +113,9 @@ export function renderMarkdown(frontmatter, body = '') {
 /**
  * The front matter, body and photos of one kind's entry: everything about
  * the file that differs between kinds.
- * @param {Kind} kind
+ * @param {ContentKind} kind
  * @param {SubmissionData} data
- * @param {{ slug: string, today: string }} names
+ * @param {{ slug: string, today: string }} entry
  * @returns {{ frontmatter: Record<string, unknown>, body: string | undefined, attachments?: Attachment[] }}
  */
 function entryFor(kind, data, { slug, today }) {
@@ -194,8 +193,11 @@ function entryFor(kind, data, { slug, today }) {
         attachments: photos.map((photo) => ({ path: `src/assets/builds/${photo.name}`, bytes: photo.bytes })),
       };
     }
-    default:
-      throw new Error(`Unknown submission kind ${kind}`);
+    default: {
+      /** @type {never} */
+      const unhandled = kind;
+      throw new Error(`Unknown content kind ${unhandled}`);
+    }
   }
 }
 
@@ -203,15 +205,15 @@ function entryFor(kind, data, { slug, today }) {
  * Build the repository file for a validated submission. The entry goes in
  * its kind's collection (SPECS[kind].collection).
  * `today` is an ISO date (YYYY-MM-DD) injected by the caller for testability.
- * @param {Kind} kind
+ * @param {ContentKind} kind
  * @param {SubmissionData} data
- * @param {{ slug: string, today: string }} names
+ * @param {{ slug: string, today: string }} entry
  * @returns {ContentFile}
  */
-export function buildFile(kind, data, names) {
-  const { frontmatter, body, attachments = [] } = entryFor(kind, data, names);
+export function buildFile(kind, data, { slug, today }) {
+  const { frontmatter, body, attachments = [] } = entryFor(kind, data, { slug, today });
   return {
-    path: `src/content/${SPECS[kind].collection}/${names.slug}.md`,
+    path: `src/content/${SPECS[kind].collection}/${slug}.md`,
     title: textOf(data.title),
     content: renderMarkdown(frontmatter, body),
     attachments,

@@ -8,7 +8,7 @@ import { SPECS, isKind } from './specs.mjs';
 import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
 
 /**
- * @import { FieldSpec, StringField, NumberField, EnumField, EmailField, UrlField, DatetimeField, CoordsField,
+ * @import { FieldSpec, StringField, NumberField, EnumField, DatetimeField, CoordsField,
  *   StringListField, LinksField, PhotosField } from './specs.mjs'
  */
 /** @import { SanitizedImage } from './images.mjs' */
@@ -35,14 +35,6 @@ import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
  * LinkEntry[] and photos fields Photo[].
  * @typedef {string | number | string[] | Coords | LinkEntry[] | Photo[]} FieldValue
  */
-
-/**
- * Is `value` a checked photo? For code that reads a `photos` field out of
- * SubmissionData, where every field is a FieldValue.
- * @param {unknown} value
- * @returns {value is Photo}
- */
-export const isPhoto = (value) => isPlainObject(value) && Buffer.isBuffer(value.bytes);
 
 /**
  * The checked fields of a submission, by field name: only the fields its
@@ -141,24 +133,22 @@ function checkEnum(name, spec, raw, errors) {
 
 /**
  * @param {string} name
- * @param {EmailField} _spec
  * @param {unknown} raw
  * @param {string[]} errors
  * @returns {string | undefined}
  */
-function checkEmail(name, _spec, raw, errors) {
+function checkEmail(name, raw, errors) {
   if (typeof raw !== 'string' || raw.length > EMAIL_MAX_LENGTH || !EMAIL_RE.test(raw.trim())) return void errors.push(`${name} must be an email address`);
   return raw.trim();
 }
 
 /**
  * @param {string} name
- * @param {UrlField} _spec
  * @param {unknown} raw
  * @param {string[]} errors
  * @returns {string | undefined}
  */
-function checkUrl(name, _spec, raw, errors) {
+function checkUrl(name, raw, errors) {
   if (typeof raw !== 'string' || raw.length > URL_MAX_LENGTH || !webUrl(raw.trim())) return void errors.push(`${name} must be an http(s) URL`);
   return raw.trim();
 }
@@ -255,9 +245,9 @@ function checkLinks(name, spec, raw, errors) {
   return errors.length > before ? undefined : links;
 }
 
-// One photo of a `photos` field. Returns the sanitised image, or pushes an
-// error and returns undefined.
 /**
+ * One photo of a `photos` field. Returns the sanitised image, or pushes an
+ * error and returns undefined.
  * @param {unknown} item
  * @param {number} index
  * @param {PhotosField} spec
@@ -317,7 +307,6 @@ function checkField(name, spec, raw, errors, notes) {
     if (spec.required) errors.push(`${name} is required`);
     return undefined;
   }
-  const { type } = spec;
   switch (spec.type) {
     case 'string':
       return checkString(name, spec, raw, errors);
@@ -326,9 +315,9 @@ function checkField(name, spec, raw, errors, notes) {
     case 'enum':
       return checkEnum(name, spec, raw, errors);
     case 'email':
-      return checkEmail(name, spec, raw, errors);
+      return checkEmail(name, raw, errors);
     case 'url':
-      return checkUrl(name, spec, raw, errors);
+      return checkUrl(name, raw, errors);
     case 'datetime':
       return checkDatetime(name, spec, raw, errors, notes);
     case 'coords':
@@ -339,8 +328,12 @@ function checkField(name, spec, raw, errors, notes) {
       return checkLinks(name, spec, raw, errors);
     case 'photos':
       return checkPhotos(name, spec, raw, errors);
-    default:
-      throw new Error(`Unknown field type ${type}`);
+    default: {
+      // A FieldSpec variant without a case here fails the type check.
+      /** @type {never} */
+      const unhandled = spec;
+      throw new Error(`Unknown field type ${JSON.stringify(unhandled)}`);
+    }
   }
 }
 

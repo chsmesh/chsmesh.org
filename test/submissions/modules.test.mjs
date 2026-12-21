@@ -13,7 +13,7 @@ import * as util from '../../services/submissions/util.mjs';
 import * as validation from '../../services/submissions/validate.mjs';
 import * as discord from '../../services/submissions/discord.mjs';
 import * as turnstile from '../../services/submissions/turnstile.mjs';
-import { send, sendText, readJson, clientIp, UPSTREAM_TIMEOUT_MS } from '../../services/submissions/http.mjs';
+import { sendJson, sendText, readJson, clientIp, RequestBodyError } from '../../services/submissions/http.mjs';
 import { createGitHub, GITHUB_API } from '../../services/submissions/github.mjs';
 import { createOAuthHandlers, parseCookies, CALLBACK_JS } from '../../services/submissions/oauth.mjs';
 import { createSubmitHandler } from '../../services/submissions/submit.mjs';
@@ -29,7 +29,7 @@ const noFetch = async (url) => {
   throw new Error(`unexpected outbound call: ${url}`);
 };
 
-/** A stand-in for http.ServerResponse that records what send() wrote. */
+/** A stand-in for http.ServerResponse that records what sendJson() and sendText() wrote. */
 function fakeResponse() {
   return {
     headersSent: false,
@@ -70,6 +70,13 @@ test('util: plain objects and byte sizes', () => {
   assert.equal(util.formatBytes(1024 * 1024), '1 MB');
 });
 
+test('util: truncate cuts to the limit with an ellipsis, never through a surrogate pair', () => {
+  assert.equal(util.truncate('abc', 3), 'abc');
+  assert.equal(util.truncate('abcd', 3), 'ab…');
+  assert.equal(util.truncate('a😀b', 3), 'a…', 'half an emoji is dropped, not kept');
+  assert.equal(util.truncate('a😀bc', 4), 'a😀…');
+});
+
 test('validate: the named length limits sit exactly where they did', () => {
   const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
   const errorsFor = (extra) => validation.validate('resource', resource(extra)).errors;
@@ -102,9 +109,9 @@ test('validate: every photo is checked and reported in order, and only good ones
   assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
 });
 
-test('http: send answers JSON and sendText the type it is given, never cached, with an exact length', () => {
+test('http: sendJson answers JSON and sendText the type it is given, never cached, with an exact length', () => {
   const res = fakeResponse();
-  send(res, 201, { ok: true, note: 'é' }, { allow: 'POST' });
+  sendJson(res, 201, { ok: true, note: 'é' }, { allow: 'POST' });
   assert.equal(res.status, 201);
   assert.equal(res.headers['content-type'], 'application/json; charset=utf-8');
   assert.equal(res.headers['cache-control'], 'no-store');
@@ -113,7 +120,7 @@ test('http: send answers JSON and sendText the type it is given, never cached, w
   assert.deepEqual(JSON.parse(res.body), { ok: true, note: 'é' });
 
   const text = fakeResponse();
-  send(text, 200, '<p>hi</p>');
+  sendJson(text, 200, '<p>hi</p>');
   assert.equal(text.headers['content-type'], 'application/json; charset=utf-8', 'a string is JSON too');
   assert.equal(text.body, '"<p>hi</p>"');
 
@@ -130,14 +137,15 @@ test('http: readJson parses, treats an empty body as {}, and refuses bad or over
   const body = (...chunks) => Readable.from(chunks.map((chunk) => Buffer.from(chunk)));
   assert.deepEqual(await readJson(body('{"a":', '1}'), 100), { a: 1 });
   assert.deepEqual(await readJson(body(), 100), {});
-  await assert.rejects(readJson(body('{nope'), 100), { status: 400, message: 'body is not valid JSON' });
-  await assert.rejects(readJson(body('x'.repeat(60), 'x'.repeat(60)), 100), { status: 413, message: 'payload too large' });
+  await assert.rejects(readJson(body('{nope'), 100), { name: 'RequestBodyError', status: 400, message: 'body is not valid JSON' });
+  await assert.rejects(readJson(body('x'.repeat(60), 'x'.repeat(60)), 100), { name: 'RequestBodyError', status: 413, message: 'payload too large' });
 });
 
 test('http: readJson turns a request stream error into a 400 with a generic message', async () => {
   const raw = new Error('read ECONNRESET at 10.0.0.5:44312');
   const broken = new Readable({ read() { this.destroy(raw); } });
   const error = await readJson(broken, 100).then(() => assert.fail('expected a rejection'), (caught) => caught);
+  assert.ok(error instanceof RequestBodyError);
   assert.equal(error.status, 400);
   assert.equal(error.message, 'request body could not be read');
   assert.equal(error.cause, raw, 'the stream error is kept for logs, out of the message');
@@ -147,31 +155,42 @@ test('http: the client is the address nginx reports, else the socket', () => {
   assert.equal(clientIp({ headers: { 'x-real-ip': '203.0.113.9' }, socket: { remoteAddress: '127.0.0.1' } }), '203.0.113.9');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');
   assert.equal(clientIp({ headers: {}, socket: {} }), 'unknown');
-  assert.equal(UPSTREAM_TIMEOUT_MS, 15_000);
 });
 
-test('github: requests carry the token and API version; a missing GET is null and a failure has a status', async () => {
+test('github: requests carry the token and API version, and a failure names the call and has a status', async () => {
   const calls = [];
+  let answer = () => json([]);
   const fetch = async (url, init) => {
     calls.push({ url, init });
-    if (url.endsWith('/missing')) return json({ message: 'Not Found' }, 404);
-    if (url.endsWith('/broken')) return new Response('x'.repeat(500), { status: 500 });
-    return json({ ok: 1 });
+    return answer();
   };
-  const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', hasContact: true, fetch, log: quietLog().log });
+  const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
+  assert.deepEqual(Object.keys(gh).sort(), ['countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
 
-  assert.deepEqual(await gh.request('/repos/o/r/thing', { method: 'POST', body: { a: 1 } }), { ok: 1 });
-  assert.equal(calls[0].url, `${GITHUB_API}/repos/o/r/thing`);
+  assert.equal(await gh.countOpenSubmissions(), 0);
+  assert.equal(calls[0].url, `${GITHUB_API}/repos/o/r/pulls?state=open&base=main&per_page=100`);
   assert.equal(calls[0].init.headers.authorization, 'Bearer secret-token');
   assert.equal(calls[0].init.headers['x-github-api-version'], '2022-11-28');
-  assert.equal(calls[0].init.headers['content-type'], 'application/json');
-  assert.equal(calls[0].init.body, '{"a":1}');
+  assert.equal(calls[0].init.headers['content-type'], undefined, 'a GET has no body');
+  assert.ok(calls[0].init.signal instanceof AbortSignal);
 
-  assert.equal(await gh.request('/missing'), null);
-  await assert.rejects(gh.request('/missing', { method: 'DELETE' }), { status: 404 });
-  const error = await gh.request('/broken').catch((caught) => caught);
-  assert.equal(error.status, 500);
-  assert.ok(error.message.length < 400, 'the upstream body is truncated in the message');
+  answer = () => new Response('x'.repeat(500), { status: 500 });
+  const refused = await gh.countOpenSubmissions().catch((caught) => caught);
+  assert.equal(refused.status, 500);
+  assert.match(refused.message, /^GitHub GET \/repos\/o\/r\/pulls\S* responded 500: x+$/);
+  assert.ok(refused.message.length < 400, 'the upstream body is truncated in the message');
+
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  answer = () => {
+    throw timeout;
+  };
+  const stalled = await gh.countOpenSubmissions().catch((caught) => caught);
+  assert.match(stalled.message, /^GitHub GET \/repos\/o\/r\/pulls\S* failed: The operation was aborted due to timeout$/);
+  assert.equal(stalled.cause, timeout);
+  assert.equal(stalled.status, undefined, 'no GitHub status, so it is never mistaken for a 422');
+
+  answer = () => new Response('<html>', { status: 200 });
+  assert.match((await gh.countOpenSubmissions().catch((caught) => caught)).message, /^GitHub GET \/repos\/o\/r\/pulls\S* failed: .*JSON/);
 });
 
 test('github: only pull requests titled by this service count toward the review queue', async () => {
@@ -180,23 +199,23 @@ test('github: only pull requests titled by this service count toward the review 
     listed = url;
     return json([{ title: 'Guide submission: A' }, { title: 'Build submission: B' }, { title: 'fix: typo' }, { title: 'Relay host offer submission: C' }, {}]);
   };
-  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'release/x', hasContact: false, fetch, log: quietLog().log });
+  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'release/x', fetch, log: quietLog().log });
   assert.equal(await gh.countOpenSubmissions(), 2);
   assert.equal(listed, `${GITHUB_API}/repos/o/r/pulls?state=open&base=release%2Fx&per_page=100`);
 
-  const broken = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', hasContact: false, fetch: async () => json({ message: 'nope' }), log: quietLog().log });
+  const broken = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: async () => json({ message: 'nope' }), log: quietLog().log });
   await assert.rejects(broken.countOpenSubmissions(), /could not list open pull requests/);
 });
 
-test('turnstile: no secret lets everything through; a bad token or an unreachable Cloudflare does not', async () => {
+test('turnstile: no secret lets everything through; a bad token is rejected and an unreachable Cloudflare is unavailable', async () => {
   const open = turnstile.createTurnstileVerifier({ secret: '', siteOrigin: 'https://e.example', fetch: noFetch, log: quietLog().log });
-  assert.equal(await open(undefined, '1.2.3.4', 'guide'), true);
+  assert.equal(await open(undefined, '1.2.3.4', 'guide'), 'ok');
 
   const { lines, log } = quietLog();
   const verify = turnstile.createTurnstileVerifier({ secret: 's', siteOrigin: 'https://e.example', fetch: noFetch, log });
-  assert.equal(await verify('x'.repeat(2049), '1.2.3.4', 'guide'), false, 'longer than Cloudflare issues');
-  assert.equal(await verify('', '1.2.3.4', 'guide'), false);
-  assert.equal(await verify('token', '1.2.3.4', 'guide'), false, 'a failed siteverify call fails closed');
+  assert.equal(await verify('x'.repeat(2049), '1.2.3.4', 'guide'), 'rejected', 'longer than Cloudflare issues');
+  assert.equal(await verify('', '1.2.3.4', 'guide'), 'rejected');
+  assert.equal(await verify('token', '1.2.3.4', 'guide'), 'unavailable', 'a failed siteverify call fails closed, as an outage');
   assert.ok(lines.some((line) => line.startsWith('error: Turnstile: siteverify request failed')));
 
   let sent;
@@ -209,10 +228,10 @@ test('turnstile: no secret lets everything through; a bad token or an unreachabl
     },
     log,
   });
-  assert.equal(await good('x'.repeat(2048), '1.2.3.4', 'meetup'), true);
+  assert.equal(await good('x'.repeat(2048), '1.2.3.4', 'meetup'), 'ok');
   assert.equal(sent.url, turnstile.SITEVERIFY_URL);
   assert.deepEqual(sent.body, { secret: 's', response: 'x'.repeat(2048), remoteip: '1.2.3.4' });
-  assert.equal(await good('token', '1.2.3.4', 'guide'), false, 'a token for another form is refused');
+  assert.equal(await good('token', '1.2.3.4', 'guide'), 'rejected', 'a token for another form is refused');
 });
 
 test('discord: no webhook means no notice; a refused contact offer throws', async () => {
@@ -261,12 +280,12 @@ test('oauth: cookies parse leniently and the callback script is self-contained',
 
 test('oauth: sign-in stays off until it is configured, and starts at GitHub when it is', () => {
   const url = new URL('http://localhost/api/auth');
-  const off = createOAuthHandlers({ siteOrigin: '', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo' }, { fetch: noFetch });
+  const off = createOAuthHandlers({ siteOrigin: '', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo', fetch: noFetch, log: quietLog().log });
   const res = fakeResponse();
   off.start({}, res, url);
   assert.equal(res.status, 503);
 
-  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo' }, { fetch: noFetch });
+  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo', fetch: noFetch, log: quietLog().log });
   const started = fakeResponse();
   on.start({}, started, url);
   assert.equal(started.status, 302);
@@ -279,7 +298,7 @@ test('oauth: sign-in stays off until it is configured, and starts at GitHub when
 test('submit: requests that cannot be a submission are answered before any slot, body or upstream call', async () => {
   const config = { siteOrigin: 'https://e.example', githubToken: 't', discordWebhookUrl: '' };
   const unused = new Proxy({}, { get: (_, name) => () => assert.fail(`unexpected call to ${String(name)}`) });
-  const submit = createSubmitHandler(config, { github: unused, discord: unused, verifyTurnstile: unused, log: quietLog().log, now: Date.now });
+  const submit = createSubmitHandler({ ...config, github: unused, discord: unused, verifyTurnstile: unused, log: quietLog().log, now: Date.now });
   try {
     const answer = async (req, kind) => {
       const res = fakeResponse();
