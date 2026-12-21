@@ -251,13 +251,15 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // infra id -> Set(blockStart ms) of blocks the node was heard in
   /** @type {Map<string, Set<number>>} */
   const infraBlocks = new Map();
-  // infra id -> last time it was heard in any way (own packet, gateway upload, relay)
+  // infra id -> last time gateway uploads showed it heard: its own packet, its
+  // own upload, or a relay credited to it. Saved as infraLast.
   /** @type {Map<string, number>} */
-  const infraLast = new Map();
+  const infraGatewaySeen = new Map();
   // infra id -> last time a LoCoMesh feeder's node heard it over the air. Kept
-  // apart from infraLast so the page can say where the evidence came from.
+  // apart from infraGatewaySeen so the page can say where the evidence came from.
+  // Saved as infraFeed.
   /** @type {Map<string, number>} */
-  const infraFeed = new Map();
+  const infraFeederSeen = new Map();
   /** @type {number | null} */
   let lastFeedAt = null;
   /** @type {number | null} */
@@ -382,9 +384,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * @param {string} id
    * @param {number} t
    */
-  const markInfra = (id, t) => {
+  const markHeardByGateway = (id, t) => {
     if (!infra.has(id)) return;
-    infraLast.set(id, Math.max(infraLast.get(id) ?? 0, t));
+    infraGatewaySeen.set(id, Math.max(infraGatewaySeen.get(id) ?? 0, t));
     markBlock(id, t);
   };
 
@@ -392,9 +394,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * @param {string} id
    * @param {number} t
    */
-  const markFeed = (id, t) => {
+  const markHeardByFeeder = (id, t) => {
     if (!infra.has(id)) return false;
-    infraFeed.set(id, Math.max(infraFeed.get(id) ?? 0, t));
+    infraFeederSeen.set(id, Math.max(infraFeederSeen.get(id) ?? 0, t));
     markBlock(id, t);
     return true;
   };
@@ -504,7 +506,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     g.lastUpload = t;
     const hk = hourStart(t);
     g.uploads[hk] = (g.uploads[hk] ?? 0) + 1;
-    markInfra(gw, t);
+    markHeardByGateway(gw, t);
   }
 
   /**
@@ -532,7 +534,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   function creditRelay(p, hops, t, gw, from) {
     if (p.relayNode === undefined || hops === null || !(hops > 0)) return;
     const owner = relayOwner(p.relayNode & 0xff, t, gw, from);
-    if (owner) markInfra(owner, t);
+    if (owner) markHeardByGateway(owner, t);
   }
 
   /**
@@ -552,7 +554,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     if (gw) recordUpload(gw, t);
     const n = node(from, t);
     n.lastHeard = t;
-    markInfra(from, t);
+    markHeardByGateway(from, t);
 
     if (where.kind === 'map') {
       applyMapReport(n, p.decoded, t);
@@ -587,7 +589,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const heard = feedTime(msg.ts, t, retentionMs());
     if (heard === null) return { ignored: true, reason: 'no usable timestamp' };
     lastFeedAt = t;
-    return { from, credited: markFeed(from, heard) };
+    return { from, credited: markHeardByFeeder(from, heard) };
   }
 
   /**
@@ -603,7 +605,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       if (!id || !infra.has(id)) continue;
       const heard = feedTime(n.last_heard, t, retentionMs());
       if (heard === null) continue;
-      markFeed(id, heard);
+      markHeardByFeeder(id, heard);
       credited.push(id);
     }
     lastFeedAt = t;
@@ -687,9 +689,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
           node: n,
           heard: infraBlocks.get(id) ?? new Set(),
           // A site heard as an ordinary node or gateway before it was listed has no
-          // infraLast entry yet, so that evidence counts too.
-          gatewaySeen: Math.max(infraLast.get(id) ?? 0, n?.lastHeard ?? 0, gateways.get(id)?.lastUpload ?? 0),
-          feederSeen: infraFeed.get(id) ?? 0,
+          // infraGatewaySeen entry yet, so that evidence counts too.
+          gatewaySeen: Math.max(infraGatewaySeen.get(id) ?? 0, n?.lastHeard ?? 0, gateways.get(id)?.lastUpload ?? 0),
+          feederSeen: infraFeederSeen.get(id) ?? 0,
           listedAt: infraSince.get(id) ?? startedAt,
           name: label(id),
         },
@@ -801,10 +803,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       gateways: [...gateways.entries()],
       hours: traffic.serialize(),
       infraBlocks: [...infraBlocks.entries()].map(([id, set]) => [id, [...set]]),
-      infraLast: [...infraLast.entries()],
+      infraLast: [...infraGatewaySeen.entries()],
       infraSince: [...infraSince.entries()],
       siteSince: [...siteSince.entries()],
-      infraFeed: [...infraFeed.entries()],
+      infraFeed: [...infraFeederSeen.entries()],
       lastFeedAt,
     };
   }
@@ -864,7 +866,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @param {Partial<SavedState>} state */
   function restoreSiteTimes(state) {
     restoreEntries(infraBlocks, state.infraBlocks, (_id, list) => Array.isArray(list), (list) => new Set(list.filter(Number.isFinite)));
-    restoreEntries(infraLast, state.infraLast, isTime);
+    restoreEntries(infraGatewaySeen, state.infraLast, isTime);
     // State saved before infraSince existed (or with it damaged): those sites
     // were tracked since the collector started. A site missing from newer
     // state was just added.
@@ -873,7 +875,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     // State saved before siteSince existed predates site-locations.json, so
     // its sites were just added and keep the time set above.
     restoreEntries(siteSince, state.siteSince, isLocatedAt);
-    restoreEntries(infraFeed, state.infraFeed, isListedAt);
+    restoreEntries(infraFeederSeen, state.infraFeed, isListedAt);
   }
 
   /**
