@@ -68,7 +68,7 @@ npm run test:site  # the site and security suites only (what the CI `site` job r
 npm run test:build # checks dist/ itself; run after `npm run build`
 npm run test:submissions   # services/submissions
 npm run test:status        # services/status
-npm run check      # astro check (types plus content-collection schemas), then tsc -p src/sw (the service worker)
+npm run check      # astro check (types plus content-collection schemas), then tsc on src/sw (the service worker), services/status and services/submissions
 npm run build      # Generate dist/ for production (also emits sitemap-index.xml)
 npm run build:pdf  # print the guide and handbook PDFs into dist/downloads/
 npm run check:links        # internal link check of dist/ (needs lychee installed)

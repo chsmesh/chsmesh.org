@@ -51,7 +51,7 @@ Visit `http://localhost:4321` to see your changes live.
 ### Building for Production
 
 ```bash
-npm run check     # astro check (TypeScript and content-collection schemas), then tsc -p src/sw (the service worker)
+npm run check     # astro check (TypeScript and content-collection schemas), then tsc on src/sw (the service worker), services/status and services/submissions
 npm run build     # static output in dist/
 npm run preview   # serve dist/ locally
 ```
