@@ -8,6 +8,12 @@ import { hourStart } from './time.mjs';
 const HOP_BUCKETS = MAX_HOPS + 1;
 
 /**
+ * A saved count: a whole number of at least 0, else 0.
+ * @param {unknown} n
+ */
+const count = (n) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : 0);
+
+/**
  * One hour's packets: each counted once, how many were text messages, and
  * how many arrived at each hop count (0..MAX_HOPS).
  * @typedef {{ packets: number, text: number, hops: number[] }} HourBucket
@@ -90,17 +96,19 @@ export function createTraffic({ maxSeen, dedupeMs }) {
   /** @returns {[number, HourBucket][]} */
   const serialize = () => [...hours.entries()];
 
-  // Earlier versions saved per-channel counts in each hour; they are dropped.
+  // Each saved hour is rebuilt in the shape hour() makes, so a damaged entry
+  // can neither abort the load nor break the snapshot later: a missing or bad
+  // count reads 0. Per-channel counts that earlier versions saved are dropped.
   /** @param {Iterable<SavedHour> | null | undefined} saved */
   function restore(saved) {
     if (!Array.isArray(saved)) return;
     for (const pair of saved) {
-      // A damaged entry must not abort the load.
       if (!Array.isArray(pair)) continue;
       const [k, entry] = pair;
-      if (!entry || typeof entry !== 'object') continue;
-      const { channels, ...h } = entry;
-      hours.set(Number(k), h);
+      const key = Number(k);
+      if (!Number.isFinite(key) || !entry || typeof entry !== 'object') continue;
+      const hops = Array.isArray(entry.hops) ? entry.hops : [];
+      hours.set(key, { packets: count(entry.packets), text: count(entry.text), hops: Array.from({ length: HOP_BUCKETS }, (_, i) => count(hops[i])) });
     }
   }
 

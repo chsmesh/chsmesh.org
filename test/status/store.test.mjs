@@ -318,6 +318,22 @@ test('a damaged hour entry does not abort loading the rest of the state', () => 
   assert.deepEqual(b.snapshot().infrastructure, a.snapshot().infrastructure);
 });
 
+test('an hour saved without its counts cannot break the snapshot or later counting', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(topic('LongFast'), env('nodeinfo'));
+  const state = JSON.parse(JSON.stringify(a.serialize()));
+  // The current hour with no hops list, and an earlier one with junk counts.
+  state.hours = [[state.hours[0][0], { packets: 3 }], [String(now() - 3_600_000), { packets: -1, text: 'x', hops: [1, null] }]];
+  const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+  assert.equal(b.load(state), true);
+  const snap = b.snapshot();
+  assert.equal(snap.totals.packets24h, 3);
+  assert.deepEqual(snap.hops, [1, 0, 0, 0, 0, 0, 0, 0]);
+  b.ingest(topic('LongFast'), env('text'));
+  assert.equal(b.snapshot().totals.packets24h, 4);
+});
+
 test('malformed payloads are counted but never throw out of ingest', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });
