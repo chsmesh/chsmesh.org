@@ -26,13 +26,11 @@ export interface DynamicArrayFields {
 // older ATs do not map `required` on dynamically inserted nodes).
 function subFieldControl(subField: FormField, id: string): HTMLElement {
   const wrapper = element('div');
-  const label = element('label', 'block text-sm font-medium text-neutral-700 mb-1');
+  const label = element('label', 'block text-sm font-medium text-neutral-700 mb-1', subField.label);
   label.setAttribute('for', id);
-  label.append(subField.label);
   if (subField.required) {
-    const mark = element('span', 'text-red-700 ml-0.5');
+    const mark = element('span', 'text-red-700 ml-0.5', '*');
     mark.setAttribute('aria-hidden', 'true');
-    mark.append('*');
     label.append(mark);
   }
 
@@ -40,9 +38,8 @@ function subFieldControl(subField: FormField, id: string): HTMLElement {
   if (subField.type === 'select') {
     control = element('select', CONTROL_CLASS);
     for (const option of subField.options ?? []) {
-      const node = element('option');
+      const node = element('option', '', option.label);
       node.setAttribute('value', option.value);
-      node.append(option.label);
       control.append(node);
     }
   } else {
@@ -106,10 +103,9 @@ export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fi
       row.append(subFieldControl(subField, `${formId}-${field.name}-${rowId}-${subField.name}`));
     }
 
-    const remove = element('button', REMOVE_CLASS);
+    const remove = element('button', REMOVE_CLASS, 'Remove');
     remove.type = 'button';
     remove.dataset.removeItem = '';
-    remove.append('Remove');
     remove.addEventListener('click', () => removeRow(field, list, row));
     row.append(remove);
 

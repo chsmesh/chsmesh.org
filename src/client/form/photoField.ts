@@ -103,41 +103,44 @@ async function downscaleToJpeg(file: File): Promise<string> {
 
 export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField | null {
   const name = root.dataset.photoField ?? '';
-  const input = root.querySelector<HTMLInputElement>('input[type="file"]');
-  const list = root.querySelector<HTMLElement>('[data-photo-list]');
-  const status = root.querySelector<HTMLElement>('[data-photo-status]');
-  if (!name || !input || !list || !status) return null;
-  // Typed again so the functions below see them as found.
-  const fileInput: HTMLInputElement = input;
-  const photoList: HTMLElement = list;
-  const statusLine: HTMLElement = status;
+  const fileInput = root.querySelector<HTMLInputElement>('input[type="file"]');
+  const photoList = root.querySelector<HTMLElement>('[data-photo-list]');
+  const statusLine = root.querySelector<HTMLElement>('[data-photo-status]');
+  if (!name || !fileInput || !photoList || !statusLine) {
+    console.warn(`Photo field markup incomplete: ${name || idPrefix}`);
+    return null;
+  }
 
   const max = Number(root.dataset.max) || 6;
   const required = root.dataset.required !== undefined;
   const photos: Photo[] = [];
   let preparing = 0;
 
-  function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
-    const node = element('button', `text-xs font-medium ${className}`);
+  // Arrow functions, not declarations, so the null checks above still narrow
+  // fileInput, photoList and statusLine inside them.
+  const button = (label: string, className: string, onClick: () => void): HTMLButtonElement => {
+    const node = element('button', `text-xs font-medium ${className}`, label);
     node.type = 'button';
-    node.textContent = label;
     node.addEventListener('click', onClick);
     return node;
-  }
+  };
 
-  function thumbnail(photo: Photo): HTMLImageElement {
+  const thumbnail = (photo: Photo): HTMLImageElement => {
     const thumb = element('img', 'w-20 h-20 object-cover rounded shrink-0 bg-neutral-200');
     thumb.src = photo.dataUrl;
     thumb.alt = '';
     return thumb;
-  }
+  };
 
   // The box for what the photo shows: sent as its alt text.
-  function description(photo: Photo, index: number): HTMLElement[] {
+  const description = (photo: Photo, index: number): HTMLElement[] => {
     const id = `${idPrefix}-${name}-${index}-alt`;
-    const label = element('label', 'block text-xs font-medium text-neutral-700 mb-1');
+    const label = element(
+      'label',
+      'block text-xs font-medium text-neutral-700 mb-1',
+      index === 0 ? 'Photo 1 (cover): what does it show?' : `Photo ${index + 1}: what does it show?`
+    );
     label.htmlFor = id;
-    label.textContent = index === 0 ? 'Photo 1 (cover): what does it show?' : `Photo ${index + 1}: what does it show?`;
 
     const box = element('input', CONTROL_CLASS);
     box.type = 'text';
@@ -149,9 +152,9 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
       photo.alt = box.value;
     });
     return [label, box];
-  }
+  };
 
-  function actions(index: number): HTMLElement {
+  const actions = (index: number): HTMLElement => {
     const row = element('div', 'flex gap-4 mt-2');
     if (index > 0) {
       row.append(
@@ -169,17 +172,17 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
     remove.setAttribute('aria-label', `Remove photo ${index + 1}`);
     row.append(remove);
     return row;
-  }
+  };
 
-  function listItem(photo: Photo, index: number): HTMLLIElement {
+  const listItem = (photo: Photo, index: number): HTMLLIElement => {
     const item = element('li', 'flex items-start gap-3 bg-neutral-50 border border-neutral-200 rounded-md p-2');
     const body = element('div', 'flex-grow min-w-0');
     body.append(...description(photo, index), actions(index));
     item.append(thumbnail(photo), body);
     return item;
-  }
+  };
 
-  function render() {
+  const render = () => {
     photoList.replaceChildren(...photos.map(listItem));
     // Also while a batch is being prepared: a second pick would count its room
     // before the first batch had landed, and both would fit.
@@ -187,7 +190,7 @@ export function initPhotoField(root: HTMLElement, idPrefix: string): PhotoField 
     // The input is emptied after every pick, so on its own `required` would
     // never be satisfied. It is required only until a photo is held.
     fileInput.required = required && photos.length === 0;
-  }
+  };
 
   fileInput.addEventListener('change', async () => {
     const files = Array.from(fileInput.files ?? []);
