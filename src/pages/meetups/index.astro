@@ -7,7 +7,7 @@ import ExternalLinkIcon from '../../components/ExternalLinkIcon.astro';
 import SubmissionForm from '../../components/SubmissionForm.astro';
 import { meetupFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
-import { isExternalHref, resolveLink } from '../../utils/siteLinks.ts';
+import { isExternalHref, resolveHref } from '../../utils/siteLinks.ts';
 import { getGlobal } from '../../utils/global.ts';
 import { getCtaClass, getCtaLinkAttrs } from '../../utils/cta.ts';
 import { isPastMeetup } from '../../utils/meetupDates.ts';
@@ -15,14 +15,14 @@ import { isPastMeetup } from '../../utils/meetupDates.ts';
 const allMeetups = await getCollection('meetups');
 const meetupsPage = await getGlobal('meetups');
 const site = await getGlobal('site');
-const resolveHref = (href: string) => resolveLink(href, site.links);
+const resolve = (href: string) => resolveHref(href, site.links);
 const emptyCta = {
   ...meetupsPage.empty.cta,
-  href: resolveHref(meetupsPage.empty.cta.href),
+  href: resolve(meetupsPage.empty.cta.href),
 };
 const hostCta = {
   ...meetupsPage.host.cta,
-  href: resolveHref(meetupsPage.host.cta.href),
+  href: resolve(meetupsPage.host.cta.href),
 };
 const nowMs = Date.now();
 
@@ -38,7 +38,7 @@ const pastMeetups = allMeetups
 ---
 
 <Layout title={meetupsPage.pageTitle} description={meetupsPage.pageDescription}>
-  <Hero title={meetupsPage.hero.title} subtitle={meetupsPage.hero.subtitle} size={meetupsPage.hero.size ?? 'small'}>
+  <Hero title={meetupsPage.hero.title} subtitle={meetupsPage.hero.subtitle} size={meetupsPage.hero.size}>
     <div class="mt-6">
       <button data-modal-open="meetup-modal" class="btn-primary">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

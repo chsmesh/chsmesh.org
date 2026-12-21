@@ -64,6 +64,19 @@ export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.
       else buckets.delete(key);
     }
   }
+  /**
+   * @param {string} key
+   * @param {number} at
+   */
+  function record(key, at) {
+    if (!buckets.has(key) && buckets.size >= maxKeys) {
+      sweep();
+      // Still full of live keys: drop the oldest rather than grow.
+      const [oldest] = buckets.keys();
+      if (buckets.size >= maxKeys && oldest !== undefined) buckets.delete(oldest);
+    }
+    buckets.set(key, [...live(key), at]);
+  }
   return {
     blocked: (/** @type {string} */ key) => live(key).length >= max,
     /**
@@ -75,8 +88,10 @@ export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.
      */
     take(key) {
       if (live(key).length >= max) return null;
+      // Record the very timestamp the refund looks for: reading the clock
+      // twice could store a later one and lose the refund.
       const at = now();
-      this.hit(key);
+      record(key, at);
       let refunded = false;
       return () => {
         if (refunded) return;
@@ -91,13 +106,7 @@ export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.
     },
     /** @param {string} key */
     hit(key) {
-      if (!buckets.has(key) && buckets.size >= maxKeys) {
-        sweep();
-        // Still full of live keys: drop the oldest rather than grow.
-        const [oldest] = buckets.keys();
-        if (buckets.size >= maxKeys && oldest !== undefined) buckets.delete(oldest);
-      }
-      buckets.set(key, [...live(key), now()]);
+      record(key, now());
     },
     sweep,
     get size() {

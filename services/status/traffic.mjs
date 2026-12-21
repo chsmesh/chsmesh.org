@@ -93,8 +93,12 @@ export function createTraffic({ maxSeen, dedupeMs }) {
   // Earlier versions saved per-channel counts in each hour; they are dropped.
   /** @param {Iterable<SavedHour> | null | undefined} saved */
   function restore(saved) {
-    for (const [k, entry] of saved ?? []) {
-      if (!entry || typeof entry !== 'object') continue; // a damaged entry must not abort the load
+    if (!Array.isArray(saved)) return;
+    for (const pair of saved) {
+      // A damaged entry must not abort the load.
+      if (!Array.isArray(pair)) continue;
+      const [k, entry] = pair;
+      if (!entry || typeof entry !== 'object') continue;
       const { channels, ...h } = entry;
       hours.set(Number(k), h);
     }

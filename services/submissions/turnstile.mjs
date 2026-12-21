@@ -34,8 +34,8 @@ export function turnstileVerdict(result, { hostname, action }) {
 
 /**
  * Server-side Turnstile check. The returned `verify(token, ip, kind)`
- * resolves true when the token is valid (or Turnstile is not configured),
- * false otherwise; the reason is logged, never sent to the client. `kind`
+ * resolves true when the token is valid (or Turnstile is not configured,
+ * which server.mjs allows only without a GITHUB_TOKEN), false otherwise; the reason is logged, never sent to the client. `kind`
  * must match the `submit-<kind>` action the form renders the widget with
  * (see SubmissionForm.astro).
  *

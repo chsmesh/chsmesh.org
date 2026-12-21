@@ -9,15 +9,15 @@ import { getCollection } from 'astro:content';
 import { createLabelMap, getTaxonomyData } from '../utils/taxonomy.ts';
 import { getGlobal } from '../utils/global.ts';
 import { getCtaClass } from '../utils/cta.ts';
-import { resolveLink } from '../utils/siteLinks.ts';
+import { resolveHref } from '../utils/siteLinks.ts';
 
 const allResources = await getCollection('resources');
 const resourcesPage = await getGlobal('resources');
 const site = await getGlobal('site');
-const resolveHref = (href: string) => resolveLink(href, site.links);
+const resolve = (href: string) => resolveHref(href, site.links);
 const emptyCta = {
   ...resourcesPage.empty.cta,
-  href: resolveHref(resourcesPage.empty.cta.href),
+  href: resolve(resourcesPage.empty.cta.href),
 };
 const taxonomy = await getTaxonomyData();
 const resourceCategoryTaxonomy = taxonomy.resourceCategories;
@@ -65,7 +65,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.resources
 ---
 
 <Layout title={resourcesPage.pageTitle} description={resourcesPage.pageDescription}>
-  <Hero title={resourcesPage.hero.title} subtitle={resourcesPage.hero.subtitle} size={resourcesPage.hero.size ?? 'small'}>
+  <Hero title={resourcesPage.hero.title} subtitle={resourcesPage.hero.subtitle} size={resourcesPage.hero.size}>
     <div class="mt-6">
       <button data-modal-open="resource-modal" class="btn-primary">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

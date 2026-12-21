@@ -143,6 +143,30 @@ test('the infrastructure list is read from the service folder and holds only nod
   assert.deepEqual(lines, []);
 });
 
+test('settings: an unusable PORT falls back to the default with a warning, like the other numbers', () => {
+  for (const raw of ['abc', '0', '-1', '30.5', '80 80', '65536', '70000']) {
+    const { lines, log } = recorder();
+    assert.equal(readConfig({ PORT: raw }, log).port, 3001, raw);
+    assert.ok(lines.some((line) => line.startsWith('warn: PORT: ignoring')), raw);
+  }
+});
+
+test('one bad infrastructure entry is skipped, not the whole list', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-infra-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'infrastructure.json');
+  fs.writeFileSync(file, JSON.stringify({ sites: [{ id: '!0000000a', name: 'A' }, null, 'x', { id: 7 }, { id: 'nope' }, { id: '!0000000B', name: 'B' }] }));
+  const { lines, log } = recorder();
+  assert.deepEqual(
+    loadInfrastructure(log, file).map((site) => site.id),
+    ['!0000000a', '!0000000B']
+  );
+  assert.equal(lines.filter((line) => line.startsWith('warn: infrastructure.json: ignoring')).length, 4);
+
+  fs.writeFileSync(file, JSON.stringify({ sites: { id: '!0000000a' } }));
+  assert.deepEqual(loadInfrastructure(recorder().log, file), [], 'a sites value that is not a list lists nothing');
+});
+
 test('routes: health, summary, 404, 405 and HEAD', async (t) => {
   const svc = await started(t);
   const health = await svc.get('/healthz');

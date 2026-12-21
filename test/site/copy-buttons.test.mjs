@@ -1,11 +1,9 @@
 // The copy buttons on the mesh settings card (src/client/copyButtons.ts).
+// test/build/client-markup.test.mjs checks the card's built markup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { setUpCopyButtons } from '../../src/client/copyButtons.ts';
 import { readStyles } from './support/styles.mjs';
-
-const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
 /** One button inside a card with a status line, as far as the script can tell. */
 function fakeCard(dataset) {
@@ -55,18 +53,6 @@ test('should say when the browser refuses to copy', async () => {
   await button.click();
   assert.equal(button.textContent, 'Could not copy');
   assert.equal(status.textContent, 'Could not copy');
-});
-
-test('should offer the channel key and the channel link to copy', () => {
-  const card = read('src/components/MeshSettings.astro');
-  assert.match(card, /data-copy=\{channel\.key\}/);
-  assert.match(card, /data-copy=\{mesh\.share\.url\}/);
-  // Hidden until the script shows them, and never printed.
-  for (const tag of card.match(/<button[^>]*data-copy=[^>]*>/gs)) {
-    assert.match(tag, /\shidden\s/);
-    assert.match(tag, /no-print/);
-  }
-  assert.match(card, /role="status" data-copy-status/);
 });
 
 test('should stop every transition for visitors who ask for less motion', () => {

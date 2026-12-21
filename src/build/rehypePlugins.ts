@@ -31,7 +31,7 @@ export function siteRehypePlugins({ glossaryTerms = [] }: { glossaryTerms?: Glos
     // they are part of the Astro config: Astro re-renders cached markdown when
     // the config changes, i.e. whenever the glossary does.
     [rehypeGlossaryLinks, { terms: glossaryTerms }],
-    // Internal links in markdown prose bypass resolveLink, so canonicalize
+    // Internal links in markdown prose bypass resolveHref, so canonicalize
     // them here instead - see rehypeCanonicalLinks.ts.
     rehypeCanonicalLinks,
     // Resource bodies are shown inside their cards on /resources/, many to a

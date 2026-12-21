@@ -29,7 +29,8 @@ export function glossaryMatches(searchText: string, query: string): boolean {
  * src/styles/glossary.css reads. Listeners are delegated, so links added or changed later
  * (the handbook rewrites their hrefs) need nothing extra.
  */
-export function setUpGlossaryTooltips({ root: doc = document }: { root?: Document } = {}) {
+export function setUpGlossaryTooltips({ win = window }: { win?: Window } = {}) {
+  const doc = win.document;
   doc.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') dismissShowing(doc);
   });

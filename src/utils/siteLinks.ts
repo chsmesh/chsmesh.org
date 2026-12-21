@@ -18,7 +18,7 @@ const TOKEN_PREFIX = '@links.';
  * A token that names no link fails the build. It used to be written into the
  * page as it stood (`href="@links.discrod"`), a dead link nobody was told about.
  */
-export const resolveLink = (href: string, links?: SiteLinks): string => {
+export const resolveHref = (href: string, links?: SiteLinks): string => {
   if (!href) return href;
 
   if (href.startsWith(TOKEN_PREFIX)) {
@@ -64,6 +64,6 @@ export const newTabAttrs = (external: boolean): { target?: '_blank'; rel?: 'noop
  * and the footer both use this, so the same entry behaves the same in each.
  */
 export const resolveSiteLink = <T extends AuthoredLink>(link: T, links?: SiteLinks): T & { external: boolean } => {
-  const href = resolveLink(link.href, links);
+  const href = resolveHref(link.href, links);
   return { ...link, href, external: link.external ?? isExternalHref(href) };
 };

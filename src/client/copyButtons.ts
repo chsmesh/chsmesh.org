@@ -7,7 +7,7 @@
 // reader.
 
 /** How long a button keeps its "Copied" label. */
-export const COPIED_MS = 2000;
+const COPIED_MS = 2000;
 
 export interface CopyButtonOptions {
   root?: ParentNode;

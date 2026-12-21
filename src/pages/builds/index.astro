@@ -13,7 +13,7 @@ const buildsPage = await getGlobal('builds');
 ---
 
 <Layout title={buildsPage.pageTitle} description={buildsPage.pageDescription}>
-  <Hero title={buildsPage.hero.title} subtitle={buildsPage.hero.subtitle} size={buildsPage.hero.size ?? 'small'}>
+  <Hero title={buildsPage.hero.title} subtitle={buildsPage.hero.subtitle} size={buildsPage.hero.size}>
     {/* With no builds yet, the empty state below has this button: one is enough. */}
     {builds.length > 0 && (
       <div class="mt-6">

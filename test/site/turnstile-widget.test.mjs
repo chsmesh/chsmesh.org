@@ -72,3 +72,30 @@ test('reset only touches a widget that was rendered', async (t) => {
   turnstile.reset();
   assert.deepEqual(resets, ['widget-1']);
 });
+
+test('a failed download is remembered, tried again on the next mount, and forgotten once it loads', async (t) => {
+  const { form, rendered } = setup(t);
+  let attempts = 0;
+  let succeed = false;
+  const turnstile = initFormTurnstile(form, {
+    siteKey: 'key',
+    action: 'guide',
+    load: async () => {
+      attempts++;
+      if (!succeed) throw new Error('Turnstile did not load');
+    },
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  assert.equal(turnstile.failed(), false);
+  turnstile.mount();
+  await settle();
+  assert.equal(turnstile.failed(), true, 'a blocked script is remembered');
+  turnstile.mount();
+  await settle();
+  assert.equal(attempts, 2, 'each mount tries again');
+  succeed = true;
+  turnstile.mount();
+  await settle();
+  assert.equal(turnstile.failed(), false);
+  assert.equal(rendered.length, 1);
+});

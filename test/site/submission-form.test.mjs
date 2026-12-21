@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
 const { setUpSubmissionForms } = await import('../../src/client/form/submissionForm.ts');
-const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
+const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, VERIFICATION_BLOCKED_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
 
 const CONFIG = {
   id: 'guide-form',
@@ -84,6 +84,11 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
     },
   });
   t.mock.method(console, 'error', () => {});
+  // turnstileLoader.ts shares one download between forms. Fail any this page
+  // left pending, which clears it, so the next test starts with none.
+  t.after(() => {
+    for (const script of document.head.querySelectorAll('script')) script.dispatch('error');
+  });
   setUpSubmissionForms({ win });
   const submit = () => form.dispatch('submit', { preventDefault() {} });
   return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, resets: () => resets };
@@ -146,6 +151,19 @@ test('a form with a Turnstile check waits for its token', async (t) => {
   await submit();
   assert.equal(requests.length, 0);
   assert.match(error.textContent, /wait for the verification check/);
+});
+
+test('a Turnstile check that cannot load says so, offers Discord, and is tried again', async (t) => {
+  const { document, form, requests, error, submit } = page(t, { turnstile: true });
+  await form.dispatch('focusin');
+  // The browser (or an extension) blocks challenges.cloudflare.com.
+  for (const script of document.head.querySelectorAll('script')) await script.dispatch('error');
+  await new Promise((resolve) => setImmediate(resolve));
+  await submit();
+  assert.equal(requests.length, 0);
+  assert.match(error.textContent, new RegExp(`^${VERIFICATION_BLOCKED_MESSAGE.replace(/[.?:]/g, '\\$&')}`));
+  assert.equal(error.querySelector('a').getAttribute('href'), 'https://discord.gg/example');
+  assert.equal(document.head.querySelectorAll('script').length, 1, 'submitting tried to load it again');
 });
 
 test('a second press while sending is ignored', async (t) => {

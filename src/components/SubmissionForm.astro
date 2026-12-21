@@ -36,7 +36,10 @@ const config: FormConfig = { ...authored, fields: authored.fields.map(withTaxono
 // Fields render in config order. Neighbouring `gridCol: 2` fields share one
 // row from the `sm` breakpoint up; below it they stack, because two
 // `datetime-local` inputs do not fit side by side on a phone.
-type FieldGroup = { grid: boolean; fields: FormField[] };
+interface FieldGroup {
+  grid: boolean;
+  fields: FormField[];
+}
 const fieldGroups: FieldGroup[] = [];
 for (const field of config.fields) {
   const grid = field.gridCol === 2 && field.type !== 'dynamic-array';

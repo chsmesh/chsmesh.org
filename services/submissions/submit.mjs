@@ -114,12 +114,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
       }
       const pr = await github.openPullRequest(kind, data, notes);
       opened = true;
-      const notified = await discord
-        .notifySubmission({ kind, title: pr.title, email: data.submitterEmail, prUrl: pr.url, labelled: pr.labelled })
-        .catch((error) => {
-          log.error(`Discord notification failed: ${errorMessage(error)}`);
-          return false;
-        });
+      const notified = await discord.notifySubmission({ kind, title: pr.title, email: data.submitterEmail, prUrl: pr.url, labelled: pr.labelled });
       if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${data.submitterEmail}`);
       return send(res, 200, { ok: true, pullRequest: pr.url });
     } catch (error) {

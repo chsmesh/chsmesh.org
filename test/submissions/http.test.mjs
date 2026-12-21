@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import net from 'node:net';
-import { createServer, readConfig, configWarnings } from '../../services/submissions/server.mjs';
+import { createServer, readConfig, configWarnings, configErrors } from '../../services/submissions/server.mjs';
 import { HONEYPOT_FIELD, SPECS } from '../../services/submissions/specs.mjs';
 import { pullRequestLabels } from '../../services/submissions/pull-request.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
@@ -140,8 +140,18 @@ test('settings come from the environment with the documented defaults', () => {
   assert.equal(config.siteOrigin, 'https://example.test', 'a trailing slash would never equal an Origin header');
 
   assert.equal(configWarnings(readConfig({})).length, 3);
-  assert.match(configWarnings(config).join('\n'), /TURNSTILE_SECRET is unset/);
   assert.deepEqual(configWarnings(readConfig({ ...CONFIG, TURNSTILE_SECRET: 's' })), []);
+});
+
+test('with a GITHUB_TOKEN, a missing TURNSTILE_SECRET or SITE_ORIGIN is an error, not a warning', () => {
+  // Local development: no token, nothing required.
+  assert.deepEqual(configErrors(readConfig({})), []);
+  assert.deepEqual(configErrors(readConfig({ SITE_ORIGIN: ORIGIN })), []);
+  // A token that can open real pull requests needs both protections.
+  assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't', SITE_ORIGIN: ORIGIN })).join('\n'), /TURNSTILE_SECRET is unset/);
+  assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't', TURNSTILE_SECRET: 's' })).join('\n'), /SITE_ORIGIN is unset/);
+  assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't' })).join('\n'), /TURNSTILE_SECRET and SITE_ORIGIN are unset/);
+  assert.deepEqual(configErrors(readConfig({ GITHUB_TOKEN: 't', SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 's' })), []);
 });
 
 test('a guide becomes a branch, a commit, a labelled pull request and a Discord notice', async (t) => {

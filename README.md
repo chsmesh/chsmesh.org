@@ -120,11 +120,13 @@ How it behaves:
 - **Pages that need a connection**: forms mark their submit button as
   unavailable while the browser is offline. `/status/` shows an offline
   notice in place of its numbers and loads them once the connection is back;
-  it never gets the "Available offline" badge (`LIVE_ONLY` in
-  `src/client/offlineUi.ts`).
+  it never gets the "Available offline" badge. `LIVE_ONLY_PAGES` in
+  `src/utils/offlineContract.ts` lists such pages, and keeps them out of both
+  the badge and the install download.
 
 A new page is saved automatically. To keep one out of the install download,
-add it to `NOT_PRECACHED` in `src/integrations/offline.ts`.
+add it to `NOT_PRECACHED` in `src/integrations/offline.ts` (or, for a page
+that is only a frame around live data, to `LIVE_ONLY_PAGES`).
 
 **Removing offline mode.** Deleting the integration is not enough: a worker
 already on a visitor's device keeps serving its saved pages whenever they are
@@ -264,8 +266,11 @@ module, and put it in the folder for that answer:
 | `src/utils/` | Everything shared: the content and data helpers that pages and components call while rendering, and any module that more than one runtime imports. | `src/utils/` only |
 
 Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
-imports neither, so a build-only dependency cannot reach the browser bundle
-by way of a shared helper. An Astro `<script>` block is browser code, so it
+imports nothing outside itself (save the one service file described under
+"Code shared with the services"), so a build-only dependency cannot reach the
+browser bundle by way of a shared helper. A schema building block a
+`src/utils/` module needs, such as the CTA variants, lives in `src/utils/`
+and `src/content.config.ts` imports it, not the other way round. An Astro `<script>` block is browser code, so it
 may not import `src/build/` either; `test/site/module-layout.test.mjs` checks
 all of this. Astro components stay in `src/components/`, and
 `src/integrations/` keeps its name because Astro calls these hooks
@@ -275,9 +280,10 @@ Edge cases:
 
 - **Used by the browser and the build.** A module goes to `src/utils/`.
   `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
-  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and the
-  handbook page's `<script>`) and `formContract.ts` (`SubmissionForm.astro`
-  and `src/client/form/`) are examples.
+  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and
+  the handbook page's link rewriting in `src/client/handbookLinks.ts`) and
+  `formContract.ts` (`SubmissionForm.astro` and `src/client/form/`) are
+  examples.
 - **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
   is read only by the pages that render a form, and `glossary.ts` reads its
   JSON with `node:fs`. A `src/utils/` module with Node imports must never be
@@ -364,7 +370,11 @@ lets that one file into the site's image build and keeps the rest of
 `services/` out, so a site import of any other service file breaks the
 Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
-comment and a test that compares the two copies.
+comment and a test that compares the two copies. The submission forms'
+field names, length limits and fixed select options in
+`src/utils/formConfigs.ts` restate the service's `SPECS`
+(`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
+compares them form by form.
 
 The guide and resource category and difficulty keys follow the same rule.
 `src/content/taxonomies/default.md` owns them: it sets each key's label,
@@ -787,7 +797,7 @@ no registry, so a fork can be hosted the same way.
 
 ```bash
 git clone https://github.com/chsmesh/chsmesh.org.git && cd chsmesh.org
-cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN and the rest
+cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN, TURNSTILE_SECRET and the rest
 scripts/server-update.sh  # build the three images and start them
 ```
 

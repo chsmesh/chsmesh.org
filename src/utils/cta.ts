@@ -1,11 +1,14 @@
-import type { z } from 'astro/zod';
-import type { ctaSchema } from '../content.config.ts';
 import { isExternalHref, newTabAttrs } from './siteLinks.ts';
 
 export type CtaSize = 'sm' | 'lg';
 
-/** The button styles an editor can pick for a CTA, as `ctaSchema` allows them. */
-export type CtaVariant = NonNullable<z.infer<typeof ctaSchema>['variant']>;
+/**
+ * The button styles an editor can pick for a CTA. `ctaSchema` in
+ * src/content.config.ts builds its `variant` enum from this list.
+ */
+export const CTA_VARIANTS = ['primary', 'secondary', 'outline', 'ghost'] as const;
+
+export type CtaVariant = (typeof CTA_VARIANTS)[number];
 
 /**
  * Canonical CTA class builder, shared by every page that renders a `ctaSchema`

@@ -81,7 +81,7 @@ test('should include the canonical-link plugin in the site plugin list', () => {
 });
 
 test('should not hardcode a slashless internal href in any component or page', () => {
-  // The literal hrefs in .astro markup never pass through resolveLink, so they
+  // The literal hrefs in .astro markup never pass through resolveHref, so they
   // are checked against the same rule here instead.
   const sources = walkFiles(path.join(repoRoot, 'src'), ['.astro']);
   assert.ok(sources.length > 0, 'expected to find .astro sources to check');
@@ -105,7 +105,7 @@ test('should not hardcode a slashless internal href in any component or page', (
 });
 
 test('should not author a slashless internal link in global content', () => {
-  // These flow through resolveLink at render time, so a slashless value here is
+  // These flow through resolveHref at render time, so a slashless value here is
   // corrected rather than shipped - but keeping the source canonical means the
   // CMS shows editors the same form the site actually serves.
   const contentDir = path.join(repoRoot, 'src/content/global');

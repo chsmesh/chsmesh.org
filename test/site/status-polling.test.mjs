@@ -73,7 +73,7 @@ function fakePage() {
     intervalMs: 60_000,
     win: { addEventListener: on, document: page.document },
     setInterval: (fn) => void (page.tick = fn),
-    now: () => page.clock,
+    clock: () => page.clock,
   });
   return page;
 }

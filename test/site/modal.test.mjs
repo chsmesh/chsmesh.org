@@ -1,6 +1,8 @@
 // Opening and closing a dialog (src/client/modal.ts, behind Modal.astro)
 // against a fake DOM: the `modal:open` event, focus moving in and staying in,
 // Escape and the close controls, the inert page behind, and focus going back.
+// test/build/client-markup.test.mjs checks the built pages carry the same
+// attributes as the fake page below.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, h, setGlobals } from './support/fake-dom.mjs';
@@ -38,7 +40,7 @@ function page(t, { withForm = true } = {}) {
     window: { umami: { track: (name, data) => tracked.push([name, data]) } },
     HTMLElement: FakeElement,
   });
-  setUpModals({ root: document });
+  setUpModals({ win: { document } });
 
   const isOpen = () => !modal.classList.contains('hidden');
   const settle = () => t.mock.timers.tick(FOCUS_DELAY_MS);

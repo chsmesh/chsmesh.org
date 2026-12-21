@@ -115,3 +115,47 @@ test('the sign-in callback refuses a missing or mismatched state without calling
   assert.match(res.body, /data-status="error"/);
   assert.match(res.body, /invalid or expired sign-in state/);
 });
+
+/** Run server.mjs with only `env` (plus PATH) and report how it ended. */
+function startWith(env) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, [SERVER], { env: { PATH: process.env.PATH, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => proc.kill(), 5000);
+    proc.once('error', reject);
+    proc.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      if (stdout.includes('listening')) proc.kill();
+    });
+    proc.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
+    proc.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve({ code, listened: stdout.includes('listening'), stderr });
+    });
+  });
+}
+
+test('with a GITHUB_TOKEN the service refuses to start without TURNSTILE_SECRET and SITE_ORIGIN', async () => {
+  const both = await startWith({ PORT: String(await freePort()), GITHUB_TOKEN: 'token' });
+  assert.equal(both.code, 1);
+  assert.equal(both.listened, false);
+  assert.match(both.stderr, /Refusing to start: .*TURNSTILE_SECRET and SITE_ORIGIN are unset/);
+
+  const noTurnstile = await startWith({ PORT: String(await freePort()), GITHUB_TOKEN: 'token', SITE_ORIGIN: ORIGIN });
+  assert.equal(noTurnstile.code, 1);
+  assert.match(noTurnstile.stderr, /TURNSTILE_SECRET is unset/);
+  assert.doesNotMatch(noTurnstile.stderr, /SITE_ORIGIN/);
+
+  const ready = await startWith({ PORT: String(await freePort()), GITHUB_TOKEN: 'token', SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 'secret' });
+  assert.equal(ready.listened, true);
+});
+
+test('without a GITHUB_TOKEN the service still starts with nothing set, and only warns', async () => {
+  const local = await startWith({ PORT: String(await freePort()) });
+  assert.equal(local.listened, true);
+  assert.match(local.stderr, /SITE_ORIGIN is unset/);
+  assert.doesNotMatch(local.stderr, /Refusing to start/);
+});

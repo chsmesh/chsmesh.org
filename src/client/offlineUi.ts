@@ -9,30 +9,27 @@
 //
 // All three start `hidden`, so a browser without service workers shows none of them.
 
+import { CACHE_PREFIX, LIVE_ONLY_PAGES, SERVICE_WORKER_PATH } from '../utils/offlineContract.ts';
+
 const show = (doc: Document, selector: string, visible: boolean) => {
   for (const element of doc.querySelectorAll<HTMLElement>(selector)) element.hidden = !visible;
 };
 
-/** Every cache the worker makes starts with this (src/sw/service-worker.js). */
-const CACHE_PREFIX = 'chsmesh-offline-';
-
 /** Same key the worker saves a page under: no query string, trailing slash. */
 export const pageKey = (pathname: string): string => (pathname.endsWith('/') ? pathname : `${pathname}/`);
 
-// Pages that are only a frame around live data. The worker still keeps a copy
-// of one a visitor has opened, but that copy has nothing to read offline, so
-// it does not get the "available offline" badge. Keep in step with the live
-// pages in NOT_PRECACHED (src/integrations/offline.ts).
-const LIVE_ONLY = ['/status/'];
-
-/** Whether a saved copy of the page at `pathname` is worth having offline. */
-export const readableOffline = (pathname: string): boolean => !LIVE_ONLY.some((prefix) => pageKey(pathname).startsWith(prefix));
+/**
+ * Whether a saved copy of the page at `pathname` is worth having offline. The
+ * worker still keeps a copy of a live-only page a visitor has opened, but it
+ * does not get the "available offline" badge.
+ */
+export const readableOffline = (pathname: string): boolean => !LIVE_ONLY_PAGES.some((prefix) => pageKey(pathname).startsWith(prefix));
 
 /**
  * The site was slow or failing and the worker answered from the cache. Offline
  * the other banner already says why; this one is for a device that is online.
  */
-export function showFallback(fallback: 'saved' | 'offline-page' | null | undefined, win: Window = window) {
+function showFallback(fallback: 'saved' | 'offline-page' | null | undefined, win: Window = window) {
   if (!fallback || win.navigator.onLine === false) return;
   for (const banner of win.document.querySelectorAll<HTMLElement>('[data-fallback-banner]')) {
     for (const text of banner.querySelectorAll<HTMLElement>('[data-fallback]')) text.hidden = text.dataset.fallback !== fallback;
@@ -86,6 +83,6 @@ export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?
   });
   // Ask the worker that served this page whether it had to use the cache.
   navigator.serviceWorker.controller?.postMessage({ type: 'served-how' });
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.register(SERVICE_WORKER_PATH).catch(() => {});
   updateIndicator(win);
 }

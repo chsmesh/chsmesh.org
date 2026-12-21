@@ -1,5 +1,5 @@
 // Service worker for offline reading. This file is a template, not served as
-// is: the build (src/integrations/offline.ts) writes dist/sw.js as four
+// is: the build (src/integrations/offline.ts) writes dist/sw.js as five
 // injected constants followed by this text:
 //
 //   VERSION      fingerprint of everything in PRECACHE; a deploy that changes
@@ -11,6 +11,8 @@
 //   REVISIONS    for each PRECACHE URL whose name is not a content hash, the
 //                start of the SHA-256 of its bytes. A new version downloads
 //                only the files it does not already hold (see install).
+//   CACHE_PREFIX the start of every cache name, shared with the page
+//                (src/utils/offlineContract.ts)
 //
 // Strategy:
 //   pages             network first, so an update shows as soon as it is
@@ -38,7 +40,6 @@
 // A classic script with no imports, so every browser that has service workers
 // can run it. test/site/service-worker.test.mjs runs it against fakes.
 
-const CACHE_PREFIX = 'chsmesh-offline-';
 const CACHE = CACHE_PREFIX + VERSION;
 const RUNTIME_CACHE = CACHE_PREFIX + 'runtime';
 const PRECACHED = new Set(PRECACHE);
@@ -120,6 +121,21 @@ function save(event, key, response) {
   );
 }
 
+/** @param {Request} request */
+const pathOf = (request) => new URL(request.url).pathname;
+
+/**
+ * The text of every page saved in `cache`.
+ *
+ * @param {Cache} cache
+ * @returns {Promise<string[]>}
+ */
+async function savedPageTexts(cache) {
+  const pages = (await cache.keys()).filter((request) => pathOf(request).endsWith('/'));
+  const responses = await Promise.all(pages.map((request) => cache.match(request)));
+  return Promise.all(responses.flatMap((response) => (response ? [response.text()] : [])));
+}
+
 /**
  * Drop the hashed /_astro/ files in the runtime cache that nothing saved
  * uses any more. Their names change with their content, so each deploy
@@ -134,28 +150,25 @@ function save(event, key, response) {
 async function pruneRuntime() {
   try {
     const runtime = await caches.open(RUNTIME_CACHE);
-    const path = (/** @type {Request} */ request) => new URL(request.url).pathname;
-    const runtimeKeys = await runtime.keys();
-    const unused = runtimeKeys.filter((request) => path(request).startsWith('/_astro/'));
-    if (unused.length === 0) return;
+    const hashed = (await runtime.keys()).filter((request) => pathOf(request).startsWith('/_astro/'));
+    if (hashed.length === 0) return;
 
-    const current = await caches.open(CACHE);
-    const pages = (/** @type {Cache} */ cache, /** @type {readonly Request[]} */ keys) => keys.filter((request) => path(request).endsWith('/')).map((request) => cache.match(request));
-    const responses = await Promise.all([...pages(runtime, runtimeKeys), ...pages(current, await current.keys())]);
-    const texts = await Promise.all(/** @type {Response[]} */ (responses.filter(Boolean)).map((response) => response.text()));
-
-    while (texts.length > 0) {
-      const text = /** @type {string} */ (texts.pop());
-      for (let index = unused.length - 1; index >= 0; index--) {
-        const pathname = path(/** @type {Request} */ (unused[index]));
-        if (!text.includes(pathname.slice(pathname.lastIndexOf('/') + 1))) continue;
-        const [request] = /** @type {[Request]} */ (unused.splice(index, 1));
+    // Texts still to search for file names: the saved pages first, then each
+    // script or stylesheet found to be in use.
+    const queue = [...(await savedPageTexts(runtime)), ...(await savedPageTexts(await caches.open(CACHE)))];
+    /** @type {Set<Request>} */
+    const inUse = new Set();
+    for (let text = queue.pop(); text !== undefined; text = queue.pop()) {
+      for (const request of hashed) {
+        const pathname = pathOf(request);
+        if (inUse.has(request) || !text.includes(pathname.slice(pathname.lastIndexOf('/') + 1))) continue;
+        inUse.add(request);
         if (!/\.(?:js|css)$/.test(pathname)) continue;
         const response = await runtime.match(request);
-        if (response) texts.push(await response.text());
+        if (response) queue.push(await response.text());
       }
     }
-    await Promise.all(unused.map((request) => runtime.delete(request)));
+    await Promise.all(hashed.filter((request) => !inUse.has(request)).map((request) => runtime.delete(request)));
   } catch {
     // Best effort: the files are only taking up room.
   }
