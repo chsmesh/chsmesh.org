@@ -20,6 +20,7 @@ export const guideFormConfig: FormConfig = {
   fields: [
     {
       name: 'title',
+      maxLength: 120,
       label: 'Guide Title',
       type: 'text',
       required: true,
@@ -27,6 +28,7 @@ export const guideFormConfig: FormConfig = {
     },
     {
       name: 'description',
+      maxLength: 500,
       label: 'Description',
       type: 'textarea',
       required: true,
@@ -35,6 +37,7 @@ export const guideFormConfig: FormConfig = {
     },
     {
       name: 'content',
+      maxLength: 60000,
       label: 'Guide Content',
       type: 'textarea',
       required: true,
@@ -61,6 +64,7 @@ export const guideFormConfig: FormConfig = {
     },
     {
       name: 'author',
+      maxLength: 80,
       autocomplete: 'name',
       label: 'Author Name',
       type: 'text',
@@ -102,6 +106,7 @@ export const meetupFormConfig: FormConfig = {
   fields: [
     {
       name: 'title',
+      maxLength: 120,
       label: 'Event Title',
       type: 'text',
       required: true,
@@ -109,6 +114,7 @@ export const meetupFormConfig: FormConfig = {
     },
     {
       name: 'description',
+      maxLength: 1000,
       label: 'Description',
       type: 'textarea',
       required: true,
@@ -117,6 +123,7 @@ export const meetupFormConfig: FormConfig = {
     },
     {
       name: 'content',
+      maxLength: 20000,
       label: 'Event Details',
       type: 'textarea',
       rows: 8,
@@ -141,6 +148,7 @@ export const meetupFormConfig: FormConfig = {
     },
     {
       name: 'location',
+      maxLength: 160,
       label: 'Location Name',
       type: 'text',
       required: true,
@@ -148,6 +156,7 @@ export const meetupFormConfig: FormConfig = {
     },
     {
       name: 'address',
+      maxLength: 200,
       label: 'Street Address',
       type: 'text',
       placeholder: '508 Mill St, Mount Pleasant, SC 29464',
@@ -223,6 +232,7 @@ export const resourceFormConfig: FormConfig = {
   fields: [
     {
       name: 'title',
+      maxLength: 120,
       label: 'Resource Title',
       type: 'text',
       required: true,
@@ -230,6 +240,7 @@ export const resourceFormConfig: FormConfig = {
     },
     {
       name: 'description',
+      maxLength: 1000,
       label: 'Description',
       type: 'textarea',
       required: true,
@@ -238,6 +249,7 @@ export const resourceFormConfig: FormConfig = {
     },
     {
       name: 'content',
+      maxLength: 20000,
       label: 'Detailed Information',
       type: 'textarea',
       rows: 8,
@@ -255,6 +267,7 @@ export const resourceFormConfig: FormConfig = {
     },
     {
       name: 'priceRange',
+      maxLength: 40,
       label: 'Price Range',
       type: 'text',
       placeholder: 'e.g., $25-35, Free, $100+',

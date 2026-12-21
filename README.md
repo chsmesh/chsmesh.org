@@ -275,9 +275,10 @@ Edge cases:
 
 - **Used by the browser and the build.** A module goes to `src/utils/`.
   `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
-  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and the
-  handbook page's `<script>`) and `formContract.ts` (`SubmissionForm.astro`
-  and `src/client/form/`) are examples.
+  it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and
+  the handbook page's link rewriting in `src/client/handbookLinks.ts`) and
+  `formContract.ts` (`SubmissionForm.astro` and `src/client/form/`) are
+  examples.
 - **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
   is read only by the pages that render a form, and `glossary.ts` reads its
   JSON with `node:fs`. A `src/utils/` module with Node imports must never be
@@ -356,7 +357,11 @@ lets that one file into the site's image build and keeps the rest of
 `services/` out, so a site import of any other service file breaks the
 Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
-comment and a test that compares the two copies.
+comment and a test that compares the two copies. The submission forms'
+field names, length limits and fixed select options in
+`src/utils/formConfigs.ts` restate the service's `SPECS`
+(`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
+compares them form by form.
 
 The guide and resource category and difficulty keys follow the same rule.
 `src/content/taxonomies/default.md` owns them: it sets each key's label,
@@ -779,7 +784,7 @@ no registry, so a fork can be hosted the same way.
 
 ```bash
 git clone https://github.com/chsmesh/chsmesh.org.git && cd chsmesh.org
-cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN and the rest
+cp .env.example .env      # set SITE_ORIGIN, GITHUB_TOKEN, TURNSTILE_SECRET and the rest
 scripts/server-update.sh  # build the three images and start them
 ```
 

@@ -624,3 +624,14 @@ test('taking a rate limit slot is atomic and can be handed back once', () => {
   second();
   assert.ok(!limiter.blocked('a'));
 });
+
+test('a refund still lands when the clock ticks while a slot is taken', () => {
+  // Every read of the clock moves it on, as a busy event loop can.
+  let t = 0;
+  const limiter = createRateLimiter({ windowMs: 1000, max: 1, now: () => t++ });
+  const refund = limiter.take('a');
+  assert.equal(typeof refund, 'function');
+  refund();
+  assert.equal(limiter.size, 0, 'the refunded slot is gone');
+  assert.equal(typeof limiter.take('a'), 'function', 'the slot can be taken again');
+});

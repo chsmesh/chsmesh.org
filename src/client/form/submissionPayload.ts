@@ -97,6 +97,7 @@ const KEPT = 'What you typed is still here.';
 export const OFFLINE_MESSAGE = `You appear to be offline, so this was not sent. ${KEPT} Reconnect, then submit again.`;
 export const UNREACHABLE_MESSAGE = `We could not reach the submissions service, so this was not sent. ${KEPT} Please try again in a few minutes.`;
 export const UNEXPECTED_MESSAGE = `Something went wrong and this was not sent. ${KEPT} Please try again.`;
+export const VERIFICATION_BLOCKED_MESSAGE = `The verification check could not load, so this was not sent. ${KEPT} A privacy extension, ad blocker or network filter may be blocking challenges.cloudflare.com: allow it or try another network, then submit again.`;
 
 /**
  * What to tell someone when the service turns a submission down. `discord`

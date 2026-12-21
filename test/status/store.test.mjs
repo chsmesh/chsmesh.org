@@ -365,3 +365,49 @@ test('saved pairs are restored through the filter, revived, and a missing list r
   restoreEntries(map, [['d', 4]]);
   assert.deepEqual([...map], [['keep', 1], ['a', 20], ['d', 4]]);
 });
+
+test('bad collector and site times in saved state are dropped, and the rest still loads', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(topic('LongFast'), env('nodeinfo'));
+  const state = JSON.parse(JSON.stringify(a.serialize()));
+  Object.assign(state, {
+    startedAt: 'yesterday',
+    lastMessageAt: { at: 1 },
+    lastFeedAt: 'x',
+    infraBlocks: [['!e20c4c89', 5], null, ['!fb5105a5', [now(), 'x', null]]],
+    infraLast: [['!e20c4c89', 'x'], 'junk', [7, now()]],
+    infraSince: { '!e20c4c89': now() },
+    siteSince: 7,
+    infraFeed: [null, ['!fb5105a5', 'soon'], ['!fb5105a5', now()]],
+  });
+  state.hours.unshift(null, 'junk');
+  now.advance(60_000);
+  const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+  assert.equal(b.load(state), true);
+  const s = b.snapshot();
+  assert.equal(s.collectorSince, new Date(now()).toISOString(), 'an unusable start time keeps the new one');
+  assert.equal(s.lastMessageAt, null);
+  assert.equal(s.totals.activeNodes, a.snapshot().totals.activeNodes, 'the nodes still load');
+  const mtp = s.infrastructure.find((r) => r.id === '!fb5105a5');
+  assert.equal(mtp.status, 'up', 'the good feeder time still loads');
+  for (const row of s.infrastructure) assert.ok(row.lastHeard === null || !Number.isNaN(Date.parse(row.lastHeard)), row.id);
+  const saved = b.serialize();
+  for (const key of ['infraLast', 'infraSince', 'siteSince', 'infraFeed']) {
+    for (const [id, at] of saved[key]) assert.ok(typeof id === 'string' && Number.isFinite(at), `${key} ${id}`);
+  }
+  for (const [id, blocks] of saved.infraBlocks) assert.ok(blocks.every(Number.isFinite), `infraBlocks ${id}`);
+  assert.equal(saved.lastFeedAt, null);
+});
+
+test('a saved hours value that is not a list is ignored, and the rest still loads', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(topic('LongFast'), env('nodeinfo'));
+  for (const hours of [5, {}, 'x']) {
+    const state = { ...JSON.parse(JSON.stringify(a.serialize())), hours };
+    const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+    assert.equal(b.load(state), true, JSON.stringify(hours));
+    assert.deepEqual(b.snapshot().infrastructure, a.snapshot().infrastructure, JSON.stringify(hours));
+  }
+});

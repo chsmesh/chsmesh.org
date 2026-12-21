@@ -78,11 +78,20 @@ export const publicData = (where, p) => (where.channel === 'LongFast' ? (p.decod
 
 /**
  * Copy saved [key, value] pairs into `map`, keeping only those `accept(key,
- * value)` allows and storing `revive(value)`. A missing list restores nothing.
+ * value)` allows and storing `revive(value)`. A missing or malformed list
+ * restores nothing, and an entry that is not a [string, value] pair is skipped.
  */
 export function restoreEntries(map, saved, accept = () => true, revive = (value) => value) {
-  for (const [key, value] of saved ?? []) if (accept(key, value)) map.set(key, revive(value));
+  if (!Array.isArray(saved)) return;
+  for (const entry of saved) {
+    if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue;
+    const [key, value] = entry;
+    if (accept(key, value)) map.set(key, revive(value));
+  }
 }
+
+// A saved time is a finite number of milliseconds; anything else is dropped.
+const savedTime = (value) => (Number.isFinite(value) ? value : null);
 
 export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {}, warn = () => {} } = {}) {
   const opt = resolveOptions(options);
@@ -556,17 +565,18 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     }
   }
 
-  const isListed = (id) => infra.has(id);
+  const isTime = (_id, ms) => Number.isFinite(ms);
   const isListedAt = (id, ms) => infra.has(id) && Number.isFinite(ms);
   const isLocatedAt = (id, ms) => siteIds.has(id) && Number.isFinite(ms);
 
   function restoreSiteTimes(state) {
-    restoreEntries(infraBlocks, state.infraBlocks, undefined, (list) => new Set(list));
-    restoreEntries(infraLast, state.infraLast);
-    // State saved before infraSince existed: those sites were tracked since the
-    // collector started. A site missing from newer state was just added.
-    if (!state.infraSince) for (const id of infra.keys()) infraSince.set(id, startedAt);
-    restoreEntries(infraSince, state.infraSince, isListed);
+    restoreEntries(infraBlocks, state.infraBlocks, (_id, list) => Array.isArray(list), (list) => new Set(list.filter(Number.isFinite)));
+    restoreEntries(infraLast, state.infraLast, isTime);
+    // State saved before infraSince existed (or with it damaged): those sites
+    // were tracked since the collector started. A site missing from newer
+    // state was just added.
+    if (!Array.isArray(state.infraSince)) for (const id of infra.keys()) infraSince.set(id, startedAt);
+    restoreEntries(infraSince, state.infraSince, isListedAt);
     // State saved before siteSince existed predates site-locations.json, so
     // its sites were just added and keep the time set above.
     restoreEntries(siteSince, state.siteSince, isLocatedAt);
@@ -576,13 +586,13 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** Restore what serialize() saved. Returns false, changing nothing, for anything else. */
   function load(state) {
     if (!state || state.version !== 1) return false;
-    startedAt = state.startedAt ?? startedAt;
-    lastMessageAt = state.lastMessageAt ?? null;
+    startedAt = savedTime(state.startedAt) ?? startedAt;
+    lastMessageAt = savedTime(state.lastMessageAt);
     restoreNodes(state.nodes);
     restoreGateways(state.gateways);
     traffic.restore(state.hours);
     restoreSiteTimes(state);
-    lastFeedAt = state.lastFeedAt ?? null;
+    lastFeedAt = savedTime(state.lastFeedAt);
     prune();
     return true;
   }

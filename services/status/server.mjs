@@ -32,17 +32,17 @@ export function readConfig(source = process.env, log = console) {
   const console = log;
   const env = (name, fallback = '') => (source[name] ?? fallback).trim();
 
-  // A positive whole number from the environment, or the default (with a
-  // warning when something unusable was set).
-  function envInt(name, fallback) {
+  // A positive whole number from the environment, at most `max`, or the
+  // default (with a warning when something unusable was set).
+  function envInt(name, fallback, max = Number.MAX_SAFE_INTEGER) {
     const raw = env(name);
     if (!raw) return fallback;
-    if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number.isSafeInteger(Number(raw))) return Number(raw);
-    console.warn(`${name}: ignoring "${raw}", not a positive whole number; using ${fallback}.`);
+    if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= max) return Number(raw);
+    console.warn(`${name}: ignoring "${raw}", not a positive whole number${max < Number.MAX_SAFE_INTEGER ? ` up to ${max}` : ''}; using ${fallback}.`);
     return fallback;
   }
 
-  const PORT = Number(env('PORT', '3001'));
+  const PORT = envInt('PORT', 3001, 65535);
   const MQTT_URL = env('STATUS_MQTT_URL', 'mqtts://mqtt.locomesh.cc:8883');
   // mqtt:// sends the password unencrypted, so it needs this explicit opt-in.
   const MQTT_ALLOW_PLAINTEXT = env('STATUS_MQTT_ALLOW_PLAINTEXT') === '1';
@@ -96,10 +96,19 @@ export function readConfig(source = process.env, log = console) {
   };
 }
 
-export function loadInfrastructure(console = globalThis.console) {
+/**
+ * The listed infrastructure sites from infrastructure.json. An entry without a
+ * valid node id is skipped with a warning; the rest still load. Missing or
+ * unreadable means none.
+ */
+export function loadInfrastructure(console = globalThis.console, file = path.join(here, 'infrastructure.json')) {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(here, 'infrastructure.json'), 'utf8'));
-    return (raw.sites ?? []).filter((s) => /^![0-9a-f]{8}$/i.test(s.id ?? ''));
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return (Array.isArray(raw?.sites) ? raw.sites : []).filter((s) => {
+      if (typeof s?.id === 'string' && /^![0-9a-f]{8}$/i.test(s.id)) return true;
+      console.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
+      return false;
+    });
   } catch (err) {
     console.warn(`infrastructure.json could not be read (${err.message}); no infrastructure will be listed.`);
     return [];
