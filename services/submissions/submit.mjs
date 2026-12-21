@@ -33,6 +33,16 @@ const GLOBAL_LIMIT = { windowMs: HOUR_MS, max: 20 };
 const MAX_OPEN_SUBMISSIONS = 25;
 
 const UNAVAILABLE = 'submissions are temporarily unavailable';
+
+/**
+ * The body of every 400: `error` says in one line what is wrong, and
+ * `errors` lists the fields to fix, empty when editing the form would not
+ * help (an unreadable body, a refused verification). Other refusals carry
+ * `error` alone.
+ * @param {string} error
+ * @param {string[]} [errors]
+ */
+const badRequest = (error, errors = []) => ({ ok: false, error, errors });
 const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
@@ -160,10 +170,13 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     try {
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
-      return refuse(errorStatus(error) ?? 400, { ok: false, error: errorMessage(error) });
+      const status = errorStatus(error) ?? 400;
+      return refuse(status, status === 400 ? badRequest(errorMessage(error)) : { ok: false, error: errorMessage(error) });
     }
 
-    if (!isPlainObject(payload)) return refuse(400, { ok: false, errors: ['body must be a JSON object'] });
+    // validate() refuses a body that is not an object too, but checking here
+    // spares Cloudflare a siteverify call for a request that cannot succeed.
+    if (!isPlainObject(payload)) return refuse(400, badRequest('body must be a JSON object'));
 
     // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in
     // specs.mjs); bots do. Pretend success.
@@ -177,11 +190,11 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     // The form sends the widget token as `turnstileToken`; accept Cloudflare's
     // default field name too for anyone posting the raw form encoding.
     if (!(await verifyTurnstile(payload.turnstileToken ?? payload['cf-turnstile-response'], ip, kind))) {
-      return refuse(400, { ok: false, error: 'verification failed, please retry' });
+      return refuse(400, badRequest('verification failed, please retry'));
     }
 
     const { ok, errors, notes, data } = validate(kind, payload);
-    if (!ok) return refuse(400, { ok: false, errors });
+    if (!ok) return refuse(400, badRequest('some fields need fixing', errors));
 
     if (contactOnly) return forwardContact(res, kind, data, { suspect: honeypot, refuse });
     return openSubmission(res, kind, { data, notes }, { refuse, refundClient });

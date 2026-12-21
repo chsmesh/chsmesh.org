@@ -101,11 +101,12 @@ export const VERIFICATION_BLOCKED_MESSAGE = `The verification check could not lo
 export async function rejectionMessage(response: Response): Promise<{ message: string; discord: boolean }> {
   const detail: { errors?: unknown; error?: unknown } | null = await response.json().catch(() => null);
   if (response.status === 400) {
-    // services/submissions answers 400 with an `errors` list for fields that
-    // need fixing, with "verification failed, please retry" when the
-    // Turnstile token is refused, and with "body is not valid JSON" for a
-    // request it cannot read. Only the first two are something the visitor
-    // can fix; anything else falls through to the general message below.
+    // services/submissions answers every 400 with `error`, one line saying
+    // what is wrong, and `errors`, the fields that need fixing (empty when
+    // editing the form would not help). Only field errors and a refused
+    // Turnstile token ("verification failed, please retry") are something
+    // the visitor can fix; anything else, such as "body is not valid JSON",
+    // falls through to the general message below.
     if (Array.isArray(detail?.errors) && detail.errors.length > 0) {
       return { message: `Please check: ${detail.errors.slice(0, 3).join('; ')}.`, discord: false };
     }

@@ -7,6 +7,7 @@ const { applyPayloadRules, applyTransformRules, formValues, rejectionMessage, OF
   '../../src/client/form/submissionPayload.ts'
 );
 const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/formConfigs.ts');
+const { readConfig } = await import('../../services/submissions/server.mjs');
 
 /** What one form sends for the given typed values, before the timestamp and token. */
 function payloadFor(config, entries) {
@@ -72,12 +73,13 @@ test('applyPayloadRules does not change the data it is given', () => {
 const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 
 test('rejectionMessage explains each refusal, linking Discord only for unknown ones', async () => {
-  assert.deepEqual(await rejectionMessage(reply(400, { errors: ['a', 'b', 'c', 'd'] })), { message: 'Please check: a; b; c.', discord: false });
-  const verification = await rejectionMessage(reply(400, { ok: false, error: 'verification failed, please retry' }));
+  const fields = reply(400, { ok: false, error: 'some fields need fixing', errors: ['a', 'b', 'c', 'd'] });
+  assert.deepEqual(await rejectionMessage(fields), { message: 'Please check: a; b; c.', discord: false });
+  const verification = await rejectionMessage(reply(400, { ok: false, error: 'verification failed, please retry', errors: [] }));
   assert.deepEqual(verification, { message: 'The verification check failed. Please try again.', discord: false });
   // A 400 the visitor cannot fix (the service could not read the request) is
   // not blamed on the verification check.
-  for (const unreadable of [reply(400, { ok: false, error: 'body is not valid JSON' }), reply(400)]) {
+  for (const unreadable of [reply(400, { ok: false, error: 'body is not valid JSON', errors: [] }), reply(400)]) {
     const { message, discord } = await rejectionMessage(unreadable);
     assert.doesNotMatch(message, /verification/);
     assert.match(message, /error 400/);
@@ -89,4 +91,37 @@ test('rejectionMessage explains each refusal, linking Discord only for unknown o
   assert.equal(unknown.discord, true);
   assert.match(unknown.message, /error 502/);
   assert.match(OFFLINE_MESSAGE, /still here/);
+});
+
+// The real service's 400s, read by the real client: the two sides must agree
+// on the body's shape and on which refusals the visitor can fix.
+test('rejectionMessage reads every 400 the submissions service sends', async (t) => {
+  const { createServer } = await import('../../services/submissions/server.mjs');
+  const origin = 'https://example.test';
+  const config = readConfig({ SITE_ORIGIN: origin, GITHUB_TOKEN: 'token', TURNSTILE_SECRET: 'secret' });
+  // Cloudflare accepts the token 'good' and refuses any other; nothing else is called.
+  const fetch = async (url, init) => {
+    assert.match(String(url), /challenges\.cloudflare\.com/);
+    const verdict = JSON.parse(init.body).response === 'good' ? { success: true, hostname: 'example.test', action: 'submit-guide' } : { success: false };
+    return new Response(JSON.stringify(verdict), { headers: { 'content-type': 'application/json' } });
+  };
+  const server = createServer(config, { fetch, log: { log() {}, warn() {}, error() {} } });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { port } = server.address();
+  const submit = (body) =>
+    globalThis.fetch(`http://127.0.0.1:${port}/api/submit/guide`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body });
+
+  const fields = await rejectionMessage(await submit(JSON.stringify({ title: '', turnstileToken: 'good' })));
+  assert.match(fields.message, /^Please check: /);
+  assert.equal(fields.discord, false);
+
+  const verification = await rejectionMessage(await submit(JSON.stringify({ title: 'T', turnstileToken: 'bad' })));
+  assert.deepEqual(verification, { message: 'The verification check failed. Please try again.', discord: false });
+
+  for (const body of ['{"title":', '[]']) {
+    const unreadable = await rejectionMessage(await submit(body));
+    assert.match(unreadable.message, /error 400/, body);
+    assert.equal(unreadable.discord, true, body);
+  }
 });

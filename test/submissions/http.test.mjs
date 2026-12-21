@@ -294,17 +294,19 @@ test('invalid input is answered 400 and never reaches GitHub', async (t) => {
   const svc = await service(t);
   const invalid = await svc.submit('guide', { ...GUIDE, title: '', category: 'cooking' });
   assert.equal(invalid.status, 400);
+  assert.deepEqual(Object.keys(invalid.json), ['ok', 'error', 'errors'], 'every 400 has the same shape');
   assert.equal(invalid.json.ok, false);
+  assert.equal(invalid.json.error, 'some fields need fixing');
   assert.ok(invalid.json.errors.length >= 2);
 
   const notJson = await svc.submit('guide', '{"title":');
   assert.equal(notJson.status, 400);
-  assert.deepEqual(notJson.json, { ok: false, error: 'body is not valid JSON' });
+  assert.deepEqual(notJson.json, { ok: false, error: 'body is not valid JSON', errors: [] });
 
   for (const body of ['[]', 'null', '"text"', '7']) {
     const res = await svc.submit('guide', body);
     assert.equal(res.status, 400, body);
-    assert.deepEqual(res.json.errors, ['body must be a JSON object']);
+    assert.deepEqual(res.json, { ok: false, error: 'body must be a JSON object', errors: [] }, body);
   }
   assert.equal((await svc.submit('guide', undefined)).status, 400, 'an empty body is an empty form');
   assert.equal(svc.calls.length, 0);
@@ -559,7 +561,7 @@ test('Turnstile: the token is checked with Cloudflare for this site and this for
     answer = respond;
     const res = await svc.submit('guide', { ...GUIDE, turnstileToken: 'token' });
     assert.equal(res.status, 400, what);
-    assert.deepEqual(res.json, { ok: false, error: 'verification failed, please retry' }, 'the reason is logged, not sent');
+    assert.deepEqual(res.json, { ok: false, error: 'verification failed, please retry', errors: [] }, 'the reason is logged, not sent');
   }
   // No token, or one that is not a sane string, is refused without asking Cloudflare.
   const asked = svc.made('POST', SITEVERIFY).length;
