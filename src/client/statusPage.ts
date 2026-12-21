@@ -43,6 +43,7 @@ export const STATUS_MAP_SELECTOR = '#status-map';
 export function ago(iso: string | null, nowMs: number = Date.now()): string {
   if (!iso) return 'never';
   const s = (nowMs - Date.parse(iso)) / 1000;
+  if (!Number.isFinite(s)) return 'unknown';
   if (s < 90) return 'just now';
   if (s < 5400) return `${Math.round(s / 60)} min ago`;
   if (s < 172800) return `${Math.round(s / 3600)} h ago`;

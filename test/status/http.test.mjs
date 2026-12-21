@@ -9,7 +9,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
 import { DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
@@ -575,6 +575,24 @@ test('the oversize logger writes at most one line a minute, with the count since
     'warn: MQTT: skipped 1 packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (1024); the latest declared 5000 bytes.',
     'warn: MQTT: skipped 3 packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (1024); the latest declared 8000 bytes.',
   ]);
+});
+
+test('the throttled logger writes the first call at once, then counts repeats until the interval has passed', () => {
+  for (const start of [0, 1_000, START]) {
+    let t = start;
+    const lines = [];
+    const onEvent = createThrottledLogger({ log: (line) => lines.push(line), now: () => t, intervalMs: 1_000, format: (count, /** @type {string} */ what) => `${count} x ${what}` });
+    onEvent('a');
+    onEvent('b');
+    t += 999;
+    onEvent('c');
+    t += 1;
+    onEvent('d');
+    onEvent('e');
+    t += 1_000;
+    onEvent('f');
+    assert.deepEqual(lines, ['1 x a', '3 x d', '2 x f'], `starting at ${start}`);
+  }
 });
 
 test('the request handler routes by method and path', () => {

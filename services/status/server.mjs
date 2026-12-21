@@ -351,6 +351,30 @@ export function createMessageHandler(store, isFeed, counters, onStoreError) {
 }
 
 /**
+ * Wrap a log line so it is written at most once every `intervalMs`. The first
+ * call logs at once; calls inside the interval are only counted, and the next
+ * line written reports that count (including itself) with the latest call's
+ * arguments.
+ * @template {unknown[]} A
+ * @param {{ log: (line: string) => void, now: () => number, intervalMs: number, format: (count: number, ...args: A) => string }} options
+ * @returns {(...args: A) => void}
+ */
+export function createThrottledLogger({ log, now, intervalMs, format }) {
+  // -Infinity, not 0: "never logged" must not depend on the clock's origin,
+  // so the first call is written even when now() is small (a test clock or a
+  // monotonic one).
+  let loggedAt = -Infinity;
+  let unlogged = 0;
+  return (...args) => {
+    unlogged++;
+    if (now() - loggedAt < intervalMs) return;
+    log(format(unlogged, ...args));
+    loggedAt = now();
+    unlogged = 0;
+  };
+}
+
+/**
  * Handler for an error the store threw while recording a message: logged at
  * most once a minute, with how many there were since the last line.
  * @param {() => number} now
@@ -358,15 +382,12 @@ export function createMessageHandler(store, isFeed, counters, onStoreError) {
  * @returns {(err: unknown, topic: string) => void}
  */
 export function createStoreErrorLogger(now, log) {
-  let loggedAt = -Infinity;
-  let unlogged = 0;
-  return (err, topic) => {
-    unlogged++;
-    if (now() - loggedAt < STORE_ERROR_LOG_EVERY_MS) return;
-    log.error(`Could not record ${unlogged} message(s); the latest, on ${topic}: ${err instanceof Error ? err.stack || err.message : err}`);
-    loggedAt = now();
-    unlogged = 0;
-  };
+  return createThrottledLogger({
+    log: (line) => log.error(line),
+    now,
+    intervalMs: STORE_ERROR_LOG_EVERY_MS,
+    format: (count, /** @type {unknown} */ err, /** @type {string} */ topic) => `Could not record ${count} message(s); the latest, on ${topic}: ${err instanceof Error ? err.stack || err.message : err}`,
+  });
 }
 
 /**
@@ -379,15 +400,12 @@ export function createStoreErrorLogger(now, log) {
  * @returns {(bytes: number) => void}
  */
 export function createOversizeLogger(maxPacketBytes, now, log) {
-  let loggedAt = 0;
-  let unlogged = 0;
-  return (bytes) => {
-    unlogged++;
-    if (now() - loggedAt < OVERSIZE_LOG_EVERY_MS) return;
-    log.warn(`MQTT: skipped ${unlogged} packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (${maxPacketBytes}); the latest declared ${bytes} bytes.`);
-    loggedAt = now();
-    unlogged = 0;
-  };
+  return createThrottledLogger({
+    log: (line) => log.warn(line),
+    now,
+    intervalMs: OVERSIZE_LOG_EVERY_MS,
+    format: (count, /** @type {number} */ bytes) => `MQTT: skipped ${count} packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (${maxPacketBytes}); the latest declared ${bytes} bytes.`,
+  });
 }
 
 /**
