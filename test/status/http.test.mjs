@@ -572,4 +572,7 @@ test('persistence round-trips the store through one file', async (t) => {
   assert.deepEqual(lines, [`log: Loaded state from ${file}.`]);
   createPersistence(b, path.join(dir, 'missing.json'), log).loadState();
   assert.equal(lines.length, 1, 'a missing file is not worth a warning');
+  fs.writeFileSync(file, JSON.stringify({ version: 99 }));
+  createPersistence(b, file, log).loadState();
+  assert.match(lines[1], /^warn: .*state\.json is not state this version can read; starting fresh/);
 });

@@ -211,6 +211,8 @@ export function createPersistence(store, stateFile, log = globalThis.console) {
   function loadState() {
     try {
       if (store.load(JSON.parse(fs.readFileSync(stateFile, 'utf8')))) log.log(`Loaded state from ${stateFile}.`);
+      // The next save overwrites the file, so say that its history is lost.
+      else log.warn(`${stateFile} is not state this version can read; starting fresh, and the next save replaces it.`);
     } catch (err) {
       const missing = err instanceof Error && 'code' in err && err.code === 'ENOENT';
       if (!missing) log.warn(`Could not load ${stateFile}: ${errorMessage(err)}`);
