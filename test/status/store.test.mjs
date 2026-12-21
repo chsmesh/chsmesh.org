@@ -381,6 +381,7 @@ test('bad collector and site times in saved state are dropped, and the rest stil
     siteSince: 7,
     infraFeed: [null, ['!fb5105a5', 'soon'], ['!fb5105a5', now()]],
   });
+  state.hours.unshift(null, 'junk');
   now.advance(60_000);
   const b = createStore({ infrastructure: INFRA, root: ROOT, now });
   assert.equal(b.load(state), true);
@@ -397,4 +398,16 @@ test('bad collector and site times in saved state are dropped, and the rest stil
   }
   for (const [id, blocks] of saved.infraBlocks) assert.ok(blocks.every(Number.isFinite), `infraBlocks ${id}`);
   assert.equal(saved.lastFeedAt, null);
+});
+
+test('a saved hours value that is not a list is ignored, and the rest still loads', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(topic('LongFast'), env('nodeinfo'));
+  for (const hours of [5, {}, 'x']) {
+    const state = { ...JSON.parse(JSON.stringify(a.serialize())), hours };
+    const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+    assert.equal(b.load(state), true, JSON.stringify(hours));
+    assert.deepEqual(b.snapshot().infrastructure, a.snapshot().infrastructure, JSON.stringify(hours));
+  }
 });
