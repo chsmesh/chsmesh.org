@@ -5,7 +5,7 @@
 
 import { KINDS, CONTACT_KINDS, SPECS, isKind, trippedHoneypot } from './specs.mjs';
 import { validate } from './validate.mjs';
-import { createRateLimiter, rateLimitKey } from './request.mjs';
+import { createRateLimiter, rateLimitKey } from './rate-limit.mjs';
 import { errorMessage, errorStatus, isPlainObject } from './util.mjs';
 import { clientIp, readJson, send } from './http.mjs';
 

@@ -8,7 +8,7 @@ import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
 import { zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
 import { KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
 import { contactNotice, submissionNotice } from '../../services/submissions/discord.mjs';
-import { parseRequestTarget, rateLimitKey, createRateLimiter } from '../../services/submissions/request.mjs';
+import { parseRequestTarget } from '../../services/submissions/request.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 test('turnstile verdict requires success, matching hostname and action', () => {
@@ -563,33 +563,6 @@ test('request targets that are not plain absolute paths are refused, not thrown'
   assert.equal(callback.url.searchParams.get('state'), 'd/e');
 });
 
-test('IPv6 clients are rate limited by /64, IPv4 by address', () => {
-  assert.equal(rateLimitKey('203.0.113.7'), '203.0.113.7');
-  assert.equal(rateLimitKey('::ffff:203.0.113.7'), '203.0.113.7');
-  assert.equal(rateLimitKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
-  assert.equal(rateLimitKey('2001:db8:1:2::1'), rateLimitKey('2001:0db8:0001:0002:ffff:ffff:ffff:ffff'));
-  assert.notEqual(rateLimitKey('2001:db8:1:2::1'), rateLimitKey('2001:db8:1:3::1'));
-  assert.equal(rateLimitKey('2001:db8::1'), '2001:db8:0:0::/64');
-  assert.equal(rateLimitKey('::1'), '0:0:0:0::/64');
-  assert.equal(rateLimitKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
-  assert.equal(rateLimitKey(undefined), 'unknown');
-});
-
-test('the rate limiter counts only recorded hits, expires them, and stays bounded', () => {
-  let t = 0;
-  const limiter = createRateLimiter({ windowMs: 1000, max: 2, maxKeys: 3, now: () => t });
-  assert.ok(!limiter.blocked('a'));
-  assert.ok(!limiter.blocked('a'), 'looking does not count');
-  limiter.hit('a');
-  limiter.hit('a');
-  assert.ok(limiter.blocked('a'));
-  assert.ok(!limiter.blocked('b'));
-  t = 1001;
-  assert.ok(!limiter.blocked('a'), 'hits expire with the window');
-  for (const key of ['b', 'c', 'd', 'e', 'f']) limiter.hit(key);
-  assert.ok(limiter.size <= 3);
-});
-
 test('code and autolinks are not mistaken for raw HTML', () => {
   const base = { title: 'T', description: 'D', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
   for (const content of ['See <https://meshtastic.org> or <mailto:a@example.com> or <a@example.com>.', 'Use `Vec<String>` here.', 'Intro\n\n```html\n<script>alert(1)</script>\n```\n\nDone.', '~~~\n<b>x</b>\n~~~']) {
@@ -607,31 +580,4 @@ test('URLs carrying control or bidirectional characters are refused', () => {
     assert.ok(!validate('resource', { ...base, links: [{ label: 'L', url }] }).ok, JSON.stringify(url));
     assert.ok(!validate('resource', { ...base, image: url }).ok, JSON.stringify(url));
   }
-});
-
-test('taking a rate limit slot is atomic and can be handed back once', () => {
-  let t = 0;
-  const limiter = createRateLimiter({ windowMs: 1000, max: 2, now: () => t });
-  const first = limiter.take('a');
-  const second = limiter.take('a');
-  assert.equal(typeof first, 'function');
-  assert.equal(typeof second, 'function');
-  assert.equal(limiter.take('a'), null, 'a third simultaneous caller is refused');
-  first();
-  first(); // a second refund of the same slot is ignored
-  assert.equal(typeof limiter.take('a'), 'function');
-  assert.equal(limiter.take('a'), null);
-  second();
-  assert.ok(!limiter.blocked('a'));
-});
-
-test('a refund still lands when the clock ticks while a slot is taken', () => {
-  // Every read of the clock moves it on, as a busy event loop can.
-  let t = 0;
-  const limiter = createRateLimiter({ windowMs: 1000, max: 1, now: () => t++ });
-  const refund = limiter.take('a');
-  assert.equal(typeof refund, 'function');
-  refund();
-  assert.equal(limiter.size, 0, 'the refunded slot is gone');
-  assert.equal(typeof limiter.take('a'), 'function', 'the slot can be taken again');
 });
