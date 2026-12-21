@@ -96,10 +96,19 @@ export function readConfig(source = process.env, log = console) {
   };
 }
 
-export function loadInfrastructure(console = globalThis.console) {
+/**
+ * The listed infrastructure sites from infrastructure.json. An entry without a
+ * valid node id is skipped with a warning; the rest still load. Missing or
+ * unreadable means none.
+ */
+export function loadInfrastructure(console = globalThis.console, file = path.join(here, 'infrastructure.json')) {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(here, 'infrastructure.json'), 'utf8'));
-    return (raw.sites ?? []).filter((s) => /^![0-9a-f]{8}$/i.test(s.id ?? ''));
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return (Array.isArray(raw?.sites) ? raw.sites : []).filter((s) => {
+      if (typeof s?.id === 'string' && /^![0-9a-f]{8}$/i.test(s.id)) return true;
+      console.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
+      return false;
+    });
   } catch (err) {
     console.warn(`infrastructure.json could not be read (${err.message}); no infrastructure will be listed.`);
     return [];
