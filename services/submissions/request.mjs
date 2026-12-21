@@ -9,6 +9,8 @@ import net from 'node:net';
  * carrying dot segments or doubled slashes. nginx matches locations (and
  * counts rate limits) on the normalised path, so the service refuses anything
  * whose raw and normalised paths differ rather than guess what was meant.
+ * @param {unknown} rawUrl
+ * @returns {{ url: URL, path: string } | null}
  */
 export function parseRequestTarget(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return null;
@@ -18,7 +20,7 @@ export function parseRequestTarget(rawUrl) {
   } catch {
     return null;
   }
-  const rawPath = rawUrl.split(/[?#]/, 1)[0];
+  const [rawPath = ''] = rawUrl.split(/[?#]/, 1);
   if (url.host !== 'localhost' || url.pathname !== rawPath || /\/\/|%2e|%2f|%5c|\\/i.test(rawPath)) return null;
   return { url, path: url.pathname.replace(/\/+$/, '') || '/' };
 }
@@ -27,12 +29,14 @@ export function parseRequestTarget(rawUrl) {
  * The key a client is rate limited under. An IPv6 client controls its whole
  * /64, so the limit applies to the prefix; IPv4-mapped addresses count as the
  * IPv4 address they carry.
+ * @param {unknown} ip
+ * @returns {string}
  */
 export function rateLimitKey(ip) {
-  const address = String(ip ?? '').split('%', 1)[0];
+  const [address = ''] = String(ip ?? '').split('%', 1);
   if (!net.isIPv6(address)) return address || 'unknown';
-  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-  if (mapped) return mapped[1];
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1];
+  if (mapped) return mapped;
   const [head, tail = ''] = address.split('::');
   const left = head ? head.split(':') : [];
   const right = tail ? tail.split(':') : [];
@@ -46,9 +50,12 @@ export function rateLimitKey(ip) {
  * Sliding-window limiter. `blocked` only looks, `hit` records: the caller
  * records a hit once a submission is accepted, so a typo in the form does not
  * cost a real visitor one of their attempts.
+ * @param {{ windowMs: number, max: number, maxKeys?: number, now?: () => number }} options
  */
 export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.now }) {
+  /** @type {Map<string, number[]>} */
   const buckets = new Map();
+  /** @param {string} key */
   const live = (key) => (buckets.get(key) ?? []).filter((t) => now() - t < windowMs);
   function sweep() {
     for (const key of buckets.keys()) {
@@ -58,11 +65,13 @@ export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.
     }
   }
   return {
-    blocked: (key) => live(key).length >= max,
+    blocked: (/** @type {string} */ key) => live(key).length >= max,
     /**
      * Check and record in one step, with nothing awaited in between, so
      * simultaneous callers cannot all see room. Returns null when the key is
      * at its limit, otherwise a function that hands the slot back (once).
+     * @param {string} key
+     * @returns {(() => void) | null}
      */
     take(key) {
       if (live(key).length >= max) return null;
@@ -80,11 +89,13 @@ export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.
         else buckets.delete(key);
       };
     },
+    /** @param {string} key */
     hit(key) {
       if (!buckets.has(key) && buckets.size >= maxKeys) {
         sweep();
         // Still full of live keys: drop the oldest rather than grow.
-        if (buckets.size >= maxKeys) buckets.delete(buckets.keys().next().value);
+        const [oldest] = buckets.keys();
+        if (buckets.size >= maxKeys && oldest !== undefined) buckets.delete(oldest);
       }
       buckets.set(key, [...live(key), now()]);
     },

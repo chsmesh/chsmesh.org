@@ -4,6 +4,10 @@
 import { SITE_TIME_ZONE } from './time-zone.mjs';
 import { SPECS } from './specs.mjs';
 import { formatBytes, isPlainObject } from './util.mjs';
+import { isPhoto } from './validate.mjs';
+
+/** @import { Kind } from './specs.mjs' */
+/** @import { SubmissionData } from './validate.mjs' */
 
 // Sveltia CMS lists a pull request in its Workflow view only when the head
 // branch is `cms/<collection>/<slug>`, with the slug equal to the file name,
@@ -12,10 +16,18 @@ import { formatBytes, isPlainObject } from './util.mjs';
 export const CMS_LABEL_PREFIX = 'cms/';
 export const SUBMISSION_STATUS = 'pending_review';
 
+/**
+ * @param {Kind} kind
+ * @param {string} slug
+ */
 export function workflowBranch(kind, slug) {
   return `cms/${SPECS[kind].collection}/${slug}`;
 }
 
+/**
+ * @param {Kind} kind
+ * @returns {string[]}
+ */
 export function pullRequestLabels(kind) {
   return [`${CMS_LABEL_PREFIX}${SUBMISSION_STATUS}`, 'submission', kind];
 }
@@ -24,6 +36,7 @@ export function pullRequestLabels(kind) {
 // renders it literally: no @mentions, no issue references or closing
 // keywords, no masked links. The fence is one backtick longer than any run in
 // the text, and pipes are escaped for the table cell.
+/** @param {unknown} value */
 function codeSpan(value) {
   const text = String(value).replace(/\s+/g, ' ').trim();
   if (!text) return '';
@@ -33,18 +46,25 @@ function codeSpan(value) {
   return `${fence}${pad}${text.replace(/\|/g, '\\|')}${pad}${fence}`;
 }
 
-/** Human-readable summary rows for the pull request body. */
+/**
+ * Human-readable summary rows for the pull request body.
+ * @param {Kind} _kind
+ * @param {SubmissionData} data
+ * @returns {[string, string][]}
+ */
 export function summarise(_kind, data) {
+  /** @type {[string, string][]} */
   const rows = [];
   for (const [key, value] of Object.entries(data)) {
     if (key === 'submitterEmail' || key === 'content') continue;
-    if (key === 'photos') {
-      const list = value.map((photo) => `${photo.type} ${photo.width}x${photo.height}, ${formatBytes(photo.bytes.length)}`).join('; ');
-      rows.push([key, `${value.length} (${list}), metadata stripped`]);
+    if (key === 'photos' && Array.isArray(value)) {
+      const photos = value.filter(isPhoto);
+      const list = photos.map((photo) => `${photo.type} ${photo.width}x${photo.height}, ${formatBytes(photo.bytes.length)}`).join('; ');
+      rows.push([key, `${photos.length} (${list}), metadata stripped`]);
       continue;
     }
     const text = Array.isArray(value)
-      ? value.map((v) => (isPlainObject(v) ? `${v.label} <${v.url}>` : String(v))).join(', ')
+      ? value.map((v) => (isPlainObject(v) && 'url' in v ? `${v.label} <${v.url}>` : String(v))).join(', ')
       : isPlainObject(value)
         ? Object.entries(value).map(([k, v]) => `${k}=${v}`).join(', ')
         : String(value);
@@ -54,6 +74,12 @@ export function summarise(_kind, data) {
   return rows;
 }
 
+/**
+ * @param {Kind} kind
+ * @param {SubmissionData} data
+ * @param {{ path: string, hasContact: boolean, notes?: string[] }} context
+ * @returns {string}
+ */
 export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
   const rows = summarise(kind, data)
     .map(([key, value]) => `| ${key} | ${value} |`)

@@ -8,6 +8,11 @@ import { KINDS, SPECS } from './specs.mjs';
 import { buildFile, slugify } from './content-file.mjs';
 import { pullRequestBody, pullRequestLabels, workflowBranch } from './pull-request.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
+import { errorMessage, errorStatus, isPlainObject } from './util.mjs';
+
+/** @import { Kind } from './specs.mjs' */
+/** @import { SubmissionData } from './validate.mjs' */
+/** @import { ContentFile } from './content-file.mjs' */
 
 export const GITHUB_API = 'https://api.github.com';
 const GITHUB_API_VERSION = '2022-11-28';
@@ -24,6 +29,29 @@ const LABEL_ATTEMPTS = 2;
 const SUBMISSION_TITLE_RE = new RegExp(`^(${KINDS.map((kind) => SPECS[kind].label).join('|')}) submission: `);
 
 /**
+ * The `sha` of a Git object in a GitHub response. A response without one
+ * throws, like any other failed call, rather than send `undefined` on to
+ * the next call.
+ * @param {unknown} value
+ * @param {string} what
+ * @returns {string}
+ */
+function shaOf(value, what) {
+  if (isPlainObject(value) && typeof value.sha === 'string') return value.sha;
+  throw new Error(`GitHub returned no sha for ${what}`);
+}
+
+/**
+ * The pull request GitHub says it opened.
+ * @param {unknown} value
+ * @returns {{ number: number, html_url: string }}
+ */
+function openedPull(value) {
+  if (isPlainObject(value) && typeof value.number === 'number' && typeof value.html_url === 'string') return { number: value.number, html_url: value.html_url };
+  throw new Error('GitHub did not return the pull request it opened');
+}
+
+/**
  * @param {{ token: string, repo: string, baseBranch: string, hasContact: boolean,
  *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'> }} options
  *   `hasContact` says whether the submitter's details go to Discord, which
@@ -33,7 +61,12 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   const repoPath = `/repos/${repo}`;
   const baseRef = encodeURIComponent(baseBranch);
 
-  /** One REST call. A GET answered 404 is null; any other failure throws with `status`. */
+  /**
+   * One REST call. A GET answered 404 is null; any other failure throws with `status`.
+   * @param {string} path
+   * @param {{ method?: string, body?: unknown }} [options]
+   * @returns {Promise<unknown>}
+   */
   async function request(path, { method = 'GET', body } = {}) {
     const res = await fetch(`${GITHUB_API}${path}`, {
       method,
@@ -58,10 +91,17 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   // Write the entry and its attachments (photos) to `branch` as one commit on
   // top of `baseSha`, through the Git data API: the contents API takes one file
   // per commit and would leave a half-written entry if a later upload failed.
+  /**
+   * @param {string} branch
+   * @param {string} baseSha
+   * @param {ContentFile} file
+   * @param {string} message
+   */
   async function commitWithAttachments(branch, baseSha, file, message) {
+    const attachments = file.attachments ?? [];
     const [baseCommit, ...blobs] = await Promise.all([
       request(`${repoPath}/git/commits/${baseSha}`),
-      ...file.attachments.map((attachment) =>
+      ...attachments.map((attachment) =>
         request(`${repoPath}/git/blobs`, { method: 'POST', body: { content: attachment.bytes.toString('base64'), encoding: 'base64' } })
       ),
     ]);
@@ -69,15 +109,15 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
     const tree = await request(`${repoPath}/git/trees`, {
       method: 'POST',
       body: {
-        base_tree: baseCommit.tree.sha,
+        base_tree: shaOf(isPlainObject(baseCommit) ? baseCommit.tree : undefined, `the tree of ${baseSha}`),
         tree: [
           { path: file.path, mode: '100644', type: 'blob', content: file.content },
-          ...file.attachments.map((attachment, index) => ({ path: attachment.path, mode: '100644', type: 'blob', sha: blobs[index].sha })),
+          ...attachments.map((attachment, index) => ({ path: attachment.path, mode: '100644', type: 'blob', sha: shaOf(blobs[index], attachment.path) })),
         ],
       },
     });
-    const commit = await request(`${repoPath}/git/commits`, { method: 'POST', body: { message, tree: tree.sha, parents: [baseSha] } });
-    await request(`${repoPath}/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: commit.sha } });
+    const commit = await request(`${repoPath}/git/commits`, { method: 'POST', body: { message, tree: shaOf(tree, 'the new tree'), parents: [baseSha] } });
+    await request(`${repoPath}/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: shaOf(commit, 'the new commit') } });
   }
 
   // How many public submissions are waiting for review. Read from GitHub so the
@@ -88,7 +128,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   async function openSubmissionCount() {
     const open = await request(`${repoPath}/pulls?state=open&base=${baseRef}&per_page=${OPEN_PULLS_PAGE}`);
     if (!Array.isArray(open)) throw new Error('could not list open pull requests');
-    return open.filter((pr) => SUBMISSION_TITLE_RE.test(pr.title ?? '')).length;
+    return open.filter((pr) => isPlainObject(pr) && SUBMISSION_TITLE_RE.test(typeof pr.title === 'string' ? pr.title : '')).length;
   }
 
   // The CMS ties a branch to its entry by slug, so the slug must be free both
@@ -98,8 +138,15 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   // those paths (an editor's upload, say), so a taken photo name moves the
   // slug the same way a taken entry name does. Each path is asked for by name
   // (at most six): a directory listing stops at 1000 entries and would miss a
-  // collision in a large gallery. Returns the base branch ref and whether the
-  // slug is taken.
+  // collision in a large gallery. Returns the base branch's commit and whether
+  // the slug is taken.
+  /**
+   * @param {Kind} kind
+   * @param {SubmissionData} data
+   * @param {string} slug
+   * @param {string} today
+   * @returns {Promise<{ baseSha: string, taken: boolean }>}
+   */
   async function probeSlug(kind, data, slug, today) {
     const probe = buildFile(kind, data, { slug, today });
     const [existingFile, existingBranch, base, ...existingPhotos] = await Promise.all([
@@ -109,12 +156,21 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
       ...(probe.attachments ?? []).map((attachment) => request(`${repoPath}/contents/${attachment.path}?ref=${baseRef}`)),
     ]);
     if (!base) throw new Error(`base branch ${baseBranch} not found`);
-    return { base, taken: Boolean(existingFile || existingBranch || existingPhotos.some(Boolean)) };
+    const baseSha = shaOf(isPlainObject(base) ? base.object : undefined, `base branch ${baseBranch}`);
+    return { baseSha, taken: Boolean(existingFile || existingBranch || existingPhotos.some(Boolean)) };
   }
 
   // Create the workflow branch for `slug`, or for `slug-<shortId>` when the
   // name is taken. Returns the slug the branch was created for.
+  /**
+   * @param {Kind} kind
+   * @param {string} slug
+   * @param {string} shortId
+   * @param {string} baseSha
+   * @returns {Promise<string>}
+   */
   async function createWorkflowBranch(kind, slug, shortId, baseSha) {
+    /** @param {string} name */
     const createBranch = (name) => request(`${repoPath}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${name}`, sha: baseSha } });
     try {
       await createBranch(workflowBranch(kind, slug));
@@ -122,7 +178,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
     } catch (error) {
       // 422: a simultaneous submission with the same title took the slug
       // between the probe and now.
-      if (error.status !== 422 || slug.endsWith(`-${shortId}`)) throw error;
+      if (errorStatus(error) !== 422 || slug.endsWith(`-${shortId}`)) throw error;
       const suffixed = `${slug}-${shortId}`;
       await createBranch(workflowBranch(kind, suffixed));
       return suffixed;
@@ -132,6 +188,12 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   // Commit the file to `branch` and open its pull request. On any failure the
   // branch is deleted: a branch without a pull request in the CMS's namespace
   // would reserve the slug and could collide with an editor's draft.
+  /**
+   * @param {Kind} kind
+   * @param {SubmissionData} data
+   * @param {string[]} notes
+   * @param {{ file: ContentFile, branch: string, baseSha: string, slug: string }} target
+   */
   async function commitAndOpen(kind, data, notes, { file, branch, baseSha, slug }) {
     try {
       const message = `content(${SPECS[kind].collection}): add ${slug} from public submission`;
@@ -143,7 +205,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
           body: { message, content: Buffer.from(file.content, 'utf8').toString('base64'), branch },
         });
       }
-      return await request(`${repoPath}/pulls`, {
+      const pr = await request(`${repoPath}/pulls`, {
         method: 'POST',
         body: {
           title: `${SPECS[kind].label} submission: ${file.title}`.slice(0, PR_TITLE_MAX),
@@ -152,9 +214,10 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
           body: pullRequestBody(kind, data, { path: file.path, hasContact, notes }),
         },
       });
+      return openedPull(pr);
     } catch (error) {
       await request(`${repoPath}/git/refs/heads/${branch}`, { method: 'DELETE' }).catch((cleanup) =>
-        log.error(`Could not delete orphaned branch ${branch}: ${cleanup.message}`)
+        log.error(`Could not delete orphaned branch ${branch}: ${errorMessage(cleanup)}`)
       );
       throw error;
     }
@@ -163,27 +226,36 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   // Add the CMS status labels. A failure is logged, not thrown: the pull
   // request is open and public either way, and the Discord notice tells the
   // moderators to add the label by hand when this returns false.
+  /**
+   * @param {Kind} kind
+   * @param {number} number
+   */
   async function labelPullRequest(kind, number) {
     for (let attempt = 1; attempt <= LABEL_ATTEMPTS; attempt++) {
       try {
         await request(`${repoPath}/issues/${number}/labels`, { method: 'POST', body: { labels: pullRequestLabels(kind) } });
         return true;
       } catch (error) {
-        log.error(`Could not label PR #${number} (attempt ${attempt}); it will not appear in the CMS Workflow view: ${error.message}`);
+        log.error(`Could not label PR #${number} (attempt ${attempt}); it will not appear in the CMS Workflow view: ${errorMessage(error)}`);
       }
     }
     return false;
   }
 
-  /** Open the pull request for a validated content submission. */
+  /**
+   * Open the pull request for a validated content submission.
+   * @param {Kind} kind
+   * @param {SubmissionData} data
+   * @param {string[]} [notes]
+   */
   async function openPullRequest(kind, data, notes = []) {
     const today = zonedDate();
     const shortId = crypto.randomBytes(3).toString('hex');
     const wanted = slugify(data.name ?? data.title);
-    const { base, taken } = await probeSlug(kind, data, wanted, today);
-    const slug = await createWorkflowBranch(kind, taken ? `${wanted}-${shortId}` : wanted, shortId, base.object.sha);
+    const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
+    const slug = await createWorkflowBranch(kind, taken ? `${wanted}-${shortId}` : wanted, shortId, baseSha);
     const file = buildFile(kind, data, { slug, today });
-    const pr = await commitAndOpen(kind, data, notes, { file, branch: workflowBranch(kind, slug), baseSha: base.object.sha, slug });
+    const pr = await commitAndOpen(kind, data, notes, { file, branch: workflowBranch(kind, slug), baseSha, slug });
     const labelled = await labelPullRequest(kind, pr.number);
     return { url: pr.html_url, number: pr.number, title: file.title, labelled };
   }

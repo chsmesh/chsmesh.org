@@ -2,9 +2,40 @@
 // with YAML front matter the Astro content collections expect. Pure, no I/O.
 
 import { isPlainObject } from './util.mjs';
+import { isPhoto } from './validate.mjs';
+
+/** @import { Kind } from './specs.mjs' */
+/** @import { FieldValue, SubmissionData } from './validate.mjs' */
+
+/**
+ * A file a submission adds to the repository: the entry at `path`, and for
+ * a build its photos as `attachments`. `title` is the entry's title, for the
+ * pull request.
+ * @typedef {{ path: string, title: string | undefined, content: string, attachments?: Attachment[] }} ContentFile
+ */
+
+/**
+ * A binary file committed next to an entry.
+ * @typedef {{ path: string, bytes: Buffer }} Attachment
+ */
 
 const SLUG_MAX = 60;
 
+// Field readers for buildFile. validate() has already checked each field
+// against its spec, so these only tell the type checker which kind of value
+// a field holds; they never drop a value that passed validation.
+
+/** @param {FieldValue | undefined} value */
+const textOf = (value) => (typeof value === 'string' ? value : undefined);
+/** @param {FieldValue | undefined} value */
+const textsOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
+/** @param {FieldValue | undefined} value */
+const photosOf = (value) => (Array.isArray(value) ? value.filter(isPhoto) : []);
+
+/**
+ * @param {unknown} input
+ * @returns {string}
+ */
 export function slugify(input) {
   return String(input)
     .normalize('NFKD')
@@ -21,6 +52,10 @@ export function slugify(input) {
 // written as JSON strings (valid YAML double-quoted scalars), and only the
 // shapes the content schemas use (scalars, lists, objects) are supported.
 
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 function scalar(value) {
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
@@ -28,14 +63,21 @@ function scalar(value) {
   throw new TypeError(`Unsupported YAML scalar: ${typeof value}`);
 }
 
+/**
+ * @param {unknown[] | Record<string, unknown>} value
+ * @param {number} [indent]
+ * @returns {string[]}
+ */
 export function yamlLines(value, indent = 0) {
   const pad = '  '.repeat(indent);
+  /** @type {string[]} */
   const lines = [];
   if (Array.isArray(value)) {
     for (const item of value) {
       if (isPlainObject(item)) {
-        const inner = yamlLines(item, indent + 1);
-        lines.push(`${pad}- ${inner[0].trimStart()}`, ...inner.slice(1));
+        // An object with no fields to write is `{}`.
+        const [first = '{}', ...rest] = yamlLines(item, indent + 1);
+        lines.push(`${pad}- ${first.trimStart()}`, ...rest);
       } else if (Array.isArray(item)) {
         throw new TypeError('Nested lists are not supported');
       } else {
@@ -58,6 +100,11 @@ export function yamlLines(value, indent = 0) {
   return lines;
 }
 
+/**
+ * @param {Record<string, unknown>} frontmatter
+ * @param {string} [body]
+ * @returns {string}
+ */
 export function renderMarkdown(frontmatter, body = '') {
   const trimmed = body.replace(/\r\n/g, '\n').trim();
   return `---\n${yamlLines(frontmatter).join('\n')}\n---\n${trimmed ? `\n${trimmed}\n` : ''}`;
@@ -66,13 +113,17 @@ export function renderMarkdown(frontmatter, body = '') {
 /**
  * Build the repository file for a validated submission.
  * `today` is an ISO date (YYYY-MM-DD) injected by the caller for testability.
+ * @param {Kind} kind
+ * @param {SubmissionData} data
+ * @param {{ slug: string, today: string }} names
+ * @returns {ContentFile}
  */
 export function buildFile(kind, data, { slug, today }) {
   switch (kind) {
     case 'guide':
       return {
         path: `src/content/guides/${slug}.md`,
-        title: data.title,
+        title: textOf(data.title),
         content: renderMarkdown(
           {
             title: data.title,
@@ -84,13 +135,13 @@ export function buildFile(kind, data, { slug, today }) {
             lastUpdated: today,
             author: data.author,
           },
-          data.content
+          textOf(data.content)
         ),
       };
     case 'meetup':
       return {
         path: `src/content/meetups/${slug}.md`,
-        title: data.title,
+        title: textOf(data.title),
         content: renderMarkdown(
           {
             title: data.title,
@@ -104,13 +155,13 @@ export function buildFile(kind, data, { slug, today }) {
             coordinates: data.coordinates,
             maxAttendees: data.maxAttendees,
           },
-          data.content ?? data.description
+          textOf(data.content) ?? textOf(data.description)
         ),
       };
     case 'resource':
       return {
         path: `src/content/resources/${slug}.md`,
-        title: data.title,
+        title: textOf(data.title),
         content: renderMarkdown(
           {
             title: data.title,
@@ -124,7 +175,7 @@ export function buildFile(kind, data, { slug, today }) {
             cons: data.cons ?? [],
             image: data.image,
           },
-          data.content ?? data.description
+          textOf(data.content) ?? textOf(data.description)
         ),
       };
     case 'build': {
@@ -132,14 +183,14 @@ export function buildFile(kind, data, { slug, today }) {
       // entry, and are referenced relative to the entry file: the shape the
       // CMS writes for its own uploads (see `builds` in public/admin/config.yml)
       // and the one Astro's image() schema helper resolves.
-      const photos = (data.photos ?? []).map((photo, index) => ({
+      const photos = photosOf(data.photos).map((photo, index) => ({
         name: `${slug}-${index + 1}.${photo.ext}`,
         alt: photo.alt ?? `${data.title}, photo ${index + 1}`,
         bytes: photo.bytes,
       }));
       return {
         path: `src/content/builds/${slug}.md`,
-        title: data.title,
+        title: textOf(data.title),
         content: renderMarkdown(
           {
             title: data.title,
@@ -148,12 +199,12 @@ export function buildFile(kind, data, { slug, today }) {
             date: today,
             featured: false,
             photos: photos.map((photo) => ({ image: `../../assets/builds/${photo.name}`, alt: photo.alt })),
-            hardware: (data.hardware ?? []).map((name) => ({ name })),
+            hardware: textsOf(data.hardware).map((name) => ({ name })),
             area: data.area,
             nodeName: data.nodeName,
             mapLink: data.mapLink,
           },
-          data.content
+          textOf(data.content)
         ),
         attachments: photos.map((photo) => ({ path: `src/assets/builds/${photo.name}`, bytes: photo.bytes })),
       };

@@ -10,7 +10,15 @@ const OVERSIZE_DRAIN_BYTES = 1024 * 1024;
 // gives a build submission 60 s in all.
 export const UPSTREAM_TIMEOUT_MS = 15_000;
 
-/** Answer with JSON, or with HTML when `body` is a string. Never cached. */
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+
+/**
+ * Answer with JSON, or with HTML when `body` is a string. Never cached.
+ * @param {ServerResponse} res
+ * @param {number} status
+ * @param {unknown} body
+ * @param {Record<string, string>} [headers]
+ */
 export function send(res, status, body, headers = {}) {
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
   res.writeHead(status, {
@@ -26,12 +34,16 @@ export function send(res, status, body, headers = {}) {
  * Read and parse a JSON request body of at most `maxBytes`. An empty body is
  * `{}`. Rejects with an Error carrying `status` 413 (too large) or 400 (not
  * JSON).
+ * @param {IncomingMessage} req
+ * @param {number} maxBytes
+ * @returns {Promise<unknown>}
  */
 export function readJson(req, maxBytes) {
   return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
     const chunks = [];
     let size = 0;
-    req.on('data', (chunk) => {
+    req.on('data', (/** @type {Buffer} */ chunk) => {
       size += chunk.length;
       if (size <= maxBytes) {
         chunks.push(chunk);
@@ -57,7 +69,12 @@ export function readJson(req, maxBytes) {
   });
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @returns {string}
+ */
 export function clientIp(req) {
   // nginx sets X-Real-IP; fall back to the socket for direct local testing.
-  return req.headers['x-real-ip'] || req.socket.remoteAddress || 'unknown';
+  const realIp = req.headers['x-real-ip'];
+  return (typeof realIp === 'string' && realIp) || req.socket.remoteAddress || 'unknown';
 }

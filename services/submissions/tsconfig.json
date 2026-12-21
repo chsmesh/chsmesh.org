@@ -1,0 +1,14 @@
+{
+  // The submissions service is plain JavaScript run by Node (see "TypeScript and
+  // plain JavaScript" in the README), checked here against its JSDoc with the
+  // Node types and no DOM. `npm run check` runs `tsc -p services/submissions`; the
+  // root tsconfig.json leaves services/ out.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "checkJs": true
+  },
+  "include": ["*.mjs"],
+  "exclude": []
+}

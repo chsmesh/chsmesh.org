@@ -34,8 +34,15 @@ import { createTurnstileVerifier } from './turnstile.mjs';
 import { createSubmitHandler } from './submit.mjs';
 import { CALLBACK_JS, createOAuthHandlers } from './oauth.mjs';
 
-/** The service's settings, read from the environment (or any object like it). */
+/**
+ * The service's settings, read from the environment (or any object like it).
+ * @param {Record<string, string | undefined>} [source]
+ */
 export function readConfig(source = process.env) {
+  /**
+   * @param {string} name
+   * @param {string} [fallback]
+   */
   const env = (name, fallback = '') => (source[name] ?? fallback).trim();
   return {
     port: Number(env('PORT', '3000')),
@@ -51,7 +58,11 @@ export function readConfig(source = process.env) {
   };
 }
 
-/** What an operator should know about the settings before the first request. */
+/**
+ * What an operator should know about the settings before the first request.
+ * @param {ReturnType<typeof readConfig>} config
+ * @returns {string[]}
+ */
 export function configWarnings(config) {
   const warnings = [];
   if (!config.siteOrigin) warnings.push('SITE_ORIGIN is unset; cross-origin submissions will not be rejected and OAuth is disabled.');
@@ -108,7 +119,7 @@ export function createServer(config = readConfig(), deps = {}) {
     } catch (error) {
       // Last resort for a handler bug: logged for the operator, and the
       // client still gets an answer.
-      log.error(`Unhandled error for ${req.method} ${path}: ${error.stack || error.message}`);
+      log.error(`Unhandled error for ${req.method} ${path}: ${error instanceof Error ? error.stack || error.message : error}`);
       if (!res.headersSent) send(res, 500, { ok: false, error: 'internal error' });
     }
   });
@@ -127,7 +138,7 @@ function start() {
   // Last line of defence: log and keep serving rather than exit on a promise
   // nobody awaited. Every handler above already catches its own errors.
   process.on('unhandledRejection', (reason) => {
-    console.error(`Unhandled rejection: ${reason?.stack || reason}`);
+    console.error(`Unhandled rejection: ${(reason instanceof Error && reason.stack) || reason}`);
   });
 
   for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -139,7 +150,8 @@ function start() {
 // Only when run as `node server.mjs`, not when a test imports this file.
 function isMain() {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+    const script = process.argv[1];
+    return !!script && fs.realpathSync(script) === fileURLToPath(import.meta.url);
   } catch {
     return false;
   }

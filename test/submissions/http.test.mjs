@@ -691,18 +691,32 @@ test('cookies that are not ours cannot break the sign-in callback', async (t) =>
 });
 
 test('an unexpected error in a handler is answered 500 and the server keeps running', async (t) => {
+  // The rate limiter reads the clock outside any of the handlers' own catch
+  // blocks, so a clock that throws reaches the last-resort handler.
   const svc = await service(t, {
-    routes: {
-      // Not an Error with a message: the handlers' own catch blocks cannot read it.
-      [`POST ${DISCORD}`]: () => {
-        throw null;
-      },
+    now: () => {
+      throw new Error('clock failure');
     },
   });
   const res = await svc.submit('host', HOST);
   assert.equal(res.status, 500);
   assert.deepEqual(res.json, { ok: false, error: 'internal error' });
   assert.equal((await svc.request('GET', '/healthz')).status, 200);
+});
+
+test('an upstream failure that is not an Error is still answered 502 and refunds the attempt', async (t) => {
+  const svc = await service(t, {
+    routes: {
+      [`POST ${DISCORD}`]: () => {
+        throw null;
+      },
+    },
+  });
+  for (let i = 0; i < 6; i++) {
+    const res = await svc.submit('host', HOST);
+    assert.equal(res.status, 502);
+    assert.deepEqual(res.json, { ok: false, error: 'could not record the submission, please try again later' });
+  }
 });
 
 test('closing the server stops its housekeeping timer', async (t) => {
