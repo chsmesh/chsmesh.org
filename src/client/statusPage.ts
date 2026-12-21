@@ -14,9 +14,9 @@ const SUMMARY_URL = '/api/status/summary';
 export const RENDERER_NAMES = ['stats', 'infrastructure', 'hourly', 'hops', 'gateways', 'nodes', 'map'] as const;
 
 /** How long ago `iso` was, in words. */
-export function ago(iso: string | null, now = Date.now()): string {
+export function ago(iso: string | null, nowMs: number = Date.now()): string {
   if (!iso) return 'never';
-  const s = (now - Date.parse(iso)) / 1000;
+  const s = (nowMs - Date.parse(iso)) / 1000;
   if (s < 90) return 'just now';
   if (s < 5400) return `${Math.round(s / 60)} min ago`;
   if (s < 172800) return `${Math.round(s / 3600)} h ago`;

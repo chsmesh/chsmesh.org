@@ -57,7 +57,8 @@ export interface PollingOptions {
   /** The page: whether it is visible, and the connection events. */
   win?: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'hidden' | 'addEventListener'> };
   setInterval?: (callback: () => void, ms: number) => unknown;
-  now?: () => number;
+  /** Read the time in ms; called on every refresh, so a function, not a value. */
+  clock?: () => number;
 }
 
 /**
@@ -71,7 +72,7 @@ export function startPolling({
   intervalMs = 60_000,
   win = window,
   setInterval: every = globalThis.setInterval,
-  now = Date.now,
+  clock = Date.now,
 }: PollingOptions): { refreshNow: () => Promise<unknown> } {
   const doc = win.document;
   let running: Promise<unknown> | null = null;
@@ -80,7 +81,7 @@ export function startPolling({
   /** One refresh at a time: a second call joins the one in flight. */
   const refreshNow = (): Promise<unknown> => {
     if (!running) {
-      lastRun = now();
+      lastRun = clock();
       running = Promise.resolve()
         .then(refresh)
         .catch(() => {})
@@ -95,7 +96,7 @@ export function startPolling({
     if (!doc.hidden) refreshNow();
   }, intervalMs);
   doc.addEventListener('visibilitychange', () => {
-    if (!doc.hidden && now() - lastRun >= intervalMs) refreshNow();
+    if (!doc.hidden && clock() - lastRun >= intervalMs) refreshNow();
   });
   win.addEventListener('online', refreshNow);
   win.addEventListener('offline', refreshNow);
