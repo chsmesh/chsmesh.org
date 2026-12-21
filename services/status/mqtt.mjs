@@ -270,12 +270,17 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
 }
 
 /**
+ * Read a PUBLISH packet's body: its topic, QoS, packet id (null at QoS 0) and
+ * payload. Throws a RangeError on a malformed header: a body too short for
+ * the topic length, a topic running past the end, or a missing packet id.
  * @param {number} flags
  * @param {Buffer} body
+ * @returns {{ topic: string, qos: number, packetId: number | null, payload: Buffer }}
  */
 export function parsePublish(flags, body) {
   const qos = (flags >> 1) & 0x03;
   const topicLen = body.readUInt16BE(0);
+  if (2 + topicLen > body.length) throw new RangeError('topic length past end of PUBLISH');
   const topic = body.subarray(2, 2 + topicLen).toString('utf8');
   let pos = 2 + topicLen;
   let packetId = null;
@@ -301,15 +306,27 @@ export function parsePublish(flags, body) {
  * @property {tls.ConnectionOptions} [tlsOptions]
  * @property {boolean} [allowPlaintext]
  * @property {number} [maxPacketBytes]
+ * @property {() => number} [now] the clock, in epoch ms, for the silence check
+ * @property {typeof tls.connect} [connectTls] opens the TLS socket (tests
+ *   stand in for it); defaults to tls.connect
  */
 
 /**
- * Events: 'connect', 'message' (topic, payload), 'oversize' (declared bytes of
- * a packet over maxPacketBytes that was dropped unread), 'close' (reason),
- * 'error' (err).
+ * What each event carries.
+ * @typedef {{ connect: [], message: [topic: string, payload: Buffer], oversize: [bytes: number],
+ *   close: [reason: string], error: [err: Error] }} SubscriberEvents
+ */
+
+/**
+ * Events (see SubscriberEvents): 'connect', 'message' (topic, payload),
+ * 'oversize' (declared bytes of a packet over maxPacketBytes that was dropped
+ * unread), 'close' (reason) and 'error' (err).
+ * 'close' means a connection, or an attempt at one, ended on its own and a
+ * reconnect is scheduled; stop() closes without emitting it.
  * Connection errors are reported and followed by a reconnect. A filter the
  * broker refuses is reported only: retrying it would be refused again.
  * Attach an 'error' listener: an unhandled 'error' event throws.
+ * @extends {EventEmitter<SubscriberEvents>}
  */
 export class MqttSubscriber extends EventEmitter {
   /**
@@ -318,10 +335,11 @@ export class MqttSubscriber extends EventEmitter {
    * when there is no topic filter to subscribe to.
    * @param {SubscriberOptions} options
    */
-  constructor({ url, username = '', password = '', topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES }) {
+  constructor({ url, username = '', password = '', topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES, now = () => Date.now(), connectTls = tls.connect }) {
     super();
-    this.url = new URL(url);
-    this.endpoint = brokerEndpoint(this.url, { allowPlaintext });
+    this.endpoint = brokerEndpoint(url, { allowPlaintext });
+    this.now = now;
+    this.connectTls = connectTls;
     this.maxPacketBytes = Number.isInteger(maxPacketBytes) && maxPacketBytes > 0 ? maxPacketBytes : DEFAULT_MAX_PACKET_BYTES;
     this.username = username;
     this.password = password;
@@ -341,18 +359,19 @@ export class MqttSubscriber extends EventEmitter {
     this.socket = null;
     /** @type {NodeJS.Timeout[]} */
     this.timers = [];
-    /** @type {string | null} */
-    this.lastConnectedAt = null;
     this.messages = 0;
     this.oversized = 0; // packets over maxPacketBytes dropped unread
   }
 
+  /** Connect, and keep reconnecting until stop(). Does nothing if already running. */
   start() {
+    if (this.socket || this.timers.length) return this;
     this.stopped = false;
     this.#open();
     return this;
   }
 
+  /** Close the connection and cancel any reconnect. Emits no 'close'. */
   stop() {
     this.stopped = true;
     this.#teardown('stopped');
@@ -361,25 +380,25 @@ export class MqttSubscriber extends EventEmitter {
   #open() {
     const { secure, host, port } = this.endpoint;
     const socket = secure
-      ? tls.connect({ host, port, servername: host, ...this.tlsOptions })
+      ? this.connectTls({ host, port, servername: host, ...this.tlsOptions })
       : net.connect({ host, port });
     this.socket = socket;
     const reader = createPacketReader(this.maxPacketBytes);
-    let lastRx = Date.now();
+    let lastRx = this.now();
 
     socket.once(secure ? 'secureConnect' : 'connect', () => {
       socket.write(connectPacket({ clientId: this.clientId, username: this.username, password: this.password, keepalive: this.keepalive }));
     });
 
     socket.on('data', (chunk) => {
-      lastRx = Date.now();
+      lastRx = this.now();
       let split;
       try {
         split = reader.push(chunk);
       } catch (err) {
         // A malformed length: drop the connection and let the reconnect with
         // backoff run.
-        this.emit('error', err);
+        this.emit('error', err instanceof Error ? err : new Error(String(err)));
         socket.destroy();
         return;
       }
@@ -413,21 +432,21 @@ export class MqttSubscriber extends EventEmitter {
     const silenceLimitMs = keepaliveMs * SILENCE_LIMIT_KEEPALIVES;
     const ping = setInterval(() => {
       if (!this.connected) return;
-      if (Date.now() - lastRx() > silenceLimitMs) {
+      if (this.now() - lastRx() > silenceLimitMs) {
         this.emit('error', new Error('broker stopped responding'));
         socket.destroy();
         return;
       }
       socket.write(Buffer.from([TYPE.PINGREQ << 4, 0]));
     }, keepaliveMs * PING_EVERY_KEEPALIVES);
-    ping.unref?.();
+    ping.unref();
     const connectTimeout = setTimeout(() => {
       if (!this.connected) {
         this.emit('error', new Error('timed out waiting for CONNACK'));
         socket.destroy();
       }
     }, CONNACK_TIMEOUT_MS);
-    connectTimeout.unref?.();
+    connectTimeout.unref();
     return [ping, connectTimeout];
   }
 
@@ -445,7 +464,6 @@ export class MqttSubscriber extends EventEmitter {
       }
       this.connected = true;
       this.backoff = this.minBackoffMs;
-      this.lastConnectedAt = new Date().toISOString();
       socket.write(subscribePacket(1, this.topics));
       this.emit('connect');
     } else if (type === TYPE.SUBACK) {
@@ -458,9 +476,9 @@ export class MqttSubscriber extends EventEmitter {
       try {
         msg = parsePublish(flags, body);
       } catch (err) {
-        // A PUBLISH too short for its own header: drop the connection and
-        // reconnect instead of throwing out of the socket's data handler.
-        this.emit('error', new Error(`malformed PUBLISH from broker: ${err instanceof Error ? err.message : err}`));
+        // A PUBLISH whose header does not fit its body: drop the connection
+        // and reconnect instead of throwing out of the socket's data handler.
+        this.emit('error', new Error(`malformed PUBLISH from broker: ${err instanceof Error ? err.message : String(err)}`));
         socket.destroy();
         return;
       }
@@ -470,7 +488,11 @@ export class MqttSubscriber extends EventEmitter {
     }
   }
 
-  /** @param {string} reason */
+  /**
+   * Close the current connection and cancel its timers, then, unless stopped,
+   * emit 'close' and schedule a reconnect.
+   * @param {string} reason
+   */
   #teardown(reason) {
     for (const t of this.timers) {
       clearInterval(t);
@@ -490,12 +512,12 @@ export class MqttSubscriber extends EventEmitter {
       }
       socket.destroy();
     }
-    this.emit('close', reason);
     if (this.stopped) return;
+    this.emit('close', reason);
     const delay = this.backoff;
     this.backoff = Math.min(this.backoff * 2, this.maxBackoffMs);
     const retry = setTimeout(() => this.#open(), delay);
-    retry.unref?.();
+    retry.unref();
     this.timers.push(retry);
   }
 }

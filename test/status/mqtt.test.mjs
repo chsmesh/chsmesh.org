@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import tls from 'node:tls';
+import fs from 'node:fs';
 import { MqttSubscriber, splitPackets, createPacketReader, parsePublish, connectPacket, brokerEndpoint, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
 
 function publishPacket(topic, payload, qos = 0, packetId = 7) {
@@ -32,6 +34,15 @@ test('publish parsing reads topic, QoS and payload', () => {
   assert.equal(msg.qos, 1);
   assert.equal(msg.packetId, 0x0102);
   assert.equal(msg.payload.toString(), 'xyz');
+});
+
+test('a PUBLISH whose topic length runs past its body is rejected, not truncated', () => {
+  // Declares a 5-byte topic but carries only "a".
+  assert.throws(() => parsePublish(0, Buffer.from([0x00, 0x05, 0x61])), RangeError);
+  // A topic that exactly fills the body is fine, with an empty payload.
+  assert.deepEqual(parsePublish(0, Buffer.from([0x00, 0x01, 0x61])), { topic: 'a', qos: 0, packetId: null, payload: Buffer.alloc(0) });
+  assert.throws(() => parsePublish(0, Buffer.from([0x00])), RangeError);
+  assert.throws(() => parsePublish(0x02, Buffer.from([0x00, 0x01, 0x61, 0x00])), RangeError, 'QoS 1 without a whole packet id');
 });
 
 test('connect packet carries credentials and a clean session', () => {
@@ -458,4 +469,142 @@ test('it pings every half keepalive and gives up on a broker silent for 1.5 keep
   await closed;
   assert.deepEqual(errors, ['broker stopped responding']);
   assert.equal(pings, 3, 'no PINGREQ once it gives up');
+});
+
+test('stop() emits no close, connected, waiting to retry, or never started', async (t) => {
+  const { server, port } = await fakeBroker(() => {});
+  t.after(() => server.close());
+  const closes = [];
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'] });
+  sub.on('close', (reason) => closes.push(reason));
+  sub.stop();
+  const connected = new Promise((resolve) => sub.once('connect', resolve));
+  sub.start();
+  await connected;
+  sub.stop();
+  assert.deepEqual(closes, [], 'a stop is not a dropped connection');
+
+  // Waiting out the backoff after a refused connection.
+  const refuser = net.createServer((sock) => sock.destroy());
+  await new Promise((r) => refuser.listen(0, '127.0.0.1', r));
+  t.after(() => refuser.close());
+  const retrying = new MqttSubscriber({ url: `mqtt://127.0.0.1:${refuser.address().port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 60_000 });
+  retrying.on('error', () => {});
+  const dropped = new Promise((resolve) => retrying.once('close', resolve));
+  retrying.start();
+  assert.equal(await dropped, 'connection closed');
+  retrying.on('close', (reason) => closes.push(reason));
+  retrying.stop();
+  assert.deepEqual(closes, []);
+  assert.deepEqual(retrying.timers, [], 'the retry is cancelled');
+});
+
+test('a second start() while running opens no second connection', async (t) => {
+  const { server, port, connects } = await fakeBroker(() => {});
+  t.after(() => server.close());
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'] });
+  t.after(() => sub.stop());
+  const connected = new Promise((resolve) => sub.once('connect', resolve));
+  assert.equal(sub.start(), sub);
+  assert.equal(sub.start(), sub);
+  await connected;
+  // Give a second socket, had one been opened, time to log in too.
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(connects(), 1);
+  assert.equal(sub.timers.length, 2, 'one ping timer and one CONNACK timer');
+  sub.stop();
+  assert.equal(sub.socket, null);
+  // Stopped, it can be started again.
+  const again = new Promise((resolve) => sub.once('connect', resolve));
+  sub.start();
+  await again;
+  assert.equal(connects(), 2);
+});
+
+// A self-signed certificate for "localhost", made for these tests only:
+//   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500
+//     -subj /CN=localhost -addext subjectAltName=DNS:localhost
+const TLS_KEY = fs.readFileSync(new URL('./tls/localhost-key.pem', import.meta.url));
+const TLS_CERT = fs.readFileSync(new URL('./tls/localhost-cert.pem', import.meta.url));
+
+test('mqtts:// connects over TLS, checks the broker certificate by host name, and delivers messages', async (t) => {
+  let servername = null;
+  const server = tls.createServer({ key: TLS_KEY, cert: TLS_CERT }, (sock) => {
+    servername = sock.servername;
+    sock.on('error', () => {});
+    sock.on('data', (chunk) => {
+      const type = chunk[0] >> 4;
+      if (type === 1) sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00]));
+      else if (type === 8) {
+        sock.write(Buffer.from([0x90, 0x03, chunk[2], chunk[3], 0x00]));
+        sock.write(publishPacket('t/secure', Buffer.from([7])));
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const { port } = server.address();
+
+  const sub = new MqttSubscriber({ url: `mqtts://localhost:${port}`, topics: ['t/#'], tlsOptions: { ca: TLS_CERT } });
+  t.after(() => sub.stop());
+  const got = new Promise((resolve) => sub.on('message', (topic, payload) => resolve({ topic, payload })));
+  sub.start();
+  const { topic, payload } = await got;
+  assert.equal(topic, 't/secure');
+  assert.deepEqual([...payload], [7]);
+  assert.equal(servername, 'localhost', 'SNI names the broker host');
+  sub.stop();
+
+  // Without the CA the certificate is refused: no login is sent.
+  const untrusted = new MqttSubscriber({ url: `mqtts://localhost:${port}`, topics: ['t/#'], password: 'pw' });
+  t.after(() => untrusted.stop());
+  const refused = new Promise((resolve) => untrusted.once('error', resolve));
+  untrusted.start();
+  assert.match((await refused).message, /self.signed|certificate/i);
+});
+
+test('the TLS socket is opened with the broker host as servername and the extra TLS options', () => {
+  const calls = [];
+  const sock = new net.Socket();
+  const sub = new MqttSubscriber({
+    url: 'mqtts://broker.example:8884',
+    topics: ['t/#'],
+    tlsOptions: { rejectUnauthorized: true, minVersion: 'TLSv1.3' },
+    connectTls: (options) => (calls.push(options), sock),
+  });
+  sub.start();
+  sub.stop();
+  assert.deepEqual(calls, [{ host: 'broker.example', port: 8884, servername: 'broker.example', rejectUnauthorized: true, minVersion: 'TLSv1.3' }]);
+});
+
+test('the silence check reads the injected clock', async (t) => {
+  let pinged = () => {};
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.on('data', (chunk) => {
+      const type = chunk[0] >> 4;
+      if (type === 1) sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00]));
+      else if (type === 12) pinged();
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let clock = 1_000_000;
+  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${server.address().port}`, allowPlaintext: true, topics: ['t/#'], keepalive: 10, now: () => clock });
+  t.after(() => sub.stop());
+  const errors = [];
+  sub.on('error', (e) => errors.push(e.message));
+  const connected = new Promise((resolve) => sub.once('connect', resolve));
+  sub.start();
+  await connected;
+  const arrived = new Promise((resolve) => (pinged = resolve));
+  t.mock.timers.tick(5_000);
+  await arrived;
+  assert.deepEqual(errors, [], 'the injected clock has not moved, so the broker is not silent');
+  const closed = new Promise((resolve) => sub.once('close', resolve));
+  clock += 15_001;
+  t.mock.timers.tick(5_000);
+  await closed;
+  assert.deepEqual(errors, ['broker stopped responding']);
 });
