@@ -104,15 +104,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isTime = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value));
 
-/**
- * Narrow an answer from the service to a Summary, or throw.
- *
- * Checked here: the fields the page reads outside the section renderers
- * (generatedAt, lastMessageAt, collector), where a bad value would break the
- * whole page. The sections themselves are not checked one field at a time:
- * each is drawn by its own renderer under renderEach (statusPolling.ts), so a
- * section the page cannot read is hidden and the rest still shows.
- */
+/** Whether `value` has the fields parseSummary checks; see there. */
 function isSummary(value: unknown): value is Summary {
   if (!isRecord(value)) return false;
   const { generatedAt, lastMessageAt, collector } = value;
@@ -124,6 +116,17 @@ function isSummary(value: unknown): value is Summary {
   );
 }
 
+/**
+ * Narrow an answer from the service to a Summary, or throw.
+ *
+ * Checked here: the fields the page reads outside the section renderers
+ * (generatedAt, lastMessageAt, collector), where a bad value would break the
+ * whole page. The sections themselves are not checked one field at a time:
+ * each is drawn by its own renderer under renderEach (statusPolling.ts), so a
+ * section the page cannot read is hidden and the rest still shows.
+ * test/site/status-page.test.mjs checks the real service's answer passes and
+ * has every field declared here.
+ */
 export function parseSummary(value: unknown): Summary {
   if (!isSummary(value)) throw new Error('not a status summary');
   return value;

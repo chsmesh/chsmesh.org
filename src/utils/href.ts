@@ -47,3 +47,16 @@ export const normalizeHref = (href: string): string => {
 
   return `${path}/${suffix}`;
 };
+
+/**
+ * A URL fragment (without its `#`) decoded, or null when it is malformed
+ * ("%E0%A4%A"). For a page path, which decodes with decodeURI, see toDistPath
+ * in src/integrations/offline.ts.
+ */
+export function decodeFragment(fragment: string): string | null {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return null;
+  }
+}

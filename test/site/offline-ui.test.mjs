@@ -38,8 +38,12 @@ function browser({ pathname = '/guides/first-node/', online = true, worker = tru
       return saved.includes(key) ? {} : undefined;
     },
   };
-  const window = Object.assign(new FakeEventTarget(), { document, navigator, caches, location: { pathname } });
-  return { banner, badges, window, navigator, serviceWorker, asked, saved };
+  const warnings = [];
+  const console = { warn: (...args) => warnings.push(args) };
+  const reloads = [];
+  const location = { pathname, reload: () => reloads.push(pathname) };
+  const window = Object.assign(new FakeEventTarget(), { document, navigator, caches, location, console });
+  return { banner, badges, window, navigator, serviceWorker, asked, saved, warnings, reloads };
 }
 
 test('should save a page under its path with a trailing slash, as the worker does', () => {
@@ -130,6 +134,55 @@ test('should do without the badge when storage is blocked, and never throw', asy
   await settle();
   assert.deepEqual(page.badges.map((badge) => badge.hidden), [true, true]);
   assert.deepEqual(rejections, []);
+  assert.equal(page.warnings.length, 1, 'a failed registration is logged, since offline reading is then off');
+  assert.match(page.warnings[0][0], /service worker did not register/);
+  assert.equal(page.warnings[0][1].message, 'registration failed');
+});
+
+test('should not log anything when the worker registers', async () => {
+  const page = browser();
+  setUpOffline({ enabled: true, win: page.window });
+  await settle();
+  assert.deepEqual(page.warnings, []);
+});
+
+/** A page with the "saved copy" banner, as Layout.astro has it. */
+function withFallbackBanner(page) {
+  const document = page.window.document;
+  const banner = h(document, 'div', { 'data-fallback-banner': true, hidden: true });
+  const texts = ['saved', 'offline-page'].map((kind) => h(document, 'p', { 'data-fallback': kind }));
+  const reload = h(document, 'button');
+  banner.append(...texts, reload);
+  document.body.append(banner);
+  return { banner, texts, reload };
+}
+
+test('should ask how the page was served, and say so when the worker used the cache', async () => {
+  const page = browser();
+  const asked = [];
+  page.serviceWorker.controller = { postMessage: (message) => asked.push(message) };
+  const fallback = withFallbackBanner(page);
+  setUpOffline({ enabled: true, win: page.window });
+  assert.deepEqual(asked, [{ type: 'served-how' }]);
+
+  await page.serviceWorker.dispatch('message', { data: { type: 'served', fallback: 'saved' } });
+  assert.equal(fallback.banner.hidden, false);
+  assert.deepEqual(fallback.texts.map((text) => text.hidden), [false, true]);
+  await fallback.reload.dispatch('click');
+  assert.equal(page.reloads.length, 1, 'the button reloads the page');
+});
+
+test('should ignore a malformed message from the worker', async () => {
+  const page = browser();
+  const fallback = withFallbackBanner(page);
+  setUpOffline({ enabled: true, win: page.window });
+  for (const data of [null, 'served', { type: 'served' }, { type: 'served', fallback: 'nonsense' }, { type: 'served', fallback: 1 }]) {
+    await page.serviceWorker.dispatch('message', { data });
+  }
+  assert.equal(fallback.banner.hidden, true);
+
+  await page.serviceWorker.dispatch('message', { data: { type: 'served', fallback: null } });
+  assert.equal(fallback.banner.hidden, true, 'null means the network answered');
 });
 
 test('should only run the banner in a browser without service workers', async () => {

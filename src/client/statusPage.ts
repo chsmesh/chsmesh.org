@@ -40,7 +40,7 @@ export const STATUS_PARTS = [
 export const STATUS_MAP_SELECTOR = '#status-map';
 
 /** How long ago `iso` was, in words. */
-export function ago(iso: string | null, nowMs: number = Date.now()): string {
+export function formatTimeAgo(iso: string | null, nowMs: number = Date.now()): string {
   if (!iso) return 'never';
   const s = (nowMs - Date.parse(iso)) / 1000;
   if (!Number.isFinite(s)) return 'unknown';
@@ -136,7 +136,7 @@ function createStatusMap(L: typeof Leaflet, mapEl: HTMLElement, el: MakeElement)
       const popup = el('div');
       popup.append(
         el('strong', '', site.name),
-        el('div', '', `${kindLabel(site.kind)} · ${statusLabel(site.status)}${site.lastHeard ? ` · ${ago(site.lastHeard)}` : ''}`),
+        el('div', '', `${kindLabel(site.kind)} · ${statusLabel(site.status)}${site.lastHeard ? ` · ${formatTimeAgo(site.lastHeard)}` : ''}`),
         el('div', 'text-xs', 'Approximate location, shared by its owner')
       );
       return L.marker([site.pos.lat, site.pos.lon], { icon: siteMarkerIcon(site.icon, site.badge), keyboard: false, title: site.name })
@@ -148,7 +148,7 @@ function createStatusMap(L: typeof Leaflet, mapEl: HTMLElement, el: MakeElement)
       if (!n.pos || placed.has(n.id)) return [];
       // Node names come from the mesh, so build the popup as text.
       const popup = el('div');
-      popup.append(el('strong', '', n.name ?? n.id), el('div', '', `${n.role ?? 'unknown role'} · ${ago(n.lastHeard)}`));
+      popup.append(el('strong', '', n.name ?? n.id), el('div', '', `${n.role ?? 'unknown role'} · ${formatTimeAgo(n.lastHeard)}`));
       const marker = L.circleMarker([n.pos.lat, n.pos.lon], {
         radius: n.infrastructure ? 8 : 6,
         // Colours come from the stylesheet (.map-marker), so they follow the theme.
@@ -179,7 +179,12 @@ interface Options {
 }
 
 /** Set up the status page and start asking the service. Throws if the page lacks a block it always renders. */
-export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = fetchSummary, startPolling: poll = startPolling }: Options) {
+export function setUpStatusPage({
+  L,
+  win = window,
+  fetchSummary: fetchSummaryImpl = fetchSummary,
+  startPolling: startPollingImpl = startPolling,
+}: Options) {
   const doc = win.document;
 
   const required = (selector: string): HTMLElement => {
@@ -236,7 +241,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
         const area = el('td', 'px-4 py-3 text-neutral-600', r.area ?? '–');
         const status = el('td', 'px-4 py-3');
         status.append(el('span', `inline-block px-2 py-0.5 rounded-full text-xs font-medium ${statusBadge(r.status)}`, statusLabel(r.status)));
-        const heard = el('td', 'px-4 py-3 text-neutral-500', ago(r.lastHeard) + (r.lastHeardSource === 'feeder' ? ' · heard by a feeder' : ''));
+        const heard = el('td', 'px-4 py-3 text-neutral-500', formatTimeAgo(r.lastHeard) + (r.lastHeardSource === 'feeder' ? ' · heard by a feeder' : ''));
         const util = el('td', 'px-4 py-3 text-neutral-600', r.channelUtilization === null ? '–' : `${r.channelUtilization}%`);
         const bars = el('td', 'px-4 py-3');
         const strip = el('div', 'flex gap-px');
@@ -290,7 +295,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
         const left = el('span', 'flex items-center gap-2');
         left.append(el('span', `inline-block w-2 h-2 rounded-full ${g.online ? 'bg-green-500' : 'bg-neutral-300'}`), el('span', '', g.name));
         li.append(left, el('span', 'text-neutral-500', `${g.uploads24h.toLocaleString()} uploads`));
-        li.title = `Last upload ${ago(g.lastUpload)}`;
+        li.title = `Last upload ${formatTimeAgo(g.lastUpload)}`;
         return li;
       })
     );
@@ -309,7 +314,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
           el('td', 'px-4 py-3 text-neutral-600', n.hw ?? '–'),
           el('td', 'px-4 py-3 text-neutral-600', n.hops === null ? '–' : String(n.hops)),
           el('td', 'px-4 py-3 text-neutral-600', String(n.gateways)),
-          el('td', 'px-4 py-3 text-neutral-500', ago(n.lastHeard))
+          el('td', 'px-4 py-3 text-neutral-500', formatTimeAgo(n.lastHeard))
         );
         return tr;
       })
@@ -355,7 +360,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     shownAt = new Date(s.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     updated.textContent =
       `Updated ${new Date(s.generatedAt).toLocaleTimeString()} · ` +
-      (s.lastMessageAt ? `last upload ${ago(s.lastMessageAt)}` : 'waiting for the first upload') +
+      (s.lastMessageAt ? `last upload ${formatTimeAgo(s.lastMessageAt)}` : 'waiting for the first upload') +
       (failed.length ? ' · some sections could not be shown' : '');
   }
 
@@ -386,14 +391,14 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
 
   async function refresh() {
     try {
-      showData(parseSummary(await fetchAnswer(SUMMARY_URL)));
+      showData(parseSummary(await fetchSummaryImpl(SUMMARY_URL)));
     } catch (error) {
       console.error('Status: could not refresh', error);
       showFailure();
     }
   }
 
-  const poller = poll({ refresh, win });
+  const poller = startPollingImpl({ refresh, win });
 
   const retryLabel = retry.textContent ?? '';
   retry.addEventListener('click', async () => {

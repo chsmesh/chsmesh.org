@@ -90,11 +90,11 @@ function layOutUpcoming(list: HTMLElement): number {
  * Hide the sections left empty, and show the "nothing coming up" notes when
  * no upcoming meetup is left.
  */
-function updateSections(scope: ParentNode, pastList: HTMLElement | null, upcomingCount: number) {
+function updateSections(win: MeetupWindow, scope: ParentNode, pastList: HTMLElement | null, upcomingCount: number) {
   const pastCount = pastList ? cardsIn(pastList).length : 0;
   // The scope can be the section itself (the home page).
   const sections = [...scope.querySelectorAll<HTMLElement>('[data-meetup-section]')];
-  if (scope instanceof HTMLElement && scope.dataset.meetupSection) sections.push(scope);
+  if (scope instanceof win.HTMLElement && scope.dataset.meetupSection) sections.push(scope);
   for (const section of sections) {
     section.hidden = (section.dataset.meetupSection === 'past' ? pastCount : upcomingCount) === 0;
   }
@@ -102,7 +102,7 @@ function updateSections(scope: ParentNode, pastList: HTMLElement | null, upcomin
 }
 
 /** Bring every meetup under `root` in line with `nowMs`. */
-function reclassifyMeetups(root: ParentNode, nowMs: number) {
+function reclassifyMeetups(win: MeetupWindow, root: ParentNode, nowMs: number) {
   for (const meetup of root.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')) {
     if (meetup.dataset.meetupState === 'past' || meetupHasEnded(meetup.dataset.endsAt, nowMs)) markPast(meetup);
   }
@@ -111,9 +111,12 @@ function reclassifyMeetups(root: ParentNode, nowMs: number) {
     const scope = list.closest('[data-meetup-scope]') ?? root;
     const pastList = scope.querySelector<HTMLElement>('[data-meetup-list="past"]');
     moveEnded(list, pastList);
-    updateSections(scope, pastList, layOutUpcoming(list));
+    updateSections(win, scope, pastList, layOutUpcoming(list));
   }
 }
+
+/** The page the meetups are in; its own clock, timers and HTMLElement are used. */
+type MeetupWindow = Window & typeof globalThis;
 
 // setTimeout takes a 32-bit delay; a meetup further off than this is checked
 // again when the timer fires.
@@ -123,13 +126,13 @@ const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
  * Reclassify now, again as each meetup on the page ends, and whenever the
  * page comes back from the background or the back/forward cache.
  */
-export function setUpMeetupStatus({ win = window }: { win?: Window } = {}) {
+export function setUpMeetupStatus({ win = window }: { win?: MeetupWindow } = {}) {
   const doc = win.document;
   // window.setTimeout returns a number in the browser, not Node's Timeout.
   let timer: number | undefined;
   const update = () => {
-    const nowMs = Date.now();
-    reclassifyMeetups(doc, nowMs);
+    const nowMs = win.Date.now();
+    reclassifyMeetups(win, doc, nowMs);
     const meetups = [...doc.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')];
     const wait = nextMeetupEnd(meetups.map((meetup) => meetup.dataset.endsAt), nowMs);
     win.clearTimeout(timer);

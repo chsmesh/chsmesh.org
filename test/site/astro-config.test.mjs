@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../astro.config.mjs';
 import { siteRehypePlugins } from '../../src/build/rehypePlugins.ts';
-import { loadGlossaryTerms } from '../../src/utils/glossary.ts';
+import { loadGlossaryTerms } from '../../src/build/glossaryTerms.ts';
 import { rehypeCanonicalLinks } from '../../src/build/rehypeCanonicalLinks.ts';
 import { rehypeGlossaryLinks } from '../../src/build/rehypeGlossaryLinks.ts';
 

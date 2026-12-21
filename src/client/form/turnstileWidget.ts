@@ -37,16 +37,17 @@ export function initFormTurnstile(
   form: HTMLFormElement,
   options: { siteKey: string; action: string; load?: () => Promise<void> }
 ): FormTurnstile | null {
-  const found = form.querySelector<HTMLElement>('[data-turnstile]');
-  if (!found) return null;
-  const slot: HTMLElement = found;
+  const slot = form.querySelector<HTMLElement>('[data-turnstile]');
+  if (!slot) return null;
   const load = options.load ?? (() => loadTurnstile(win.document));
   // Set by the Turnstile script once it has run.
   const getTurnstileApi = (): TurnstileApi | undefined => (win as { turnstile?: TurnstileApi }).turnstile;
   let widgetId: string | undefined;
   let loadFailed = false;
 
-  function render() {
+  // Arrow functions, not declarations, so the null check on `slot` still
+  // narrows inside them.
+  const render = () => {
     const api = getTurnstileApi();
     if (widgetId !== undefined || !api) return;
     widgetId = api.render(slot, {
@@ -57,9 +58,9 @@ export function initFormTurnstile(
       theme: 'auto',
       'response-field-name': TOKEN_FIELD,
     });
-  }
+  };
 
-  function mount() {
+  const mount = () => {
     if (widgetId !== undefined) return;
     // A failed download is tried again by the next interaction. It is
     // remembered meanwhile, so the form can say the check is blocked rather
@@ -73,7 +74,7 @@ export function initFormTurnstile(
         loadFailed = true;
       }
     );
-  }
+  };
 
   form.addEventListener('focusin', mount);
   form.addEventListener('pointerdown', mount);

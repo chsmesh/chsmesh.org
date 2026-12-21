@@ -4,8 +4,9 @@
 // services" allows).
 // An Astro <script> block is browser code too, so it may not import src/build/.
 // And no browser code, src/client/ or a <script> block, may reach a module
-// that imports a Node built-in (src/utils/glossary.ts reads files with
-// node:fs), directly or through other modules.
+// that imports a Node built-in or an astro:* virtual module (src/utils/
+// taxonomy.ts reads astro:content, which only exists while pages render),
+// directly or through other modules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -59,12 +60,24 @@ const scriptImports = (source) => [
     .filter(Boolean),
 ];
 
-/** Node built-ins named in `from '...'`, a side-effect `import '...'` or `import('...')`: `node:fs`, `fs`, `fs/promises`. */
+/**
+ * Modules that cannot run in the browser, named in `from '...'`, a
+ * side-effect `import '...'` or `import('...')`: Node built-ins (`node:fs`,
+ * `fs`, `fs/promises`) and Astro's virtual modules (`astro:content`), which
+ * exist only on the server while pages render.
+ */
 const NODE_BUILTINS = new Set(builtinModules);
-const nodeImports = (source) =>
+const serverOnlyImports = (source) =>
   [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"`])([^'"`./][^'"`]*)\1/g)]
     .map((match) => match[2])
-    .filter((specifier) => specifier.startsWith('node:') || NODE_BUILTINS.has(specifier.split('/')[0]));
+    .filter((specifier) => specifier.startsWith('node:') || specifier.startsWith('astro:') || NODE_BUILTINS.has(specifier.split('/')[0]));
+
+/**
+ * The relative imports a bundle follows: all of them but whole `import type`
+ * and `export type` statements, which are erased. (`import { type X }` is
+ * kept, to be safe: the import itself can survive with nothing named.)
+ */
+const bundledImports = (source) => relativeImports(source.replace(/\b(?:import|export)\s+type\s[^;'"`]*?\bfrom\s*(['"`])[^'"`]+\1/g, ''));
 
 /**
  * The repo file a relative specifier names, trying the extensions a bundler
@@ -78,21 +91,22 @@ const resolveImport = (file, specifier, isFile) => {
 /**
  * Follow relative imports from each start file through every module it
  * reaches, and list each path that ends at a module importing a Node
- * built-in, e.g. `src/client/a.ts -> src/utils/glossary.ts (node:fs)`. A
+ * built-in or an astro:* module, e.g.
+ * `src/client/a.ts -> src/utils/taxonomy.ts (astro:content)`. A
  * start is `{ file, via }`; `via`, if given, heads the path (an Astro file
  * whose <script> imports `file`). `read` and `isFile` are injectable for the
  * walker's own test.
  */
-function nodeReachableFrom(starts, read, isFile) {
+function serverOnlyReachableFrom(starts, read, isFile) {
   const found = [];
   const seen = new Set();
   const visit = (file, trail) => {
     if (seen.has(file)) return;
     seen.add(file);
     const source = read(file);
-    const builtins = nodeImports(source);
-    if (builtins.length > 0) found.push(`${[...trail, file].join(' -> ')} (${builtins.join(', ')})`);
-    for (const specifier of relativeImports(source)) {
+    const serverOnly = serverOnlyImports(source);
+    if (serverOnly.length > 0) found.push(`${[...trail, file].join(' -> ')} (${serverOnly.join(', ')})`);
+    for (const specifier of bundledImports(source)) {
       const target = resolveImport(file, specifier, isFile);
       if (target) visit(target, [...trail, file]);
     }
@@ -165,25 +179,36 @@ test('Astro <script> blocks do not import src/build', () => {
   assert.deepEqual(found, []);
 });
 
-test('should follow imports through other modules to one that uses Node', () => {
+test('should follow imports through other modules to one that uses Node or astro:content', () => {
   const fake = {
     'src/client/a.ts': "import { b } from '../utils/b';",
     'src/utils/b.ts': "export { glossaryHref } from './glossary.ts';",
     'src/utils/glossary.ts': "import fs from 'node:fs';\nimport path from 'path';",
     'src/utils/pure.ts': "import { z } from 'astro/zod';",
+    'src/client/c.ts': "import { d } from '../utils/d.ts';",
+    'src/utils/d.ts': "import type { Taxonomy } from './taxonomy.ts';\nimport { e } from './e.ts';",
+    'src/utils/e.ts': "export { f } from './taxonomy.ts';",
+    'src/utils/taxonomy.ts': "import { getEntry, type CollectionEntry } from 'astro:content';",
+    'src/client/g.ts': "import type { Taxonomy } from '../utils/taxonomy.ts';\nexport type { Entry } from '../utils/taxonomy.ts';",
   };
   const read = (file) => fake[file];
   const isFile = (file) => file in fake;
-  assert.deepEqual(nodeReachableFrom([{ file: 'src/client/a.ts' }], read, isFile), [
+  assert.deepEqual(serverOnlyReachableFrom([{ file: 'src/client/a.ts' }], read, isFile), [
     'src/client/a.ts -> src/utils/b.ts -> src/utils/glossary.ts (node:fs, path)',
   ]);
-  assert.deepEqual(nodeReachableFrom([{ file: 'src/utils/b.ts', via: 'src/pages/p.astro <script>' }], read, isFile), [
+  assert.deepEqual(serverOnlyReachableFrom([{ file: 'src/utils/b.ts', via: 'src/pages/p.astro <script>' }], read, isFile), [
     'src/pages/p.astro <script> -> src/utils/b.ts -> src/utils/glossary.ts (node:fs, path)',
   ]);
-  assert.deepEqual(nodeReachableFrom([{ file: 'src/utils/pure.ts' }], read, isFile), []);
+  assert.deepEqual(serverOnlyReachableFrom([{ file: 'src/utils/pure.ts' }], read, isFile), []);
+  assert.deepEqual(
+    serverOnlyReachableFrom([{ file: 'src/client/c.ts' }], read, isFile),
+    ['src/client/c.ts -> src/utils/d.ts -> src/utils/e.ts -> src/utils/taxonomy.ts (astro:content)'],
+    'found through a value import, not the type-only one'
+  );
+  assert.deepEqual(serverOnlyReachableFrom([{ file: 'src/client/g.ts' }], read, isFile), [], 'type-only imports are erased');
 });
 
-test('browser code never reaches a module that imports a Node built-in', () => {
+test('browser code never reaches a module that imports a Node built-in or astro:*', () => {
   const read = (file) => readFileSync(join(root, file), 'utf8');
   const isFile = (file) => existsSync(join(root, file)) && statSync(join(root, file)).isFile();
   const starts = [...files('src/client', /\.(ts|mjs|js)$/)].map((file) => ({ file }));
@@ -194,7 +219,7 @@ test('browser code never reaches a module that imports a Node built-in', () => {
     }
   }
   assert.ok(starts.length > 0, 'found browser code to check');
-  assert.deepEqual(nodeReachableFrom(starts, read, isFile), []);
+  assert.deepEqual(serverOnlyReachableFrom(starts, read, isFile), []);
 });
 
 // README "TypeScript and plain JavaScript": import another module with its
