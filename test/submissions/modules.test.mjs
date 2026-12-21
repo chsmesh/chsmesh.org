@@ -219,6 +219,22 @@ test('discord: no webhook means no notice; a refused contact offer throws', asyn
   assert.deepEqual(posts[1].body.allowed_mentions, { parse: [] });
 });
 
+test('discord: a network error or timeout on a submission notice resolves false, as documented', async () => {
+  const failures = [new TypeError('fetch failed'), new DOMException('The operation was aborted due to timeout', 'TimeoutError')];
+  for (const failure of failures) {
+    const { lines, log } = quietLog();
+    const unreachable = discord.createDiscordNotifier({
+      webhookUrl: 'https://discord.test/hook',
+      fetch: async () => {
+        throw failure;
+      },
+      log,
+    });
+    assert.equal(await unreachable.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
+    assert.ok(lines.includes(`error: Discord notification failed: ${failure.message}`), lines.join('\n'));
+  }
+});
+
 test('oauth: cookies parse leniently and the callback script is self-contained', () => {
   assert.deepEqual(parseCookies('a=1; chsmesh_oauth_state=abc=def; bad=%E0%A4%A; =x; empty='), { a: '1', chsmesh_oauth_state: 'abc=def', bad: '%E0%A4%A' });
   assert.deepEqual(parseCookies(), {});

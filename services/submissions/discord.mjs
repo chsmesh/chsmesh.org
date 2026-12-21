@@ -85,14 +85,19 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
   return {
     /**
      * Announce a content submission's pull request. Resolves false when no
-     * webhook is configured or Discord refused it; the pull request is the
-     * record either way.
+     * webhook is configured, Discord refused it, or the call failed or timed
+     * out; it never rejects. The pull request is the record either way.
      */
     async notifySubmission({ kind, title, email, prUrl, labelled }) {
       if (!webhookUrl) return false;
-      const res = await post(submissionNotice({ kind, title, email, prUrl, labelled }), UPSTREAM_TIMEOUT_MS);
-      if (!res.ok) log.error(`Discord webhook responded ${res.status}`);
-      return res.ok;
+      try {
+        const res = await post(submissionNotice({ kind, title, email, prUrl, labelled }), UPSTREAM_TIMEOUT_MS);
+        if (!res.ok) log.error(`Discord webhook responded ${res.status}`);
+        return res.ok;
+      } catch (error) {
+        log.error(`Discord notification failed: ${error.message}`);
+        return false;
+      }
     },
 
     // Contact-only kinds have no pull request to fall back on: the Discord
