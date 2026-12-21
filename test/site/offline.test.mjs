@@ -173,7 +173,7 @@ test('should write the list and version ahead of the worker code', () => {
   const source = serviceWorkerSource({ urls: ['/', '/offline/'], version: 'abc', revisions: { '/': '0123' } }, '// worker');
   assert.equal(
     source,
-    'const VERSION = "abc";\nconst PRECACHE = ["/","/offline/"];\nconst OFFLINE_URL = "/offline/";\nconst REVISIONS = {"/":"0123"};\n\n// worker'
+    'const VERSION = "abc";\nconst PRECACHE = ["/","/offline/"];\nconst OFFLINE_URL = "/offline/";\nconst REVISIONS = {"/":"0123"};\nconst CACHE_PREFIX = "chsmesh-offline-";\n\n// worker'
   );
 });
 

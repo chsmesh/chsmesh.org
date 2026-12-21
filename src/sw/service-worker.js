@@ -1,5 +1,5 @@
 // Service worker for offline reading. This file is a template, not served as
-// is: the build (src/integrations/offline.ts) writes dist/sw.js as four
+// is: the build (src/integrations/offline.ts) writes dist/sw.js as five
 // injected constants followed by this text:
 //
 //   VERSION      fingerprint of everything in PRECACHE; a deploy that changes
@@ -11,6 +11,8 @@
 //   REVISIONS    for each PRECACHE URL whose name is not a content hash, the
 //                start of the SHA-256 of its bytes. A new version downloads
 //                only the files it does not already hold (see install).
+//   CACHE_PREFIX the start of every cache name, shared with the page
+//                (src/utils/offlineContract.ts)
 //
 // Strategy:
 //   pages             network first, so an update shows as soon as it is
@@ -38,7 +40,6 @@
 // A classic script with no imports, so every browser that has service workers
 // can run it. test/site/service-worker.test.mjs runs it against fakes.
 
-const CACHE_PREFIX = 'chsmesh-offline-';
 const CACHE = CACHE_PREFIX + VERSION;
 const RUNTIME_CACHE = CACHE_PREFIX + 'runtime';
 const PRECACHED = new Set(PRECACHE);
