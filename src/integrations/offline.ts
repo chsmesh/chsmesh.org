@@ -10,17 +10,17 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CACHE_PREFIX, LIVE_ONLY_PAGES, SERVICE_WORKER_PATH } from '../utils/offlineContract.ts';
 
-export const SERVICE_WORKER_PATH = '/sw.js';
-export const MANIFEST_PATH = '/manifest.webmanifest';
+const MANIFEST_PATH = '/manifest.webmanifest';
 /** Shown for a page that was never saved. Must itself be saved. */
 export const OFFLINE_PATH = '/offline/';
 
 // Pages left out of the install-time download. They still work online, and a
 // visited page is saved like any other.
 //   /admin/   the CMS: a 1.9 MB bundle that is useless without GitHub
-//   /status/  live data, plus the map library
-const NOT_PRECACHED = ['/admin/', '/status/'];
+//   LIVE_ONLY_PAGES  live data (/status/ also loads the map library)
+const NOT_PRECACHED = ['/admin/', ...LIVE_ONLY_PAGES];
 
 const TEMPLATE = fileURLToPath(new URL('../sw/service-worker.js', import.meta.url));
 const RETIRED_TEMPLATE = fileURLToPath(new URL('../sw/retired-service-worker.js', import.meta.url));
@@ -172,13 +172,15 @@ export function serviceWorkerSource(
     `const PRECACHE = ${JSON.stringify(urls)};`,
     `const OFFLINE_URL = ${JSON.stringify(OFFLINE_PATH)};`,
     `const REVISIONS = ${JSON.stringify(revisions)};`,
+    `const CACHE_PREFIX = ${JSON.stringify(CACHE_PREFIX)};`,
     '',
     template,
   ].join('\n');
 }
 
 /** The text of the sw.js that removes the worker from visitors' devices. */
-export const retiredServiceWorkerSource = (): string => fs.readFileSync(RETIRED_TEMPLATE, 'utf8');
+export const retiredServiceWorkerSource = (): string =>
+  [`const CACHE_PREFIX = ${JSON.stringify(CACHE_PREFIX)};`, '', fs.readFileSync(RETIRED_TEMPLATE, 'utf8')].join('\n');
 
 /**
  * `retired: true` is how offline reading is switched off. Removing this

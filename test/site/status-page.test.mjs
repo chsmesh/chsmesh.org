@@ -2,6 +2,8 @@
 // stand-in for Leaflet and a fake status service: what each section shows,
 // what happens when one cannot be shown, and the notice shown when the
 // service cannot be reached. Also the summary contract (src/client/statusSummary.ts).
+// test/build/client-markup.test.mjs checks the built page has every block
+// this fake page stands in for.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

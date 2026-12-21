@@ -3,6 +3,7 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { readFileSync } from 'node:fs';
 import type { Loader } from 'astro/loaders';
+import { CTA_VARIANTS } from './utils/cta.ts';
 import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
 import { GUIDE_CATEGORIES, GUIDE_DIFFICULTIES, RESOURCE_CATEGORIES } from './utils/taxonomyKeys.ts';
 import { validateFlow } from './utils/troubleshooting.ts';
@@ -78,7 +79,6 @@ const meetupsLoader = (): Loader => {
   };
 };
 
-// Meetups collection - community events and gatherings
 const meetups = defineCollection({
   loader: meetupsLoader(),
   schema: z.object({
@@ -107,7 +107,6 @@ const meetups = defineCollection({
   }),
 });
 
-// Guides collection - tutorials and how-to articles
 const guides = defineCollection({
   loader: markdown('guides'),
   schema: z.object({
@@ -130,7 +129,6 @@ const guides = defineCollection({
   }),
 });
 
-// Resources collection - device recommendations and external links
 const resources = defineCollection({
   loader: markdown('resources'),
   schema: z.object({
@@ -155,7 +153,7 @@ const resources = defineCollection({
   }),
 });
 
-// Builds collection - the member build gallery at /builds/. Photos live in
+// The member build gallery at /builds/. Photos live in
 // src/assets/builds/ and are referenced relative to the entry file, so they go
 // through Astro's asset pipeline (hashed file names under /_astro/, intrinsic
 // width and height on every <img>). Entries arrive through the public form
@@ -200,7 +198,7 @@ const builds = defineCollection({
     }),
 });
 
-// Glossary collection - plain-language definitions of mesh jargon. One JSON
+// Plain-language definitions of mesh jargon. One JSON
 // file per term; the file name is the entry's anchor on /glossary/. JSON (not
 // markdown) so src/utils/glossary.ts can read the terms for the auto-linking
 // rehype plugin without a YAML parser.
@@ -244,7 +242,7 @@ const linkSchema = z.object({
   external: z.boolean().optional(),
 });
 
-// Troubleshooting collection - the decision trees behind /troubleshooting/.
+// The decision trees behind /troubleshooting/.
 // One JSON file per starting problem; the file name is the flow's anchor on
 // the page. Steps point at each other by id. The shape is checked here field
 // by field, and validateFlow (src/utils/troubleshooting.ts) checks that the
@@ -312,7 +310,7 @@ const troubleshooting = defineCollection({
 export const ctaSchema = z.object({
   label: z.string(),
   href: siteHref,
-  variant: z.enum(['primary', 'secondary', 'outline', 'ghost']).optional(),
+  variant: z.enum(CTA_VARIANTS).optional(),
 });
 
 // The banner at the top of a page (src/components/Hero.astro). Only the home

@@ -1,7 +1,7 @@
 // Self-hosted, cookieless Umami analytics. The origin is allowed in the CSP
 // script-src and connect-src (security-headers.conf).
 export const ANALYTICS_SRC = 'https://stats.sendtrl.com/s.js';
-export const ANALYTICS_WEBSITE_ID = 'cb56023c-10d8-4a6f-9975-d45737f9e58c';
+const ANALYTICS_WEBSITE_ID = 'cb56023c-10d8-4a6f-9975-d45737f9e58c';
 
 /** The privacy signals read from `navigator`; a fake will do in tests. */
 export interface TrackingNavigator {
@@ -26,7 +26,7 @@ export function trackingOptedOut(nav: TrackingNavigator, win: TrackingWindow = {
 
 // Only the live site reports. Local dev, previews and other hosts stay out of
 // the production stats.
-export const ANALYTICS_HOSTS = ['chsmesh.org', 'www.chsmesh.org'];
+const ANALYTICS_HOSTS = ['chsmesh.org', 'www.chsmesh.org'];
 
 export function shouldLoadAnalytics(hostname: string, nav: TrackingNavigator, win?: TrackingWindow): boolean {
   return ANALYTICS_HOSTS.includes(hostname) && !trackingOptedOut(nav, win);

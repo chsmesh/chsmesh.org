@@ -12,15 +12,20 @@ export interface Position {
   lon: number;
 }
 
-/** Known today: 'up', 'stale', 'down', 'unseen'. */
-export type SiteStatus = string;
+/** Health of an infrastructure site or a map site. Known today: 'up', 'stale', 'down', 'unseen'. */
+export type HealthStatus = string;
 
-export interface Infra {
+/**
+ * A fixed router listed in services/status/infrastructure.json, one row of the
+ * infrastructure table. Unlike Site, it is listed whether or not it has a spot
+ * on the map.
+ */
+export interface InfrastructureSite {
   id: string;
   name: string;
   area: string | null;
   role: string | null;
-  status: SiteStatus;
+  status: HealthStatus;
   lastHeard: string | null;
   lastHeardSource?: 'gateway' | 'feeder' | null;
   activity: number[];
@@ -54,7 +59,7 @@ export interface Site {
   /** Known today: 'router', 'gateway'. Anything else is drawn at gateway size. */
   icon: string;
   badge: boolean;
-  status: SiteStatus;
+  status: HealthStatus;
   lastHeard: string | null;
   pos: Position;
   radiusM: number;
@@ -88,7 +93,7 @@ export interface Summary {
   hops: number[];
   hourly: { hour: string; packets: number }[];
   blockHours: number;
-  infrastructure: Infra[];
+  infrastructure: InfrastructureSite[];
   sites?: Site[];
   gateways: Gateway[];
   nodes: MeshNode[];
@@ -108,7 +113,7 @@ const isTime = (value: unknown): value is string => typeof value === 'string' &&
  * each is drawn by its own renderer under renderEach (statusPolling.ts), so a
  * section the page cannot read is hidden and the rest still shows.
  */
-export function isSummary(value: unknown): value is Summary {
+function isSummary(value: unknown): value is Summary {
   if (!isRecord(value)) return false;
   const { generatedAt, lastMessageAt, collector } = value;
   return (

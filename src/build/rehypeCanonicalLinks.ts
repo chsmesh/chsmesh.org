@@ -4,7 +4,7 @@ import { normalizeHref } from '../utils/href.ts';
 /**
  * Rehype plugin: canonicalize internal links written in markdown prose.
  *
- * Links in a guide or meetup body never pass through `resolveLink` - they are
+ * Links in a guide or meetup body never pass through `resolveHref` - they are
  * authored as markdown (`[Initial Setup](/guides/initial-setup)`) and rendered
  * straight to HTML - so without this they were the one remaining source of
  * slashless internal links, and the one most likely to keep producing them:

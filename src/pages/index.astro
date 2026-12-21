@@ -6,7 +6,7 @@ import GuideCard from '../components/GuideCard.astro';
 import BuildCard from '../components/BuildCard.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
-import { resolveLink } from '../utils/siteLinks.ts';
+import { resolveHref } from '../utils/siteLinks.ts';
 import { getCtaClass } from '../utils/cta.ts';
 import { isUpcomingMeetup } from '../utils/meetupDates.ts';
 import { getBuilds } from '../utils/builds.ts';
@@ -18,7 +18,7 @@ const allMeetups = await getCollection('meetups');
 const allGuides = await getCollection('guides');
 const home = await getGlobal('home');
 const site = await getGlobal('site');
-const resolveHref = (href: string) => resolveLink(href, site.links);
+const resolve = (href: string) => resolveHref(href, site.links);
 const siteUrl = Astro.site ?? Astro.url.origin;
 
 // Sort and filter. The next three upcoming meetups are shown. Three more are
@@ -42,13 +42,13 @@ const featuredBuilds = (await getBuilds()).filter((b) => b.data.featured).slice(
 const stats = home.stats;
 const features = home.features.map((feature) => ({
   ...feature,
-  link: feature.link ? { ...feature.link, href: resolveHref(feature.link.href) } : undefined,
+  link: feature.link ? { ...feature.link, href: resolve(feature.link.href) } : undefined,
 }));
-const heroCtas = home.hero.ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
-const ctaSectionCtas = home.cta.ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
-const meetupsSectionCta = { ...home.meetupsSection.cta, href: resolveHref(home.meetupsSection.cta.href) };
-const guidesSectionCta = { ...home.guidesSection.cta, href: resolveHref(home.guidesSection.cta.href) };
-const buildsSectionCta = { ...home.buildsSection.cta, href: resolveHref(home.buildsSection.cta.href) };
+const heroCtas = home.hero.ctas.map((cta) => ({ ...cta, href: resolve(cta.href) }));
+const ctaSectionCtas = home.cta.ctas.map((cta) => ({ ...cta, href: resolve(cta.href) }));
+const meetupsSectionCta = { ...home.meetupsSection.cta, href: resolve(home.meetupsSection.cta.href) };
+const guidesSectionCta = { ...home.guidesSection.cta, href: resolve(home.guidesSection.cta.href) };
+const buildsSectionCta = { ...home.buildsSection.cta, href: resolve(home.buildsSection.cta.href) };
 ---
 
 <Layout title={home.pageTitle} description={home.pageDescription} structuredData={organizationData(site, { siteUrl, logo: appIconHref('icon-512') })}>

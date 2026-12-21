@@ -12,9 +12,6 @@ export type FormKind = 'guide' | 'meetup' | 'resource' | 'build' | 'host';
 /** How a transform rule turns a typed string into what the service expects. */
 export type TransformType = 'number' | 'splitLines' | 'splitCommas';
 
-/** A value computed at submission time. */
-export type DynamicValue = 'currentDate' | 'currentDateTime';
-
 export interface SelectOption {
   value: string;
   label: string;
@@ -59,7 +56,6 @@ export interface TransformRule {
 
 export interface PayloadRules {
   add?: Record<string, unknown>; // Static fields to add to the payload
-  addDynamic?: { field: string; value: DynamicValue }[];
   nest?: { sourceFields: string[]; targetField: string }[]; // Fields to nest into one object
   // Array fields to drop empty entries from: a link needs both label and url,
   // any other object one non-empty property.

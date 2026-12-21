@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import ExternalLinkIcon from '../components/ExternalLinkIcon.astro';
 import { getGlobal } from '../utils/global.ts';
-import { newTabAttrs, resolveLink, resolveSiteLink } from '../utils/siteLinks.ts';
+import { newTabAttrs, resolveHref, resolveSiteLink } from '../utils/siteLinks.ts';
 import { getCtaClass } from '../utils/cta.ts';
 
 // Page copy comes from src/content/global/status.md; the numbers come from the
@@ -16,12 +16,12 @@ const site = await getGlobal('site');
 const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link, site.links));
 const mapCta = page.map.cta && {
   ...page.map.cta,
-  href: resolveLink(page.map.cta.href, site.links),
+  href: resolveHref(page.map.cta.href, site.links),
 };
 ---
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
-  <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size ?? 'small'}>
+  <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size}>
     <p class="mt-4 text-sm text-white/90" data-status="updated" aria-live="polite" tabindex="-1">Loading live status…</p>
   </Hero>
 

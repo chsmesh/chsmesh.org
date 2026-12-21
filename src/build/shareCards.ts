@@ -10,11 +10,11 @@ import type { TaxonomyLabels } from '../utils/taxonomy.ts';
  * `path` carries a `?v=` that changes with the card's content - see
  * shareCardVersion.
  */
-export type PageShareCard = {
+export interface PageShareCard {
   path: string;
   alt: string;
   card: ShareCard;
-};
+}
 
 const withVersion = (path: string, alt: string, card: ShareCard): PageShareCard => ({
   path: `${path}?v=${shareCardVersion(card)}`,

@@ -9,9 +9,9 @@ const { applyPayloadRules, applyTransformRules, formValues, rejectionMessage, OF
 const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/formConfigs.ts');
 
 /** What one form sends for the given typed values, before the timestamp and token. */
-function payloadFor(config, entries, now = new Date('2026-03-04T05:06:07Z')) {
+function payloadFor(config, entries) {
   const data = applyTransformRules(formValues(Object.entries(entries), config.fields), config.transformRules);
-  return applyPayloadRules(data, config.payloadRules, now);
+  return applyPayloadRules(data, config.payloadRules);
 }
 
 test('formValues drops empty optional fields and keeps empty required ones', () => {
@@ -61,12 +61,6 @@ test('applyTransformRules does not change the data it is given', () => {
   const data = { b: '3', c: '' };
   applyTransformRules(data, [{ field: 'b', type: 'number' }, { field: 'c', type: 'number', optional: true }]);
   assert.deepEqual(data, { b: '3', c: '' });
-});
-
-test('addDynamic fills dates from the given clock', () => {
-  const now = new Date('2026-03-04T05:06:07Z');
-  const payload = applyPayloadRules({}, { addDynamic: [{ field: 'd', value: 'currentDate' }, { field: 't', value: 'currentDateTime' }] }, now);
-  assert.deepEqual(payload, { d: '2026-03-04', t: '2026-03-04T05:06:07.000Z' });
 });
 
 test('applyPayloadRules does not change the data it is given', () => {

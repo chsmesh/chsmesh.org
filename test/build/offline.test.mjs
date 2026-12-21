@@ -18,8 +18,8 @@ const skip = process.env.REQUIRE_DIST ? false : 'checks dist/ - run `npm run bui
 /** The constants the build injected at the top of dist/sw.js. */
 function workerConfig() {
   const source = readFileSync(join(dist, 'sw.js'), 'utf8');
-  const header = source.split('\n').slice(0, 4).join('\n');
-  return vm.runInNewContext(`${header}\n({ VERSION, PRECACHE, OFFLINE_URL, REVISIONS })`);
+  const header = source.split('\n').slice(0, 5).join('\n');
+  return vm.runInNewContext(`${header}\n({ VERSION, PRECACHE, OFFLINE_URL, REVISIONS, CACHE_PREFIX })`);
 }
 
 const distFile = (url) => {
@@ -31,6 +31,7 @@ test('should write a service worker that parses', { skip }, () => {
   const source = readFileSync(join(dist, 'sw.js'), 'utf8');
   assert.doesNotThrow(() => new vm.Script(source));
   assert.match(workerConfig().VERSION, /^[0-9a-f]{12}$/);
+  assert.equal(workerConfig().CACHE_PREFIX, 'chsmesh-offline-');
 });
 
 test('should save every guide and the core pages for offline use', { skip }, () => {

@@ -8,15 +8,41 @@ import { element } from './dom.ts';
 import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
 
-export const SUMMARY_URL = '/api/status/summary';
+const SUMMARY_URL = '/api/status/summary';
 
 /** One renderer per `data-live` block in the page, plus `stats` for the tiles in the bar. */
 export const RENDERER_NAMES = ['stats', 'infrastructure', 'hourly', 'hops', 'gateways', 'nodes', 'map'] as const;
 
+/**
+ * The `data-status` blocks status.astro always renders. setUpStatusPage
+ * throws without one, and test/build/client-markup.test.mjs checks the built
+ * page has each.
+ */
+export const STATUS_PARTS = [
+  'updated',
+  'band',
+  'main',
+  'stats',
+  'notice',
+  'unavailable',
+  'offline',
+  'retry',
+  'paused',
+  'infrastructure',
+  'hourly',
+  'hourly-axis',
+  'hops',
+  'gateways',
+  'nodes',
+] as const;
+
+/** The element setUpStatusPage draws the map in, also always rendered. */
+export const STATUS_MAP_SELECTOR = '#status-map';
+
 /** How long ago `iso` was, in words. */
-export function ago(iso: string | null, now = Date.now()): string {
+export function ago(iso: string | null, nowMs: number = Date.now()): string {
   if (!iso) return 'never';
-  const s = (now - Date.parse(iso)) / 1000;
+  const s = (nowMs - Date.parse(iso)) / 1000;
   if (s < 90) return 'just now';
   if (s < 5400) return `${Math.round(s / 60)} min ago`;
   if (s < 172800) return `${Math.round(s / 3600)} h ago`;
@@ -33,9 +59,9 @@ const SITE_KIND: Record<string, string | undefined> = { router: 'Router', gatewa
 
 // Fall back for a value this page does not know, so a newer service cannot
 // break a page that is already open or cached.
-const statusLabel = (status: string) => STATUS[status]?.label ?? String(status);
+const statusLabel = (status: string) => STATUS[status]?.label ?? status;
 const statusBadge = (status: string) => STATUS[status]?.badge ?? 'bg-neutral-100 text-neutral-600';
-const kindLabel = (kind: string) => SITE_KIND[kind] ?? String(kind);
+const kindLabel = (kind: string) => SITE_KIND[kind] ?? kind;
 
 /** Builds an element in the status page's document. */
 type MakeElement = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => HTMLElementTagNameMap[K];
@@ -160,7 +186,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     if (!found) throw new Error(`Status page: no element matches ${selector}`);
     return found;
   };
-  const part = (name: string) => required(`[data-status="${name}"]`);
+  const part = (name: (typeof STATUS_PARTS)[number]) => required(`[data-status="${name}"]`);
 
   const el: MakeElement = (tag, className = '', text = '') => element(tag, className, text, doc);
 
@@ -179,7 +205,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
   const hopsList = part('hops');
   const gatewaysList = part('gateways');
   const nodesBody = part('nodes');
-  const mapEl = required('#status-map');
+  const mapEl = required(STATUS_MAP_SELECTOR);
   // Only rendered when the page has other maps to list.
   const elsewhere = doc.querySelector<HTMLElement>('[data-status="elsewhere"]');
 

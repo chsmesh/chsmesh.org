@@ -102,7 +102,7 @@ function updateSections(scope: ParentNode, pastList: HTMLElement | null, upcomin
 }
 
 /** Bring every meetup under `root` in line with `nowMs`. */
-export function reclassifyMeetups(root: ParentNode, nowMs: number) {
+function reclassifyMeetups(root: ParentNode, nowMs: number) {
   for (const meetup of root.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')) {
     if (meetup.dataset.meetupState === 'past' || meetupHasEnded(meetup.dataset.endsAt, nowMs)) markPast(meetup);
   }

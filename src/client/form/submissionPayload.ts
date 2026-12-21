@@ -2,7 +2,7 @@
 // its config (src/utils/formConfigs.ts). Pure functions, no DOM, so the
 // reshaping can be tested on its own.
 
-import type { DynamicValue, FormField, PayloadRules, TransformRule, TransformType } from '../../utils/formContract.ts';
+import type { FormField, PayloadRules, TransformRule, TransformType } from '../../utils/formContract.ts';
 
 type Data = Record<string, unknown>;
 
@@ -51,11 +51,6 @@ export function applyTransformRules(data: Data, rules: TransformRule[] = []): Da
   return result;
 }
 
-const DYNAMIC_VALUES: Record<DynamicValue, (now: Date) => string> = {
-  currentDate: (now) => now.toISOString().slice(0, 10),
-  currentDateTime: (now) => now.toISOString(),
-};
-
 // Moves the source fields into one object under targetField when every one
 // has a value; otherwise drops them all, so half an object is never sent.
 function nestFields(payload: Data, { sourceFields, targetField }: { sourceFields: string[]; targetField: string }): void {
@@ -82,9 +77,8 @@ function isFilledEntry(item: unknown): boolean {
 }
 
 /** A copy of `data` with the config's payloadRules applied, in the order PayloadRules lists them. */
-export function applyPayloadRules(data: Data, rules: PayloadRules = {}, now = new Date()): Data {
+export function applyPayloadRules(data: Data, rules: PayloadRules = {}): Data {
   const payload: Data = { ...data, ...rules.add };
-  for (const { field, value } of rules.addDynamic ?? []) payload[field] = DYNAMIC_VALUES[value](now);
   for (const rule of rules.nest ?? []) nestFields(payload, rule);
   for (const field of rules.filterArrayFields ?? []) {
     const items = payload[field];

@@ -120,11 +120,13 @@ How it behaves:
 - **Pages that need a connection**: forms mark their submit button as
   unavailable while the browser is offline. `/status/` shows an offline
   notice in place of its numbers and loads them once the connection is back;
-  it never gets the "Available offline" badge (`LIVE_ONLY` in
-  `src/client/offlineUi.ts`).
+  it never gets the "Available offline" badge. `LIVE_ONLY_PAGES` in
+  `src/utils/offlineContract.ts` lists such pages, and keeps them out of both
+  the badge and the install download.
 
 A new page is saved automatically. To keep one out of the install download,
-add it to `NOT_PRECACHED` in `src/integrations/offline.ts`.
+add it to `NOT_PRECACHED` in `src/integrations/offline.ts` (or, for a page
+that is only a frame around live data, to `LIVE_ONLY_PAGES`).
 
 **Removing offline mode.** Deleting the integration is not enough: a worker
 already on a visitor's device keeps serving its saved pages whenever they are
@@ -264,8 +266,11 @@ module, and put it in the folder for that answer:
 | `src/utils/` | Everything shared: the content and data helpers that pages and components call while rendering, and any module that more than one runtime imports. | `src/utils/` only |
 
 Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
-imports neither, so a build-only dependency cannot reach the browser bundle
-by way of a shared helper. An Astro `<script>` block is browser code, so it
+imports nothing outside itself (save the one service file described under
+"Code shared with the services"), so a build-only dependency cannot reach the
+browser bundle by way of a shared helper. A schema building block a
+`src/utils/` module needs, such as the CTA variants, lives in `src/utils/`
+and `src/content.config.ts` imports it, not the other way round. An Astro `<script>` block is browser code, so it
 may not import `src/build/` either; `test/site/module-layout.test.mjs` checks
 all of this. Astro components stay in `src/components/`, and
 `src/integrations/` keeps its name because Astro calls these hooks

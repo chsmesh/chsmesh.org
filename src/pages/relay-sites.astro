@@ -3,15 +3,15 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
 import { hostFormConfig } from '../utils/formConfigs.ts';
-import { resolveLink } from '../utils/siteLinks.ts';
+import { resolveHref } from '../utils/siteLinks.ts';
 import { getGlobal } from '../utils/global.ts';
 import { getCtaClass, getCtaLinkAttrs, type CtaVariant } from '../utils/cta.ts';
 
 const page = await getGlobal('relay-sites');
 const site = await getGlobal('site');
-const resolveHref = (href: string) => resolveLink(href, site.links);
+const resolve = (href: string) => resolveHref(href, site.links);
 const resolveCtas = (ctas: { label: string; href: string; variant?: CtaVariant }[]) =>
-  ctas.map((cta) => ({ ...cta, href: resolveHref(cta.href) }));
+  ctas.map((cta) => ({ ...cta, href: resolve(cta.href) }));
 
 const heroCtas = resolveCtas(page.hero.ctas);
 const contactCtas = resolveCtas(page.contactCta.ctas);
@@ -25,7 +25,7 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
 ---
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
-  <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size ?? 'small'}>
+  <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size}>
     {heroCtas.length > 0 && (
       <div class="flex flex-wrap gap-4 mt-6">
         {heroCtas.map((cta) => (
