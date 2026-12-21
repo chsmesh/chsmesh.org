@@ -8,6 +8,9 @@ import { loadGlossaryTerms } from './src/utils/glossary.ts';
 import { HANDBOOK_PATH } from './src/utils/downloads.ts';
 import offline, { OFFLINE_PATH } from './src/integrations/offline.ts';
 
+// Read once, when Astro loads this config (see loadGlossaryTerms for why).
+// `astro dev` does not reload the config when a glossary file changes, so the
+// guides keep linking against the old terms until the dev server restarts.
 const glossaryTerms = loadGlossaryTerms(new URL('./src/content/glossary/', import.meta.url));
 
 // https://astro.build/config

@@ -28,7 +28,9 @@ export const glossaryHref = (slug: string) => `/glossary/#${slug}`;
  * plugin as an option in astro.config.mjs. That also puts them in the Astro
  * config, whose digest Astro uses to decide whether its cache of rendered
  * markdown is still valid - so editing a glossary entry re-renders the guides
- * on the next build instead of leaving stale links behind.
+ * on the next build instead of leaving stale links behind. Under `astro dev`
+ * an edit takes effect only after a restart, since the dev server does not
+ * reload the config for it.
  *
  * Subfolders are read too, as the Astro collection does: an entry at
  * `radio/snr.json` has the slug `radio/snr`, the same id the collection gives
