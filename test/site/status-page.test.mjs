@@ -400,6 +400,12 @@ test('says how long ago in words', () => {
   assert.equal(ago(iso(3 * 24 * HOUR), NOW), '3 days ago');
 });
 
+test('says unknown for a time it cannot parse, and just now for one in the future', () => {
+  assert.equal(ago('not a time', NOW), 'unknown');
+  assert.equal(ago('2026-13-45T99:00:00Z', NOW), 'unknown');
+  assert.equal(ago(new Date(NOW + 10 * MIN).toISOString(), NOW), 'just now');
+});
+
 test('accepts a summary only with the fields the page reads outside its sections', () => {
   const good = summary();
   assert.equal(parseSummary(good), good);
