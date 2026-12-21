@@ -499,6 +499,30 @@ test('stop() emits no close, connected, waiting to retry, or never started', asy
   assert.deepEqual(retrying.timers, [], 'the retry is cancelled');
 });
 
+test('a close listener can stop the subscriber or start it again without a second socket', async (t) => {
+  const refuser = net.createServer((sock) => sock.destroy());
+  await new Promise((r) => refuser.listen(0, '127.0.0.1', r));
+  t.after(() => refuser.close());
+  const url = `mqtt://127.0.0.1:${refuser.address().port}`;
+
+  const stopping = new MqttSubscriber({ url, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 60_000 });
+  stopping.on('error', () => {});
+  const stopped = new Promise((resolve) => stopping.once('close', () => resolve(stopping.stop())));
+  stopping.start();
+  await stopped;
+  assert.deepEqual(stopping.timers, [], "stop() in a 'close' listener cancels the reconnect");
+  assert.equal(stopping.socket, null);
+
+  const restarting = new MqttSubscriber({ url, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 60_000 });
+  t.after(() => restarting.stop());
+  restarting.on('error', () => {});
+  const restarted = new Promise((resolve) => restarting.once('close', () => resolve(restarting.start())));
+  restarting.start();
+  await restarted;
+  assert.equal(restarting.socket, null, "start() in a 'close' listener leaves the scheduled retry to reconnect");
+  assert.equal(restarting.timers.length, 1);
+});
+
 test('a second start() while running opens no second connection', async (t) => {
   const { server, port, connects } = await fakeBroker(() => {});
   t.after(() => server.close());

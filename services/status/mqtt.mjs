@@ -490,7 +490,7 @@ export class MqttSubscriber extends EventEmitter {
 
   /**
    * Close the current connection and cancel its timers, then, unless stopped,
-   * emit 'close' and schedule a reconnect.
+   * schedule a reconnect and emit 'close'.
    * @param {string} reason
    */
   #teardown(reason) {
@@ -513,11 +513,13 @@ export class MqttSubscriber extends EventEmitter {
       socket.destroy();
     }
     if (this.stopped) return;
-    this.emit('close', reason);
     const delay = this.backoff;
     this.backoff = Math.min(this.backoff * 2, this.maxBackoffMs);
     const retry = setTimeout(() => this.#open(), delay);
     retry.unref();
     this.timers.push(retry);
+    // After the retry is scheduled, so a listener's stop() cancels it and its
+    // start() finds the subscriber already running.
+    this.emit('close', reason);
   }
 }
