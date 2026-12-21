@@ -11,9 +11,10 @@ export const NAME_MAX = Object.freeze({ long: 40, short: 8 }); // characters kep
 export const FEED_SKEW_MS = 5 * MINUTE; // a feeder clock this far ahead is still believed
 export const MAX_HOPS = 7; // the most hops a Meshtastic packet can travel
 
-// A gateway is named by its node id. Anything else in that slot (part of a
-// channel name containing '/', for example) must never be stored.
-export const GATEWAY_ID = /^![0-9a-f]{8}$/;
+// A node id, lower-case: every node is named this way, gateways and listed
+// sites included. Anything else in a gateway slot (part of a channel name
+// containing '/', for example) must never be stored.
+export const NODE_ID = /^![0-9a-f]{8}$/;
 
 /**
  * A region box in degrees, edges included.
@@ -21,13 +22,13 @@ export const GATEWAY_ID = /^![0-9a-f]{8}$/;
  */
 
 /**
- * The node id `s` names, lower-cased, or '' when it is not one.
+ * The node id `s` names, lower-cased, or null when it is not one.
  * @param {unknown} s
- * @returns {string}
+ * @returns {string | null}
  */
-export const gatewayId = (s) => {
+export const cleanNodeId = (s) => {
   const id = String(s ?? '').toLowerCase();
-  return GATEWAY_ID.test(id) ? id : '';
+  return NODE_ID.test(id) ? id : null;
 };
 
 // C0 and C1 control characters, DEL, the line and paragraph separators, and
@@ -142,7 +143,7 @@ export function parseTopic(topic, root) {
   const parts = topic.slice(root.length + 1).split('/');
   if (parts[0] !== '2') return null;
   if (parts[1] === 'e' && parts.length >= 4) {
-    return { kind: 'packet', channel: parts.slice(2, -1).join('/'), gateway: gatewayId(parts.at(-1)) || null };
+    return { kind: 'packet', channel: parts.slice(2, -1).join('/'), gateway: cleanNodeId(parts.at(-1)) };
   }
   if (parts[1] === 'map') return { kind: 'map' };
   return null;
@@ -165,8 +166,7 @@ export const hopCount = (hopStart, hopLimit) => (hopStart > 0 && hopStart >= hop
  */
 export function feedNodeId(v) {
   if (typeof v === 'number') return Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null;
-  const s = String(v ?? '').toLowerCase();
-  return GATEWAY_ID.test(s) ? s : null;
+  return cleanNodeId(v);
 }
 
 /**

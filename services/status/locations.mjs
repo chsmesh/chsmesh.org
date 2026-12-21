@@ -9,7 +9,7 @@
 //     read, whatever the file says
 //   - a location outside the region (the store's positionBounds) is dropped
 
-import { GATEWAY_ID as ID, isCoordinate, inBounds } from './sanitize.mjs';
+import { NODE_ID, POSITION_DECIMALS, roundPosition, isCoordinate, inBounds } from './sanitize.mjs';
 
 /** @import { Bounds } from './sanitize.mjs' */
 
@@ -23,7 +23,7 @@ import { GATEWAY_ID as ID, isCoordinate, inBounds } from './sanitize.mjs';
  * @typedef {{ id: string, kind: SiteKind, precision: number, pos: { lat: number, lon: number } }} SiteLocation
  */
 
-export const MAX_PRECISION = 2; // decimal places kept, about 1 km
+export const MAX_PRECISION = POSITION_DECIMALS; // the most decimal places kept: the site-wide rule, about 1 km
 /** @type {readonly SiteKind[]} */
 const KINDS = Object.freeze(['router', 'gateway', 'both']);
 /**
@@ -33,12 +33,6 @@ const KINDS = Object.freeze(['router', 'gateway', 'both']);
 const isKind = (kind) => KINDS.some((k) => k === kind);
 
 const KM_PER_DEGREE = 111.32;
-
-/**
- * @param {number} x
- * @param {number} d
- */
-const roundTo = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
 
 /**
  * Decimal places to keep: an integer 0..MAX_PRECISION, MAX_PRECISION when missing or bad.
@@ -73,7 +67,7 @@ export function checkLocation(entry, id, bounds = null) {
   const { lat, lon } = entry;
   if (typeof lat !== 'number' || typeof lon !== 'number' || !isCoordinate(lat, lon)) return { problem: `${id} has no valid lat/lon.` };
   const precision = precisionOf(entry.precision);
-  const pos = { lat: roundTo(lat, precision), lon: roundTo(lon, precision) };
+  const pos = { lat: roundPosition(lat, precision), lon: roundPosition(lon, precision) };
   if (bounds && !inBounds(pos.lat, pos.lon, bounds)) return { problem: `${id} is outside the region; not shown.` };
   return { location: { id, kind: entry.kind, precision, pos } };
 }
@@ -92,7 +86,7 @@ export function cleanLocations(list, { bounds = null, warn = () => {} } = {}) {
   const out = new Map();
   for (const entry of Array.isArray(list) ? list : []) {
     const id = typeof entry?.id === 'string' ? entry.id.toLowerCase() : '';
-    if (!ID.test(id)) {
+    if (!NODE_ID.test(id)) {
       warn(`site-locations.json: ignoring an entry without a valid node id (!xxxxxxxx).`);
       continue;
     }

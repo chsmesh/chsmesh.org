@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { MqttSubscriber, topicMatches, isValidTopicFilter, DEFAULT_MAX_PACKET_BYTES } from './mqtt.mjs';
 import { decodeServiceEnvelope } from './mesh.mjs';
 import { createStore, DEFAULTS } from './store.mjs';
-import { parseBounds } from './sanitize.mjs';
+import { parseBounds, cleanNodeId } from './sanitize.mjs';
 import { MINUTE } from './time.mjs';
 
 /** @import { InfrastructureSite, Store } from './store.mjs' */
@@ -147,7 +147,7 @@ export function loadInfrastructure(console = globalThis.console, file = path.joi
       /** @returns {s is InfrastructureSite} */
       (s) => {
         const id = /** @type {{ id?: unknown } | null} */ (s)?.id;
-        if (typeof id === 'string' && /^![0-9a-f]{8}$/i.test(id)) return true;
+        if (cleanNodeId(id)) return true;
         console.warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
         return false;
       },

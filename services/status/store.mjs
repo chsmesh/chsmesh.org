@@ -21,7 +21,7 @@
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
 import { cleanLocations, siteIcon, areaRadiusM } from './locations.mjs';
-import { NAME_MAX, GATEWAY_ID, gatewayId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
+import { NAME_MAX, NODE_ID, cleanNodeId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
 import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
 import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
 import { BLOCK_HOURS, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
@@ -164,7 +164,7 @@ const lastByte = (id) => parseInt(id.slice(1), 16) & 0xff;
  * @param {Upload} envelope
  * @returns {string | null}
  */
-export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where.gateway) || gatewayId(envelope.gatewayId) || null;
+export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where.gateway) || cleanNodeId(envelope.gatewayId);
 
 /**
  * The decoded payload of a packet on the public LongFast channel, the only
@@ -818,10 +818,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @param {MeshNode[] | undefined} saved */
   function restoreNodes(saved) {
     const list = (Array.isArray(saved) ? saved : [])
-      .filter((n) => n && typeof n === 'object' && GATEWAY_ID.test(n.id) && Number.isFinite(n.lastHeard))
+      .filter((n) => n && typeof n === 'object' && NODE_ID.test(n.id) && Number.isFinite(n.lastHeard))
       .sort((a, b) => a.lastHeard - b.lastHeard);
     for (const n of list) {
-      const heardBy = Object.fromEntries(Object.entries(n.heardBy ?? {}).filter(([gw]) => gatewayId(gw)));
+      const heardBy = Object.fromEntries(Object.entries(n.heardBy ?? {}).filter(([gw]) => cleanNodeId(gw)));
       trimLinks(heardBy, opt.maxHeardBy);
       const pos = n.pos && validPosition(n.pos.lat, n.pos.lon) ? n.pos : null;
       touch(nodes, n.id, { ...n, longName: cleanName(n.longName, NAME_MAX.long) || null, shortName: cleanName(n.shortName, NAME_MAX.short) || null, pos, heardBy });
@@ -832,7 +832,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @param {[string, Gateway][] | undefined} saved */
   function restoreGateways(saved) {
     const list = (Array.isArray(saved) ? saved : [])
-      .filter((e) => Array.isArray(e) && GATEWAY_ID.test(e[0]) && e[1] && typeof e[1] === 'object' && Number.isFinite(e[1].lastUpload))
+      .filter((e) => Array.isArray(e) && NODE_ID.test(e[0]) && e[1] && typeof e[1] === 'object' && Number.isFinite(e[1].lastUpload))
       .sort((a, b) => a[1].lastUpload - b[1].lastUpload);
     for (const [id, g] of list) {
       touch(gateways, id, { ...g, uploads: g.uploads && typeof g.uploads === 'object' ? g.uploads : {} });

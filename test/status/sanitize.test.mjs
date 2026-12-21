@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  POSITION_DECIMALS, FEED_SKEW_MS, MAX_HOPS, gatewayId, roundPosition, isCoordinate, inBounds, inRegion, validBounds, hopCount, feedNodeId, feedTime, hasSignal,
+  POSITION_DECIMALS, FEED_SKEW_MS, MAX_HOPS, cleanNodeId, roundPosition, isCoordinate, inBounds, inRegion, validBounds, hopCount, feedNodeId, feedTime, hasSignal,
 } from '../../services/status/sanitize.mjs';
 
 const BOX = { south: 30.5, west: -83.5, north: 35.5, east: -77.5 };
 
 test('gateway ids are lower-cased node ids; anything else is empty', () => {
-  assert.equal(gatewayId('!ABCD1234'), '!abcd1234');
-  assert.equal(gatewayId('Ops'), '');
-  assert.equal(gatewayId('!abcd12345'), '');
-  assert.equal(gatewayId(null), '');
+  assert.equal(cleanNodeId('!ABCD1234'), '!abcd1234');
+  assert.equal(cleanNodeId('Ops'), null);
+  assert.equal(cleanNodeId('!abcd12345'), null);
+  assert.equal(cleanNodeId(null), null);
 });
 
 test('positions are rounded to POSITION_DECIMALS, about 1 km', () => {
