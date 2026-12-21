@@ -11,30 +11,22 @@ import GlossaryTooltips from '../components/GlossaryTooltips.astro';
 import { getCollection, render } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
 import { getTaxonomyData } from '../utils/taxonomy.ts';
-import { glossaryParagraphs } from '../utils/glossary.ts';
+import { glossaryParagraphs, sortGlossaryEntries } from '../utils/glossary.ts';
+import { sortGuides } from '../utils/guideOrder.ts';
+import { MEETUP_TIME_ZONE } from '../utils/meetupDates.ts';
 import { handbookGlossaryId, handbookGuideId, handbookPdfHref } from '../utils/downloads.ts';
 
 const handbook = await getGlobal('handbook');
 const guidesDetail = await getGlobal('guides-detail');
 const glossaryPage = await getGlobal('glossary');
 
-// Same order as the guides index: by category as the taxonomy lists them, then
-// by each guide's `order`.
 const categoryOrder = (await getTaxonomyData()).guideCategories.map((category) => category.key);
-const categoryRank = (key: string) => {
-  const index = categoryOrder.indexOf(key);
-  return index === -1 ? categoryOrder.length : index;
-};
-const guides = (await getCollection('guides', ({ data }) => data.handbook)).sort(
-  (a, b) => categoryRank(a.data.category) - categoryRank(b.data.category) || a.data.order - b.data.order || a.id.localeCompare(b.id)
-);
+const guides = sortGuides(await getCollection('guides', ({ data }) => data.handbook), categoryOrder);
 const chapters = await Promise.all(
   guides.map(async (guide) => ({ guide, Content: (await render(guide)).Content }))
 );
 
-const terms = (await getCollection('glossary')).sort((a, b) =>
-  a.data.term.localeCompare(b.data.term, 'en', { sensitivity: 'base' })
-);
+const terms = sortGlossaryEntries(await getCollection('glossary'));
 const termBySlug = new Map(terms.map((entry) => [entry.id, entry.data.term]));
 
 const GLOSSARY_ID = 'handbook-glossary';
@@ -42,7 +34,7 @@ const generated = new Date().toLocaleDateString('en-US', {
   year: 'numeric',
   month: 'long',
   day: 'numeric',
-  timeZone: 'America/New_York',
+  timeZone: MEETUP_TIME_ZONE,
 });
 ---
 

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entry, setContent } from './support/astro-content.mjs';
-import { formatMeetupDateTime } from '../../src/utils/meetupDates.ts';
+import { formatMeetupStartWithZone } from '../../src/utils/meetupDates.ts';
 import { shareCardVersion } from '../../src/build/ogImage.ts';
 
 const { createLabelMap, getTaxonomyData, getTaxonomyLabels } = await import('../../src/utils/taxonomy.ts');
@@ -90,7 +90,7 @@ test('should change the share image address when what the card shows changes', (
 test('should build a meetup\'s share card with when and where', () => {
   const data = { title: 'Monthly Meetup', date: new Date('2026-12-12T15:00:00Z'), location: 'Brittlebank Park' };
   const share = meetupShareCard(entry('meetups', 'december', data));
-  const when = formatMeetupDateTime(data);
+  const when = formatMeetupStartWithZone(data);
   assert.ok(when.length > 0);
   assert.deepEqual(share.card, {
     kind: 'Meetup',

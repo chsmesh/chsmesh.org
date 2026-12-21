@@ -1,5 +1,5 @@
 import type { CollectionEntry } from 'astro:content';
-import { formatMeetupDateTime } from '../utils/meetupDates.ts';
+import { formatMeetupStartWithZone } from '../utils/meetupDates.ts';
 import { shareCardVersion, type ShareCard } from './ogImage.ts';
 import type { TaxonomyLabels } from '../utils/taxonomy.ts';
 
@@ -35,7 +35,7 @@ export function guideShareCard(guide: CollectionEntry<'guides'>, labels: Taxonom
 
 export function meetupShareCard(meetup: CollectionEntry<'meetups'>): PageShareCard {
   const { title, location } = meetup.data;
-  const when = formatMeetupDateTime(meetup.data);
+  const when = formatMeetupStartWithZone(meetup.data);
   return withVersion(`/og/meetups/${meetup.id}.png`, `CHS Mesh meetup: ${title}. ${when}, at ${location}`, {
     kind: 'Meetup',
     title,

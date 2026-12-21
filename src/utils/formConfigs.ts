@@ -1,4 +1,4 @@
-import type { FormConfig } from './formContract.ts';
+import type { FormConfig, FormField, TransformRule, TransformType } from './formContract.ts';
 
 /**
  * Submission form configurations.
@@ -12,7 +12,34 @@ import type { FormConfig } from './formContract.ts';
  * by POSTing to the endpoint directly.
  */
 
-export const guideFormConfig: FormConfig = {
+const submitterEmailField: FormField = {
+  name: 'submitterEmail',
+  label: 'Email',
+  type: 'email',
+  required: true,
+  placeholder: 'your.email@example.com',
+  helpText: 'For chsmesh.org contact only (not published on site)',
+};
+
+const SPLIT_TRANSFORMS: Record<NonNullable<FormField['split']>, TransformType> = {
+  lines: 'splitLines',
+  commas: 'splitCommas',
+};
+
+/**
+ * A config with the transformRules its fields imply: a number field is sent
+ * as a number and a field with `split` as a list. An optional field left
+ * empty is dropped.
+ */
+function defineFormConfig(config: Omit<FormConfig, 'transformRules'>): FormConfig {
+  const transformRules = config.fields.flatMap((field): TransformRule[] => {
+    const type = field.type === 'number' ? 'number' : field.split && SPLIT_TRANSFORMS[field.split];
+    return type ? [{ field: field.name, type, optional: !field.required }] : [];
+  });
+  return transformRules.length > 0 ? { ...config, transformRules } : config;
+}
+
+export const guideFormConfig = defineFormConfig({
   id: 'guide-form',
   kind: 'guide',
   title: 'Submit a Guide',
@@ -72,28 +99,19 @@ export const guideFormConfig: FormConfig = {
     },
     {
       name: 'prerequisites',
+      split: 'commas',
       label: 'Prerequisites',
       type: 'text',
       placeholder: 'e.g., Basic soldering skills, Flashed device (comma-separated)',
       helpText: 'Comma-separated list of prerequisites (optional)',
     },
-    {
-      name: 'submitterEmail',
-      label: 'Email',
-      type: 'email',
-      required: true,
-      placeholder: 'your.email@example.com',
-      helpText: 'For chsmesh.org contact only (not published on site)',
-    },
-  ],
-  transformRules: [
-    { field: 'prerequisites', type: 'splitCommas', optional: true },
+    submitterEmailField,
   ],
   successMessage: '✓ Guide submitted successfully!',
   disclaimerText: 'By submitting, you agree that your guide will be publicly available under the site\'s license.',
-};
+});
 
-export const meetupFormConfig: FormConfig = {
+export const meetupFormConfig = defineFormConfig({
   id: 'meetup-form',
   kind: 'meetup',
   title: 'Submit a Meetup',
@@ -193,19 +211,7 @@ export const meetupFormConfig: FormConfig = {
       placeholder: 'e.g., 25',
       helpText: 'Venue capacity limit (optional)',
     },
-    {
-      name: 'submitterEmail',
-      label: 'Email',
-      type: 'email',
-      required: true,
-      placeholder: 'your.email@example.com',
-      helpText: 'For chsmesh.org contact only (not published on site)',
-    },
-  ],
-  transformRules: [
-    { field: 'lat', type: 'number', optional: true },
-    { field: 'lng', type: 'number', optional: true },
-    { field: 'maxAttendees', type: 'number', optional: true },
+    submitterEmailField,
   ],
   payloadRules: {
     nest: [
@@ -214,9 +220,9 @@ export const meetupFormConfig: FormConfig = {
   },
   successMessage: '✓ Meetup submitted successfully!',
   disclaimerText: 'By submitting, you agree that your meetup information will be publicly displayed on this website.',
-};
+});
 
-export const resourceFormConfig: FormConfig = {
+export const resourceFormConfig = defineFormConfig({
   id: 'resource-form',
   kind: 'resource',
   title: 'Submit a Resource',
@@ -300,6 +306,7 @@ export const resourceFormConfig: FormConfig = {
     },
     {
       name: 'pros',
+      split: 'lines',
       label: 'Pros',
       type: 'textarea',
       rows: 3,
@@ -308,6 +315,7 @@ export const resourceFormConfig: FormConfig = {
     },
     {
       name: 'cons',
+      split: 'lines',
       label: 'Cons',
       type: 'textarea',
       rows: 3,
@@ -321,30 +329,19 @@ export const resourceFormConfig: FormConfig = {
       placeholder: 'https://example.com/image.jpg',
       helpText: 'Link to product image (optional)',
     },
-    {
-      name: 'submitterEmail',
-      label: 'Email',
-      type: 'email',
-      required: true,
-      placeholder: 'your.email@example.com',
-      helpText: 'For chsmesh.org contact only (not published on site)',
-    },
-  ],
-  transformRules: [
-    { field: 'pros', type: 'splitLines', optional: true },
-    { field: 'cons', type: 'splitLines', optional: true },
+    submitterEmailField,
   ],
   payloadRules: {
     filterArrayFields: ['links']
   },
   successMessage: '✓ Resource submitted successfully!',
   disclaimerText: 'By submitting, you agree that your resource recommendation will be publicly displayed on this website.',
-};
+});
 
 // The form on /builds/, and the one that uploads files. Photos are re-encoded
 // in the browser (src/client/form/photoField.ts) and stripped of metadata again
 // by the service, so a photo's embedded GPS position is never published.
-export const buildFormConfig: FormConfig = {
+export const buildFormConfig = defineFormConfig({
   id: 'build-form',
   kind: 'build',
   title: 'Share Your Build',
@@ -387,6 +384,7 @@ export const buildFormConfig: FormConfig = {
     },
     {
       name: 'hardware',
+      split: 'lines',
       label: 'Hardware Used',
       type: 'textarea',
       rows: 4,
@@ -426,27 +424,17 @@ export const buildFormConfig: FormConfig = {
       placeholder: 'https://...',
       helpText: "Link to the node's entry on a mesh map (optional). It shows where the node is, so leave it blank for a build at your home unless you are happy to share that.",
     },
-    {
-      name: 'submitterEmail',
-      label: 'Email',
-      type: 'email',
-      required: true,
-      placeholder: 'your.email@example.com',
-      helpText: 'For chsmesh.org contact only (not published on site)',
-    },
-  ],
-  transformRules: [
-    { field: 'hardware', type: 'splitLines', optional: true },
+    submitterEmailField,
   ],
   successMessage: '✓ Build submitted! It will appear in the gallery once a moderator has reviewed it.',
   disclaimerText: 'By submitting, you confirm the photos are yours to share and agree that they and your description will be publicly available under the site\'s license.',
-};
+});
 
 // The relay host offer on /relay-sites/. Contact only: the service forwards it
 // to the moderators' Discord channel and writes nothing to the repository. It
 // asks for a neighborhood rather than a street address on purpose; the address
 // is exchanged privately later.
-export const hostFormConfig: FormConfig = {
+export const hostFormConfig = defineFormConfig({
   id: 'host-form',
   kind: 'host',
   title: 'I can host a relay',
@@ -522,13 +510,8 @@ export const hostFormConfig: FormConfig = {
       placeholder: 'Roof access, who would need to approve it, good times to reach you, questions for us',
       helpText: 'Optional',
     },
-    {
-      name: 'submitterEmail',
-      label: 'Email',
-      type: 'email',
-      required: true,
-      placeholder: 'your.email@example.com',
-    },
+    // Nothing from this form is published, so the note would say nothing new.
+    { ...submitterEmailField, helpText: undefined },
     {
       name: 'phone',
       autocomplete: 'tel',
@@ -541,4 +524,4 @@ export const hostFormConfig: FormConfig = {
   ],
   successMessage: '✓ Thank you! A CHS Mesh volunteer will be in touch.',
   disclaimerText: 'This goes privately to the CHS Mesh moderators. Nothing you enter here is published on this site.',
-};
+});

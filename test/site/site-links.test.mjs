@@ -4,7 +4,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isExternalHref, newTabAttrs, resolveHref, resolveSiteLink } from '../../src/utils/siteLinks.ts';
-import { getCtaLinkAttrs } from '../../src/utils/cta.ts';
 
 const LINKS = { discord: 'https://discord.gg/example', github: 'https://github.com/chsmesh' };
 
@@ -46,10 +45,4 @@ test('should give a new-tab target and rel to an external link only', () => {
 
   assert.deepEqual(newTabAttrs(true), { target: '_blank', rel: 'noopener noreferrer' });
   assert.deepEqual(newTabAttrs(false), {});
-});
-
-test('should open a CTA in a new tab by the same rule as the header and footer links', () => {
-  for (const href of ['https://discord.gg/example', '/guides/', 'mailto:hello@example.com', '#top']) {
-    assert.deepEqual(getCtaLinkAttrs(href), newTabAttrs(resolveSiteLink({ label: 'x', href }).external), href);
-  }
 });

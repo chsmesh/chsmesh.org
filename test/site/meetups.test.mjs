@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_MEETUP_HOURS,
   formatMeetupDate,
-  formatMeetupDateTime,
+  formatMeetupStartWithZone,
   formatMeetupEnd,
   formatMeetupStart,
   formatMeetupTime,
@@ -29,7 +29,7 @@ test('should read a date on its own as that day in Charleston', () => {
   assert.equal(data.date.toISOString(), '2026-05-15T04:00:00.000Z');
   assert.equal(formatMeetupDate(data.date), 'Friday, May 15, 2026');
   assert.equal(formatMeetupStart(data), 'Friday, May 15, 2026');
-  assert.equal(formatMeetupDateTime(data), 'Friday, May 15, 2026');
+  assert.equal(formatMeetupStartWithZone(data), 'Friday, May 15, 2026');
 });
 
 test('should read a time with no offset as Charleston time, in summer and winter', () => {
@@ -38,8 +38,8 @@ test('should read a time with no offset as Charleston time, in summer and winter
   assert.equal(iso('2026-12-05T18:00'), '2026-12-05T23:00:00.000Z'); // EST
   const data = meetup('2026-05-15T18:00:00');
   assert.equal(formatMeetupStart(data), 'Friday, May 15, 2026 at 6:00 PM');
-  assert.equal(formatMeetupDateTime(data), 'Friday, May 15, 2026 · 6:00 PM EDT');
-  assert.equal(formatMeetupDateTime(meetup('2026-12-05T18:00')), 'Saturday, December 5, 2026 · 6:00 PM EST');
+  assert.equal(formatMeetupStartWithZone(data), 'Friday, May 15, 2026 · 6:00 PM EDT');
+  assert.equal(formatMeetupStartWithZone(meetup('2026-12-05T18:00')), 'Saturday, December 5, 2026 · 6:00 PM EST');
 });
 
 test('should keep the instant of a value that carries an offset', () => {

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { Loader } from 'astro/loaders';
 import { CTA_VARIANTS } from './utils/cta.ts';
 import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
+import { STATUS_STAT_KEYS } from './utils/statusStats.ts';
 import { GUIDE_CATEGORIES, GUIDE_DIFFICULTIES, RESOURCE_CATEGORIES } from './utils/taxonomyKeys.ts';
 import { validateFlow } from './utils/troubleshooting.ts';
 
@@ -519,7 +520,7 @@ const global = defineCollection({
       stats: z
         .array(
           z.object({
-            key: z.enum(['activeNodes', 'infrastructure', 'gatewaysOnline', 'packets24h', 'channelUtilization']),
+            key: z.enum(STATUS_STAT_KEYS),
             label: z.string(),
           })
         )

@@ -46,8 +46,13 @@ export interface FormField {
   className?: string; // Extra classes for the control itself
   autocomplete?: string; // Autofill hint; email fields default to "email"
   subFields?: FormField[]; // For dynamic-array fields
+  // Sent as a list: the text split into lines or at commas, blanks dropped.
+  // formConfigs.ts turns this, and a number field's type, into transformRules.
+  split?: 'lines' | 'commas';
 }
 
+// Derived from fields[] by formConfigs.ts (a number field, or one with
+// `split`), so a rule cannot name a field the form does not have.
 export interface TransformRule {
   field: string;
   type: TransformType;

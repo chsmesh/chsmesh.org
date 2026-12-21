@@ -4,18 +4,9 @@ import Hero from '../components/Hero.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
 import CtaLink from '../components/CtaLink.astro';
 import { hostFormConfig } from '../utils/formConfigs.ts';
-import { resolveHref } from '../utils/siteLinks.ts';
 import { getGlobal } from '../utils/global.ts';
-import type { CtaVariant } from '../utils/cta.ts';
 
 const page = await getGlobal('relay-sites');
-const site = await getGlobal('site');
-const resolve = (href: string) => resolveHref(href, site.links);
-const resolveCtas = (ctas: { label: string; href: string; variant?: CtaVariant }[]) =>
-  ctas.map((cta) => ({ ...cta, href: resolve(cta.href) }));
-
-const heroCtas = resolveCtas(page.hero.ctas);
-const contactCtas = resolveCtas(page.contactCta.ctas);
 // Authored as a plain date, so format it in UTC to keep the day it was written as.
 const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
   timeZone: 'UTC',
@@ -27,10 +18,10 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
   <Hero title={page.hero.title} subtitle={page.hero.subtitle} size={page.hero.size}>
-    {heroCtas.length > 0 && (
+    {page.hero.ctas.length > 0 && (
       <div class="flex flex-wrap gap-4 mt-6">
-        {heroCtas.map((cta) => (
-          <CtaLink href={cta.href} label={cta.label} variant={cta.variant} />
+        {page.hero.ctas.map((cta) => (
+          <CtaLink cta={cta} />
         ))}
       </div>
     )}
@@ -128,8 +119,8 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
       <h3 class="text-xl font-semibold mb-2">{page.contactCta.heading}</h3>
       <p class="text-neutral-600 mb-4">{page.contactCta.body}</p>
       <div class="flex flex-wrap justify-center gap-4">
-        {contactCtas.map((cta) => (
-          <CtaLink href={cta.href} label={cta.label} variant={cta.variant} />
+        {page.contactCta.ctas.map((cta) => (
+          <CtaLink cta={cta} />
         ))}
       </div>
     </div>

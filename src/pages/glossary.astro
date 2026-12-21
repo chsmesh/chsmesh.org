@@ -3,12 +3,10 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
-import { glossaryLetter, glossaryParagraphs, glossarySearchText } from '../utils/glossary.ts';
+import { glossaryLetter, glossaryParagraphs, glossarySearchText, sortGlossaryEntries } from '../utils/glossary.ts';
 
 const glossaryPage = await getGlobal('glossary');
-const entries = (await getCollection('glossary')).sort((a, b) =>
-  a.data.term.localeCompare(b.data.term, 'en', { sensitivity: 'base' })
-);
+const entries = sortGlossaryEntries(await getCollection('glossary'));
 const termBySlug = new Map(entries.map((entry) => [entry.id, entry.data.term]));
 
 // Group the sorted entries under their first letter.
