@@ -193,6 +193,25 @@ test('github: requests carry the token and API version, and a failure names the 
   assert.match((await gh.countOpenSubmissions().catch((caught) => caught)).message, /^GitHub GET \/repos\/o\/r\/pulls\S* failed: .*JSON/);
 });
 
+test('github: a request with a body sends it as JSON, and only a GET treats 404 as missing', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('/git/ref/heads/main')) return json({ object: { sha: 'base-sha' } });
+    return json({ message: 'Not Found' }, 404);
+  };
+  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
+  // Every probe is a GET answered 404, so the slug is free; creating the
+  // branch is a POST answered 404, which must fail rather than read as null.
+  const error = await gh.openPullRequest('guide', { title: 'T' }, { hasContact: false }).catch((caught) => caught);
+  assert.equal(error.name, 'GitHubError');
+  assert.equal(error.status, 404);
+  assert.match(error.message, /^GitHub POST \/repos\/o\/r\/git\/refs responded 404/);
+  const post = calls.find((call) => call.init.method === 'POST');
+  assert.equal(post.init.headers['content-type'], 'application/json');
+  assert.deepEqual(JSON.parse(post.init.body), { ref: 'refs/heads/cms/guides/t', sha: 'base-sha' });
+});
+
 test('github: only pull requests titled by this service count toward the review queue', async () => {
   let listed;
   const fetch = async (url) => {

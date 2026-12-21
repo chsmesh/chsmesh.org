@@ -405,7 +405,7 @@ Submission responses:
 | GitHub says the `redirect_uri` is not associated with this application | The OAuth App's callback URL is not `<SITE_ORIGIN>/api/auth/callback`. Fix it in the app settings; no restart needed. |
 | CMS sign-in window says `Sign-in failed` | The service log has the same reason on a `CMS sign-in failed:` line: GitHub's answer (after a rotated `GITHUB_OAUTH_CLIENT_SECRET`: `The client_id and/or client_secret passed are incorrect.`) or why GitHub could not be reached. |
 | CMS sign-in returns 503 | `GITHUB_OAUTH_CLIENT_ID` or `GITHUB_OAUTH_CLIENT_SECRET` is empty. |
-| Forms fail and `/api/` returns 502 | nginx cannot reach the service. Check that the `submissions` container is running and healthy. |
+| Forms fail and `/api/` returns 502 | Look at the response body. With no JSON body, nginx cannot reach the service: check that the `submissions` container is running and healthy. `could not reach the verification service…` means Cloudflare's siteverify could not be reached (log: `Turnstile: siteverify request failed`). `could not record the submission…` means GitHub failed (log: `Submission failed`, naming the call) or, for a host offer, Discord did. |
 | Form says verification failed | Turnstile rejected the token. The service log names the reason. A hostname mismatch means the widget's hostnames do not include this site. |
 | The CI check on a CMS pull request is red | Usually a draft with empty required fields. Finish the entry; it will go green. |
 | A submission pull request exists but is not in the CMS Workflow view | It is missing the `cms/pending_review` label (the Discord notice flags this and the service log says why), or its branch was renamed. Add the label on GitHub; the branch must stay `cms/<collection>/<slug>`. |

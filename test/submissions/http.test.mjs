@@ -578,6 +578,26 @@ test('no more pull requests are opened while the review queue is full', async (t
   assert.equal(unreadable.made('POST', '/git/refs').length, 0);
 });
 
+test('a refusal after the hourly slot is taken hands it back, and the visitor their slot', async (t) => {
+  // If a refused submission kept its share of the hourly ceiling, twenty
+  // refusals would block every content submission for an hour.
+  const fullQueue = Array.from({ length: 25 }, (_, i) => ({ title: `Guide submission: ${i}` }));
+  let pulls = () => json(fullQueue);
+  const svc = await service(t, { routes: { [`GET ${API}/pulls?`]: () => pulls() } });
+  const from = (i) => ({ 'x-real-ip': `198.51.100.${i}` });
+  for (let i = 0; i < 25; i++) assert.equal((await svc.submit('guide', GUIDE, from(i))).status, 503, 'queue full');
+  pulls = notFound;
+  for (let i = 0; i < 25; i++) assert.equal((await svc.submit('guide', GUIDE, from(i))).status, 502, 'count unreadable');
+  pulls = () => json([]);
+  for (let i = 0; i < 20; i++) assert.equal((await svc.submit('guide', GUIDE, from(i))).status, 200, 'the ceiling is untouched');
+  // At the ceiling, the refusal hands the visitor's own slot back too.
+  for (let i = 0; i < 6; i++) {
+    const res = await svc.submit('guide', GUIDE, from(99));
+    assert.equal(res.status, 503, 'never 429');
+    assert.match(res.json.error, /a lot of submissions/);
+  }
+});
+
 test('simultaneous submissions cannot take the queue past its limit', async (t) => {
   // Both requests are held at the count until the other has asked too, so
   // each is in flight while the other decides.
@@ -756,7 +776,7 @@ test('the sign-in callback refuses a missing or mismatched state without calling
 test('the sign-in callback reports what GitHub said, escaped, when no token comes back', async (t) => {
   let answer;
   const svc = await service(t, { routes: { [`POST ${TOKEN_URL}`]: () => answer() } });
-  const callback = () => svc.request('GET', '/api/auth/callback?code=c&state=s', { headers: { cookie: 'chsmesh_oauth_state=s' } });
+  const callback = () => svc.request('GET', '/api/auth/callback?code=the-code-123&state=s', { headers: { cookie: 'chsmesh_oauth_state=s' } });
 
   answer = () => json({ error: 'bad_verification_code', error_description: 'The code "passed" is <b>incorrect</b> & expired.' });
   let res = await callback();
@@ -779,7 +799,8 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.ok(svc.logs.includes('warn: CMS sign-in failed: The code "passed" is <b>incorrect</b> & expired.'), svc.logs.join('\n'));
   assert.ok(svc.logs.includes('warn: CMS sign-in failed: access_denied'));
   assert.ok(svc.logs.some((line) => line.startsWith('error: CMS sign-in failed: token exchange failed: getaddrinfo ENOTFOUND')));
-  assert.ok(svc.logs.every((line) => !line.includes('client-secret') && !line.includes('code=c')));
+  assert.ok(svc.made('POST', TOKEN_URL).every((call) => call.body.code === 'the-code-123'), 'the code did reach GitHub');
+  assert.ok(svc.logs.every((line) => !line.includes('client-secret') && !line.includes('the-code-123')), svc.logs.join('\n'));
 });
 
 test('a token response of the wrong shape is a failed sign-in, never a token', async (t) => {
