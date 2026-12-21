@@ -15,6 +15,7 @@ import {
   rejectionMessage,
   UNEXPECTED_MESSAGE,
   UNREACHABLE_MESSAGE,
+  VERIFICATION_BLOCKED_MESSAGE,
 } from './submissionPayload.ts';
 import type { FormConfigBlock } from '../../utils/formContract.ts';
 
@@ -166,21 +167,23 @@ function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileA
   win.addEventListener('offline', syncSubmitState);
   syncSubmitState();
 
-  // The values to send, or a message saying why the form is not ready.
-  function collect(formData: FormData): Record<string, unknown> | string {
+  // The values to send, or a SubmissionError saying why the form is not ready.
+  function collect(formData: FormData): Record<string, unknown> | SubmissionError {
     // The service expects the Turnstile token as `turnstileToken`, never
     // under Cloudflare's input name or as a content field.
     const token = String(formData.get(TOKEN_FIELD) ?? '');
     formData.delete(TOKEN_FIELD);
     if (turnstile) {
       turnstile.mount();
-      if (!token) return 'Please wait for the verification check to finish, then try again.';
+      // A check that cannot load will not finish however long they wait.
+      if (!token && turnstile.failed()) return new SubmissionError(VERIFICATION_BLOCKED_MESSAGE, true);
+      if (!token) return new SubmissionError('Please wait for the verification check to finish, then try again.');
     }
 
     const data = applyTransformRules({ ...formValues(formData.entries(), config.fields), ...arrays.collect() }, config.transformRules);
 
     const photoProblem = photoFields.map((field) => field.problem()).find(Boolean);
-    if (photoProblem) return photoProblem;
+    if (photoProblem) return new SubmissionError(photoProblem);
     for (const field of photoFields) data[field.name] = field.collect();
 
     const payload = applyPayloadRules(data, config.payloadRules);
@@ -207,8 +210,8 @@ function initForm(win: Window, { config, submitUrl, turnstileSiteKey, turnstileA
       return;
     }
     const payload = collect(new FormData(form));
-    if (typeof payload === 'string') {
-      messages.error(payload);
+    if (payload instanceof SubmissionError) {
+      messages.error(payload.message, { discord: payload.discord });
       return;
     }
 

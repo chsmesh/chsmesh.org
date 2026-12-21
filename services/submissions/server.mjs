@@ -57,8 +57,23 @@ export function configWarnings(config) {
   if (!config.siteOrigin) warnings.push('SITE_ORIGIN is unset; cross-origin submissions will not be rejected and OAuth is disabled.');
   if (!config.githubToken) warnings.push('GITHUB_TOKEN is unset; submissions will be rejected with 503.');
   if (!config.discordWebhookUrl) warnings.push('DISCORD_WEBHOOK_URL is unset; relay host offers will be rejected with 503.');
-  if (config.githubToken && !config.turnstileSecret) warnings.push('TURNSTILE_SECRET is unset; anyone can open public pull requests with a script. Set it in production.');
   return warnings;
+}
+
+/**
+ * Settings the service refuses to start without. A GITHUB_TOKEN lets it open
+ * real pull requests, so it must not run without the protections in front of
+ * them: Turnstile (else anyone can open pull requests with a script) and the
+ * origin check. With no token (local development) nothing is required.
+ */
+export function configErrors(config) {
+  if (!config.githubToken) return [];
+  const missing = [];
+  if (!config.turnstileSecret) missing.push('TURNSTILE_SECRET');
+  if (!config.siteOrigin) missing.push('SITE_ORIGIN');
+  if (!missing.length) return [];
+  const names = missing.join(' and ');
+  return [`GITHUB_TOKEN is set, so this service can open real pull requests, but ${names} ${missing.length > 1 ? 'are' : 'is'} unset. Set ${names}, or unset GITHUB_TOKEN for local development.`];
 }
 
 /**
@@ -120,6 +135,11 @@ export function createServer(config = readConfig(), deps = {}) {
 /** Start the service the way the container does: settings from the environment. */
 function start() {
   const config = readConfig();
+  const errors = configErrors(config);
+  if (errors.length) {
+    for (const error of errors) console.error(`Refusing to start: ${error}`);
+    process.exit(1);
+  }
   for (const warning of configWarnings(config)) console.warn(warning);
   const server = createServer(config);
   server.listen(config.port, () => console.log(`submissions service listening on :${config.port} for ${config.siteOrigin || '(any origin)'}`));
