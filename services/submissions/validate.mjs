@@ -79,9 +79,7 @@ const hasRawHtml = (markdown) => HTML_RE.test(markdown.replace(CODE_RE, ''));
 const UNSAFE_CHAR_RE = new RegExp(UNSAFE_CHARS_RE.source);
 /** @param {string} value */
 const webUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_RE.test(value);
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
-const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
 
 // Longest email address SMTP can carry (RFC 5321 path limit) and the longest
 // URL accepted in any field; nothing legitimate comes near either.
@@ -174,12 +172,6 @@ function checkUrl(name, _spec, raw, errors) {
  */
 function checkDatetime(name, spec, raw, errors, notes) {
   if (typeof raw !== 'string') return void errors.push(`${name} must be an ISO 8601 date or date-time`);
-  if (!spec.timeZone) {
-    if (!(DATETIME_RE.test(raw) || DATE_RE.test(raw)) || Number.isNaN(Date.parse(raw))) {
-      return void errors.push(`${name} must be an ISO 8601 date or date-time`);
-    }
-    return raw;
-  }
   // Zone-less values are pinned to the zone; values with Z or an offset
   // are rewritten as the same instant in it, so every stored time reads
   // as the zone's wall clock.

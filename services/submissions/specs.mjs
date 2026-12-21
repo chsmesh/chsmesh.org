@@ -18,7 +18,7 @@ import { isPlainObject } from './util.mjs';
  * @typedef {FieldOptions & { type: 'enum', values: string[] }} EnumField
  * @typedef {FieldOptions & { type: 'email' }} EmailField
  * @typedef {FieldOptions & { type: 'url' }} UrlField
- * @typedef {FieldOptions & { type: 'datetime', timeZone?: string }} DatetimeField
+ * @typedef {FieldOptions & { type: 'datetime', timeZone: string }} DatetimeField
  * @typedef {FieldOptions & { type: 'coords' }} CoordsField
  * @typedef {FieldOptions & { type: 'stringList', maxItems: number, maxLen: number }} StringListField
  * @typedef {FieldOptions & { type: 'links', maxItems: number }} LinksField

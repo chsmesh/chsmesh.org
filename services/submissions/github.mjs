@@ -257,7 +257,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   async function openPullRequest(kind, data, notes = []) {
     const today = zonedDate();
     const shortId = crypto.randomBytes(3).toString('hex');
-    const wanted = slugify(data.name ?? data.title);
+    const wanted = slugify(data.title);
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
     const slug = await createWorkflowBranch(kind, taken ? `${wanted}-${shortId}` : wanted, shortId, baseSha);
     const file = buildFile(kind, data, { slug, today });

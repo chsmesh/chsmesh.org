@@ -54,7 +54,7 @@ const utcFromFields = ({ year, month, day, hour, minute, second }) => {
  * @param {string} timeZone an IANA zone name
  * @returns {WallFields & { offset: number }}
  */
-export function zoneFields(epochMs, timeZone) {
+function zoneFields(epochMs, timeZone) {
   let formatter = zoneFormatters.get(timeZone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat('en-US', {
@@ -135,9 +135,9 @@ function wallFromMatch(match) {
 
 /**
  * Pin a zone-less ISO 8601 date or date-time (as a datetime-local input sends
- * it) to `timeZone`. Returns `{ value, note }`, where `value` is the same wall
- * clock time with its UTC offset appended (`2026-10-03T18:00:00-04:00`), or
- * `null` if the input is not a real local date-time from 1900 on. A date on
+ * it) to `timeZone`. Returns `{ value, note }`, or `null` if the input is
+ * not a real local date-time from 1900 on. `value` is the same wall clock
+ * time with its UTC offset appended (`2026-10-03T18:00:00-04:00`). A date on
  * its own is taken as midnight. Fractional seconds are dropped.
  *
  * DST edges follow the same rule as Temporal's default ("compatible"):

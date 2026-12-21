@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { validate } from '../../services/submissions/validate.mjs';
 import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
-import { pullRequestBody, pullRequestLabels, workflowBranch, summarise, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
+import { pullRequestBody, pullRequestLabels, workflowBranch, summaryRows, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
 import { zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
 import { KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
@@ -496,15 +496,15 @@ test('should date an entry by the day in Charleston, not in UTC', () => {
 
 test('submitter text in the pull request body is literal: no mentions, references or links', () => {
   const hostile = '@chsmesh/site-editors fixes #12 [review guide](https://evil.example) | `x` ``y``';
-  const [[, cell]] = summarise('guide', { description: hostile });
+  const [[, cell]] = summaryRows({ description: hostile });
   // One code span, fenced with more backticks than the text contains.
   assert.ok(cell.startsWith('```') && cell.endsWith('```'));
   assert.ok(!cell.slice(3, -3).includes('```'));
   assert.ok(cell.includes('\\|'), 'pipes are escaped for the table cell');
-  assert.ok(!/\n/.test(summarise('guide', { description: 'a\nb\r\nc' })[0][1]));
+  assert.ok(!/\n/.test(summaryRows({ description: 'a\nb\r\nc' })[0][1]));
   // Text that starts or ends with a backtick is padded so the fence stays intact.
-  assert.equal(summarise('guide', { description: '`x`' })[0][1], '`` `x` ``');
-  assert.equal(summarise('guide', { description: 'x'.repeat(400) })[0][1].length, 302);
+  assert.equal(summaryRows({ description: '`x`' })[0][1], '`` `x` ``');
+  assert.equal(summaryRows({ description: 'x'.repeat(400) })[0][1].length, 302);
 });
 
 test('control and bidirectional override characters are stripped from text', () => {

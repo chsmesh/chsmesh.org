@@ -82,7 +82,7 @@ export function contactNotice(kind, data, { suspect = false } = {}) {
   const fields = Object.entries(spec.contactLabels ?? {})
     .filter(([key]) => data[key] !== undefined)
     .map(([key, name]) => ({ name, value: discordText(data[key]) }));
-  const title = `${suspect ? 'Possible spam - ' : ''}${spec.label}: ${discordText(data.area ?? data.name)}`;
+  const title = `${suspect ? 'Possible spam - ' : ''}${spec.label}: ${discordText(data.area)}`;
   return {
     // Submitter text must never ping anyone in the moderators' channel.
     allowed_mentions: { parse: [] },

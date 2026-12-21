@@ -47,12 +47,12 @@ function codeSpan(value) {
 }
 
 /**
- * Human-readable summary rows for the pull request body.
- * @param {Kind} _kind
+ * The rows of the pull request body's field table: each field's name and its
+ * value as a code span.
  * @param {SubmissionData} data
  * @returns {[string, string][]}
  */
-export function summarise(_kind, data) {
+export function summaryRows(data) {
   /** @type {[string, string][]} */
   const rows = [];
   for (const [key, value] of Object.entries(data)) {
@@ -81,7 +81,7 @@ export function summarise(_kind, data) {
  * @returns {string}
  */
 export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
-  const rows = summarise(kind, data)
+  const rows = summaryRows(data)
     .map(([key, value]) => `| ${key} | ${value} |`)
     .join('\n');
   return [
