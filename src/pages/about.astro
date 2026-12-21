@@ -15,8 +15,6 @@ const getInvolvedCards = about.getInvolved.cards.map((card) => ({
     href: resolveHref(card.cta.href),
   },
 }));
-const communityRoles = about.community.roles as { name: string; description: string }[];
-const faqs = about.faqs as { question: string; answer: string }[];
 const communityCtaHref = resolveHref(about.community.ctaHref);
 const contactCtas = about.contactCta.ctas.map((cta) => ({
   ...cta,
@@ -82,7 +80,7 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
         <h2 class="text-2xl font-semibold mb-6">{about.community.heading}</h2>
         <p class="text-neutral-600 mb-6">{about.community.intro}</p>
         <div class="grid md:grid-cols-3 gap-4">
-          {communityRoles.map((role) => (
+          {about.community.roles.map((role) => (
             <div class="card card-body">
               <h3 class="text-lg font-semibold mb-1">{role.name}</h3>
               <p class="text-sm text-neutral-600">{role.description}</p>
@@ -99,7 +97,7 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
       <div>
         <h2 class="text-2xl font-semibold mb-6">Frequently Asked Questions</h2>
         <div class="space-y-4">
-          {faqs.map((faq) => (
+          {about.faqs.map((faq) => (
             <details class="card group">
               <summary class="card-body cursor-pointer flex items-center justify-between font-medium hover:text-primary-700 transition-colors">
                 {faq.question}
