@@ -13,6 +13,32 @@ const SUMMARY_URL = '/api/status/summary';
 /** One renderer per `data-live` block in the page, plus `stats` for the tiles in the bar. */
 export const RENDERER_NAMES = ['stats', 'infrastructure', 'hourly', 'hops', 'gateways', 'nodes', 'map'] as const;
 
+/**
+ * The `data-status` blocks status.astro always renders. setUpStatusPage
+ * throws without one, and test/build/client-markup.test.mjs checks the built
+ * page has each.
+ */
+export const STATUS_PARTS = [
+  'updated',
+  'band',
+  'main',
+  'stats',
+  'notice',
+  'unavailable',
+  'offline',
+  'retry',
+  'paused',
+  'infrastructure',
+  'hourly',
+  'hourly-axis',
+  'hops',
+  'gateways',
+  'nodes',
+] as const;
+
+/** The element setUpStatusPage draws the map in, also always rendered. */
+export const STATUS_MAP_SELECTOR = '#status-map';
+
 /** How long ago `iso` was, in words. */
 export function ago(iso: string | null, nowMs: number = Date.now()): string {
   if (!iso) return 'never';
@@ -160,7 +186,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
     if (!found) throw new Error(`Status page: no element matches ${selector}`);
     return found;
   };
-  const part = (name: string) => required(`[data-status="${name}"]`);
+  const part = (name: (typeof STATUS_PARTS)[number]) => required(`[data-status="${name}"]`);
 
   const el: MakeElement = (tag, className = '', text = '') => element(tag, className, text, doc);
 
@@ -179,7 +205,7 @@ export function setUpStatusPage({ L, win = window, fetchSummary: fetchAnswer = f
   const hopsList = part('hops');
   const gatewaysList = part('gateways');
   const nodesBody = part('nodes');
-  const mapEl = required('#status-map');
+  const mapEl = required(STATUS_MAP_SELECTOR);
   // Only rendered when the page has other maps to list.
   const elsewhere = doc.querySelector<HTMLElement>('[data-status="elsewhere"]');
 
