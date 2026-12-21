@@ -171,6 +171,38 @@ test('one bad infrastructure entry is skipped, not the whole list', (t) => {
   assert.match(missing.lines.join('\n'), /^warn: gone\.json could not be read \(.*\); no infrastructure will be listed\.$/);
 });
 
+test('infrastructure names, areas and roles are cleaned; a bad one is left out and the site kept', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-infra-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'infrastructure.json');
+  const long = 'N'.repeat(60);
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      sites: [
+        { id: '!0000000a', name: '  Tower\u0007 A\u202e ', area: '\u0000Downtown\n', role: 'ROUTER', secret: 'not published' },
+        { id: '!0000000b', name: 42, area: { x: 1 }, role: ['ROUTER'] },
+        { id: '!0000000c', name: '\u200e\u200f  ', area: null, role: '' },
+        { id: '!0000000d', name: long },
+      ],
+    }),
+  );
+  const { lines, log } = recorder();
+  assert.deepEqual(loadInfrastructure(log, file), [
+    { id: '!0000000a', name: 'Tower A', area: 'Downtown', role: 'ROUTER' },
+    { id: '!0000000b' },
+    { id: '!0000000c' },
+    { id: '!0000000d', name: 'N'.repeat(40) },
+  ]);
+  assert.deepEqual(lines, [
+    'warn: infrastructure.json: !0000000b has an unusable name; it is left out.',
+    'warn: infrastructure.json: !0000000b has an unusable area; it is left out.',
+    'warn: infrastructure.json: !0000000b has an unusable role; it is left out.',
+    'warn: infrastructure.json: !0000000c has an unusable name; it is left out.',
+    'warn: infrastructure.json: !0000000c has an unusable role; it is left out.',
+  ]);
+});
+
 test('routes: health, summary, 404, 405 and HEAD', async (t) => {
   const svc = await started(t);
   const health = await svc.get('/healthz');
