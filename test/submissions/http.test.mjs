@@ -540,9 +540,12 @@ test('Turnstile: the token is checked with Cloudflare for this site and this for
   const ok = await svc.submit('guide', { ...GUIDE, turnstileToken: 'token-1' }, { 'x-real-ip': '203.0.113.5' });
   assert.equal(ok.status, 200);
   assert.deepEqual(svc.made('POST', SITEVERIFY)[0].body, { secret: 'turnstile-secret', response: 'token-1', remoteip: '203.0.113.5' });
-  // Cloudflare's default field name is accepted too.
-  assert.equal((await svc.submit('guide', { ...GUIDE, 'cf-turnstile-response': 'token-2' })).status, 200);
-  assert.equal(svc.made('POST', SITEVERIFY)[1].body.response, 'token-2');
+  // Only `turnstileToken` carries the token: the body is JSON, so Cloudflare's
+  // form field name is just another unknown field.
+  const unnamed = await svc.submit('guide', { ...GUIDE, 'cf-turnstile-response': 'token-2' });
+  assert.equal(unnamed.status, 400);
+  assert.equal(unnamed.json.error, 'verification failed, please retry');
+  assert.equal(svc.made('POST', SITEVERIFY).length, 1, 'a missing token is refused without asking Cloudflare');
 
   const refusals = [
     ['a failed check', () => json({ success: false, 'error-codes': ['timeout-or-duplicate'] })],

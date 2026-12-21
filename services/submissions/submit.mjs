@@ -188,9 +188,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
       log.log(`Dropped honeypot submission (${kind}) from ${ip}`);
       return send(res, 200, { ok: true });
     }
-    // The form sends the widget token as `turnstileToken`; accept Cloudflare's
-    // default field name too for anyone posting the raw form encoding.
-    if (!(await verifyTurnstile(payload.turnstileToken ?? payload['cf-turnstile-response'], ip, kind))) {
+    if (!(await verifyTurnstile(payload.turnstileToken, ip, kind))) {
       return refuse(400, badRequest('verification failed, please retry'));
     }
 
