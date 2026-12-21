@@ -93,7 +93,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
    */
   async function forwardContact(res, kind, data, { suspect, refuse }) {
     try {
-      await discord.notifyContact(kind, data, { suspect });
+      await discord.notifyContact({ kind, data, suspect });
       // The offer's details stay out of the logs; Discord has them.
       log.log(`Forwarded ${kind} offer to the moderators' channel`);
       return send(res, 200, { ok: true });

@@ -214,7 +214,7 @@ test('discord: no webhook means no notice; a refused contact offer throws', asyn
   });
   assert.equal(await refusing.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
   assert.ok(lines.includes('error: Discord webhook responded 429'));
-  await assert.rejects(refusing.notifyContact('host', { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' }), /Discord webhook responded 429/);
+  await assert.rejects(refusing.notifyContact({ kind: 'host', data: { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' } }), /Discord webhook responded 429/);
   assert.deepEqual(posts.map((post) => post.url), ['https://discord.test/hook', 'https://discord.test/hook']);
   assert.deepEqual(posts[1].body.allowed_mentions, { parse: [] });
 });

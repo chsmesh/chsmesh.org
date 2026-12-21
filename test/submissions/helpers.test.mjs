@@ -318,12 +318,15 @@ test('validate accepts the payload the host form sends and rejects bad ones', ()
 });
 
 test('host notice carries the contact details, fits Discord limits and cannot ping', () => {
-  const notice = contactNotice('host', {
-    name: 'Jordan Smith',
-    siteType: 'home',
-    area: 'West Ashley',
-    notes: '@everyone '.repeat(150),
-    submitterEmail: 'jordan@example.com',
+  const notice = contactNotice({
+    kind: 'host',
+    data: {
+      name: 'Jordan Smith',
+      siteType: 'home',
+      area: 'West Ashley',
+      notes: '@everyone '.repeat(150),
+      submitterEmail: 'jordan@example.com',
+    },
   });
   assert.deepEqual(notice.allowed_mentions, { parse: [] });
   const [embed] = notice.embeds;
@@ -331,21 +334,21 @@ test('host notice carries the contact details, fits Discord limits and cannot pi
   assert.deepEqual(embed.fields.map((f) => f.name), ['Name', 'Kind of site', 'Neighborhood', 'Notes', 'Email']);
   assert.equal(embed.fields.at(-1).value, 'jordan@example.com');
   assert.ok(embed.fields.every((f) => f.value.length <= 1024));
-  assert.throws(() => contactNotice('node', {}), /not a contact-only kind/);
+  assert.throws(() => contactNotice({ kind: 'node', data: {} }), /not a contact-only kind/);
 
   // Markdown is escaped, so a masked link shows as typed instead of rendering.
-  const masked = contactNotice('host', { name: 'N', area: 'A', notes: '[Verify](https://evil.example) `x`' });
+  const masked = contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: '[Verify](https://evil.example) `x`' } });
   assert.equal(masked.embeds[0].fields.at(-1).value, '\\[Verify\\]\\(https://evil.example\\) \\`x\\`');
   // The longest notes the service accepts arrive whole unless escaping grows them.
-  assert.equal(contactNotice('host', { name: 'N', area: 'A', notes: 'x'.repeat(1000) }).embeds[0].fields.at(-1).value, 'x'.repeat(1000));
+  assert.equal(contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: 'x'.repeat(1000) } }).embeds[0].fields.at(-1).value, 'x'.repeat(1000));
   // A cut never ends on half an escape or half an emoji.
   for (const filler of ['(', '😀']) {
-    const cut = contactNotice('host', { name: 'N', area: 'A', notes: filler.repeat(1000) }).embeds[0].fields.at(-1).value;
+    const cut = contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: filler.repeat(1000) } }).embeds[0].fields.at(-1).value;
     assert.ok(cut.length <= 1024);
     assert.doesNotMatch(cut, /(?<!\\)(\\\\)*\\…$|[\uD800-\uDBFF]…$/);
   }
   // A honeypot hit is still delivered, flagged.
-  assert.match(contactNotice('host', { name: 'N', area: 'A' }, { suspect: true }).embeds[0].title, /^Possible spam - /);
+  assert.match(contactNotice({ kind: 'host', data: { name: 'N', area: 'A' }, suspect: true }).embeds[0].title, /^Possible spam - /);
 });
 
 test('the trap field trips on text, and only on its own name', () => {
