@@ -64,9 +64,9 @@ const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+
 // Control characters (tab, LF and CR aside) and the Unicode bidirectional
 // overrides and isolates. Nobody types these on purpose; they can reorder
 // what a reviewer sees or break the YAML parse in CI.
-const UNSAFE_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const UNSAFE_CHARS_GLOBAL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 /** @param {unknown} value */
-const cleanText = (value) => String(value).replace(UNSAFE_CHARS_RE, '');
+const cleanText = (value) => String(value).replace(UNSAFE_CHARS_GLOBAL_RE, '');
 // A raw HTML tag or comment in a markdown body. Astro renders these as HTML.
 // Fenced and inline code is literal text, and `<https://…>` or `<a@b.example>`
 // are autolinks, not tags: the tag name must be followed by a space, a slash
@@ -75,10 +75,11 @@ const HTML_RE = /<!--|<\/?[A-Za-z][A-Za-z0-9-]*(\s[^>]*)?\/?>/;
 const CODE_RE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(\n\1[^\n]*|$)|(`+)[^`][\s\S]*?\3/gm;
 /** @param {string} markdown */
 const hasRawHtml = (markdown) => HTML_RE.test(markdown.replace(CODE_RE, ''));
-// A copy without the `g` flag: `test` on a global regex keeps state.
-const UNSAFE_CHAR_RE = new RegExp(UNSAFE_CHARS_RE.source);
+// A copy without the `g` flag, for test(): test() on a global regex keeps
+// state between calls.
+const UNSAFE_CHAR_TEST_RE = new RegExp(UNSAFE_CHARS_GLOBAL_RE.source);
 /** @param {string} value */
-const webUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_RE.test(value);
+const webUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_TEST_RE.test(value);
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 // Longest email address SMTP can carry (RFC 5321 path limit) and the longest
@@ -190,15 +191,18 @@ function checkDatetime(name, spec, raw, errors, notes) {
  */
 function checkCoords(name, spec, raw, errors) {
   if (!isPlainObject(raw)) return void errors.push(`${name} must be an object with lat and lng`);
-  const lat = Number(raw.lat);
-  const lng = Number(raw.lng);
   if (raw.lat === undefined && raw.lng === undefined) {
     if (spec.required) errors.push(`${name} is required`);
     return undefined;
   }
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90) errors.push(`${name}.lat must be between -90 and 90`);
-  if (!Number.isFinite(lng) || lng < -180 || lng > 180) errors.push(`${name}.lng must be between -180 and 180`);
-  return { lat, lng };
+  const lat = Number(raw.lat);
+  const lng = Number(raw.lng);
+  // Both are checked, so a visitor hears about both at once.
+  const latOk = Number.isFinite(lat) && lat >= -90 && lat <= 90;
+  const lngOk = Number.isFinite(lng) && lng >= -180 && lng <= 180;
+  if (!latOk) errors.push(`${name}.lat must be between -90 and 90`);
+  if (!lngOk) errors.push(`${name}.lng must be between -180 and 180`);
+  return latOk && lngOk ? { lat, lng } : undefined;
 }
 
 /**
@@ -227,6 +231,8 @@ function checkStringList(name, spec, raw, errors) {
 function checkLinks(name, spec, raw, errors) {
   if (!Array.isArray(raw)) return void errors.push(`${name} must be a list`);
   if (raw.length > spec.maxItems) return void errors.push(`${name} may have at most ${spec.maxItems} links`);
+  // Every link is checked, so a visitor hears about each bad one at once.
+  const before = errors.length;
   /** @type {LinkEntry[]} */
   const links = [];
   for (const [index, item] of raw.entries()) {
@@ -246,7 +252,7 @@ function checkLinks(name, spec, raw, errors) {
     }
     links.push(link);
   }
-  return links;
+  return errors.length > before ? undefined : links;
 }
 
 // One photo of a `photos` field. Returns the sanitised image, or pushes an
@@ -292,7 +298,9 @@ function checkPhotos(name, spec, raw, errors) {
   if (!Array.isArray(raw)) return void errors.push(`${name} must be a list`);
   if (raw.length < spec.minItems) return void errors.push(`${name} needs at least ${spec.minItems}`);
   if (raw.length > spec.maxItems) return void errors.push(`${name} may have at most ${spec.maxItems}`);
-  return raw.map((item, index) => checkPhoto(item, index, spec, errors)).filter((photo) => photo !== undefined);
+  const before = errors.length;
+  const photos = raw.map((item, index) => checkPhoto(item, index, spec, errors)).filter((photo) => photo !== undefined);
+  return errors.length > before ? undefined : photos;
 }
 
 /**

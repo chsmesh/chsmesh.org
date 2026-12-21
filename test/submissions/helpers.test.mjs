@@ -586,3 +586,22 @@ test('URLs carrying control or bidirectional characters are refused', () => {
     assert.ok(!validate('resource', { ...base, image: url }).ok, JSON.stringify(url));
   }
 });
+
+test('bad coordinates, links or photos refuse the submission and report every problem at once', () => {
+  const meetup = { title: 'T', description: 'D', date: '2026-10-01T18:00', location: 'L', submitterEmail: 'a@example.com' };
+  for (const coordinates of [{ lat: 95, lng: 0 }, { lat: 0, lng: 'east' }]) {
+    const result = validate('meetup', { ...meetup, coordinates });
+    assert.equal(result.ok, false, JSON.stringify(coordinates));
+    assert.equal(result.data, null);
+  }
+  assert.deepEqual(validate('meetup', { ...meetup, coordinates: { lat: 32.7, lng: -79.9 } }).data.coordinates, { lat: 32.7, lng: -79.9 });
+  const both = validate('meetup', { ...meetup, coordinates: { lat: 95, lng: 200 } });
+  assert.equal(both.errors.length, 2, 'both halves are reported at once');
+  const resource = { title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@example.com' };
+  const links = validate('resource', { ...resource, links: [{ label: '', url: 'https://a.example' }, { label: 'L', url: 'ftp://b' }] });
+  assert.equal(links.errors.length, 2, 'every bad link is reported');
+  const build = { title: 'T', builder: 'B', description: 'D', submitterEmail: 'a@example.com' };
+  const photos = validate('build', { ...build, photos: [{ data: jpeg().toString('base64') }, { data: 'not base64!' }, {}] });
+  assert.equal(photos.ok, false);
+  assert.equal(photos.errors.length, 2, 'every bad photo is reported');
+});
