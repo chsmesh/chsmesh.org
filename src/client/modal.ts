@@ -33,14 +33,7 @@ function getFocusable(modal: HTMLElement): HTMLElement[] {
 // makes the browser do it, for pointer, keyboard and screen reader alike.
 // The modal is not a child of <body>, so this walks up from it and takes
 // every sibling on the way.
-function setBackgroundInert(modal: HTMLElement, inert: boolean) {
-  if (!inert) {
-    inertedByModal.get(modal)?.forEach((element) => {
-      element.inert = false;
-    });
-    inertedByModal.delete(modal);
-    return;
-  }
+function makeBackgroundInert(modal: HTMLElement) {
   const inerted: HTMLElement[] = [];
   const { body } = modal.ownerDocument;
   for (let node: HTMLElement = modal; node !== body && node.parentElement; node = node.parentElement) {
@@ -54,6 +47,12 @@ function setBackgroundInert(modal: HTMLElement, inert: boolean) {
   inertedByModal.set(modal, inerted);
 }
 
+// Undo exactly what makeBackgroundInert did for this modal.
+function restoreBackground(modal: HTMLElement) {
+  for (const element of inertedByModal.get(modal) ?? []) element.inert = false;
+  inertedByModal.delete(modal);
+}
+
 // Name a dialog that was not given one after its title.
 function nameDialog(modal: HTMLElement) {
   if (modal.hasAttribute('aria-labelledby') || modal.hasAttribute('aria-label')) return;
@@ -65,15 +64,12 @@ function nameDialog(modal: HTMLElement) {
 
 export function openModal(modal: HTMLElement) {
   const opener = modal.ownerDocument.activeElement;
-  if (opener instanceof HTMLElement) {
-    openerByModal.set(modal, opener);
-  } else {
-    openerByModal.delete(modal);
-  }
+  if (opener instanceof HTMLElement) openerByModal.set(modal, opener);
+  else openerByModal.delete(modal);
 
   modal.classList.remove('hidden');
   modal.ownerDocument.body.classList.add('modal-open');
-  setBackgroundInert(modal, true);
+  makeBackgroundInert(modal);
   // For what the dialog holds: a form clears the messages of its last visit.
   modal.dispatchEvent(new CustomEvent('modal:open'));
 
@@ -93,15 +89,12 @@ export function closeModal(modal: HTMLElement) {
   modal.classList.add('hidden');
   modal.ownerDocument.body.classList.remove('modal-open');
   // Before focus goes back: the opener is inert until this runs.
-  setBackgroundInert(modal, false);
+  restoreBackground(modal);
   modal.dispatchEvent(new CustomEvent('modal:close'));
 
-  // Restore focus to whatever opened the modal.
   const opener = openerByModal.get(modal);
   openerByModal.delete(modal);
-  if (opener && opener.isConnected) {
-    opener.focus();
-  }
+  if (opener?.isConnected) opener.focus();
 }
 
 // Keep Tab / Shift+Tab inside the open dialog.
@@ -136,7 +129,6 @@ export function setUpModals({ win = window }: { win?: Window } = {}) {
   const doc = win.document;
   doc.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
 
-  // Open modal
   doc.querySelectorAll('[data-modal-open]').forEach((trigger) => {
     trigger.addEventListener('click', () => {
       const modalId = trigger.getAttribute('data-modal-open');
@@ -150,14 +142,12 @@ export function setUpModals({ win = window }: { win?: Window } = {}) {
     });
   });
 
-  // Close modal (close button and backdrop)
+  // The close button and the backdrop.
   doc.querySelectorAll('[data-modal-close]').forEach((trigger) => {
     trigger.addEventListener('click', () => {
       const modalId = trigger.getAttribute('data-modal-close');
       const modal = modalId ? doc.getElementById(modalId) : null;
-      if (modal) {
-        closeModal(modal);
-      }
+      if (modal) closeModal(modal);
     });
   });
 
