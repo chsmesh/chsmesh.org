@@ -188,11 +188,7 @@ const formConfigJson = JSON.stringify({
                     ))}
                   </select>
                 ) : field.type === 'photos' ? (
-                  <div
-                    data-photo-field={field.name}
-                    data-max={field.max ?? 6}
-                    data-required={field.required ? '' : undefined}
-                  >
+                  <div data-photo-field={field.name}>
                     {/* No name: the files never go into FormData. photoField.ts
                         re-encodes each one and the submit handler adds the result
                         to the JSON payload. It also empties this input after every

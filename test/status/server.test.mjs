@@ -9,6 +9,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 const SERVER = fileURLToPath(new URL('../../services/status/server.mjs', import.meta.url));
@@ -28,8 +29,24 @@ async function startService(vars = {}) {
   const env = { PATH: process.env.PATH, PORT: String(port), STATUS_DATA_DIR: dir, ...vars };
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
-  child.stdout.on('data', (d) => (log += d));
-  child.stderr.on('data', (d) => (log += d));
+  const output = new EventEmitter();
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', (d) => {
+      log += d;
+      output.emit('data');
+    });
+  }
+  /** Resolves once the service has logged a line matching `re`. */
+  const logged = (re) =>
+    new Promise((resolve) => {
+      const check = () => {
+        if (!re.test(log)) return;
+        output.off('data', check);
+        resolve();
+      };
+      output.on('data', check);
+      check();
+    });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
     try {
@@ -46,7 +63,7 @@ async function startService(vars = {}) {
     await exited;
     if (!keepDir) fs.rmSync(dir, { recursive: true, force: true });
   };
-  return { base, dir, stop, log: () => log };
+  return { base, dir, stop, log: () => log, logged };
 }
 
 test('the summary is served from cached bytes and keeps its public shape', async () => {
@@ -109,10 +126,11 @@ test('a broker URL that is not mqtts:// never connects, and the password is not 
     for (const url of [`mqtt://127.0.0.1:${port}`, `ssl://127.0.0.1:${port}`, `tls://127.0.0.1:${port}`, 'not a url']) {
       const svc = await startService({ STATUS_MQTT_URL: url, STATUS_MQTT_PASSWORD: 'hunter2-secret' });
       try {
-        await new Promise((r) => setTimeout(r, 150));
+        // The refusal is logged before the service listens; 'disabled' means
+        // no client exists at all, so nothing can connect later either.
+        await svc.logged(/STATUS_MQTT_URL: .*The collector will not connect/);
         const health = await (await fetch(`${svc.base}/healthz`)).json();
         assert.equal(health.mqtt, 'disabled', url);
-        assert.match(svc.log(), /STATUS_MQTT_URL: .*The collector will not connect/, url);
         assert.ok(!svc.log().includes('hunter2-secret'), url);
       } finally {
         await svc.stop();

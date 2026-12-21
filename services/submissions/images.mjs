@@ -256,8 +256,8 @@ function sanitizeWebp(buf) {
   const declaredEnd = Math.min(buf.length, 8 + buf.readUInt32LE(4));
   const out = [];
   let pos = 12;
-  let width = 0;
-  let height = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   // The size the bitstream itself decodes to. A VP8X header declares a canvas
   // separately, and a file may not claim a small canvas over a huge frame.
   let frameWidth = 0;
@@ -276,8 +276,8 @@ function sanitizeWebp(buf) {
       if (length < 10) fail('is not a complete WebP');
       if (data.readUInt8(0) & 0x02) fail('is animated; send a still photo');
       padded[8] = padded.readUInt8(8) & ~0x0c; // clear the "has EXIF" and "has XMP" flags
-      width = 1 + data.readUIntLE(4, 3);
-      height = 1 + data.readUIntLE(7, 3);
+      canvasWidth = 1 + data.readUIntLE(4, 3);
+      canvasHeight = 1 + data.readUIntLE(7, 3);
       hasCanvas = true;
       out.push(padded);
     } else if (type === 'VP8 ' || type === 'VP8L') {
@@ -293,15 +293,13 @@ function sanitizeWebp(buf) {
     pos = end + (length % 2);
   }
   if (!hasData || !frameWidth || !frameHeight) fail('is not a complete WebP');
-  if (hasCanvas && (width !== frameWidth || height !== frameHeight)) fail('has a frame that does not match its declared size');
-  width = frameWidth;
-  height = frameHeight;
+  if (hasCanvas && (canvasWidth !== frameWidth || canvasHeight !== frameHeight)) fail('has a frame that does not match its declared size');
   const body = Buffer.concat(out);
   const header = Buffer.alloc(12);
   header.write('RIFF', 0, 'latin1');
   header.writeUInt32LE(body.length + 4, 4);
   header.write('WEBP', 8, 'latin1');
-  return { type: 'webp', ext: 'webp', bytes: Buffer.concat([header, body]), width, height };
+  return { type: 'webp', ext: 'webp', bytes: Buffer.concat([header, body]), width: frameWidth, height: frameHeight };
 }
 
 // ---------------------------------------------------------------------------

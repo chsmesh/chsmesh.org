@@ -2,7 +2,7 @@
 // (src/client/form/dynamicArrayField.ts), against a fake DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FakeDocument, h, setGlobals } from './support/fake-dom.mjs';
+import { FakeDocument, h } from './support/fake-dom.mjs';
 
 const { initDynamicArrayFields } = await import('../../src/client/form/dynamicArrayField.ts');
 
@@ -16,19 +16,18 @@ const LINKS = {
   ],
 };
 
-function setup(t) {
+function setup() {
   const document = new FakeDocument();
-  setGlobals(t, { document });
   const list = h(document, 'div', { 'data-array-field': 'links', 'data-item-label': 'Link' });
   const add = h(document, 'button', { 'data-add-item': 'links' });
   const form = h(document, 'form', {}, list, add);
   document.body.append(form);
-  const fields = initDynamicArrayFields(form, 'resource-form', [{ name: 'title', label: 'T', type: 'text' }, LINKS]);
+  const fields = initDynamicArrayFields(form, 'resource-form', [{ name: 'title', label: 'T', type: 'text' }, LINKS], document);
   return { document, list, add, fields };
 }
 
-test('adding a row builds labelled controls as text, numbered by position', async (t) => {
-  const { document, list, add } = setup(t);
+test('adding a row builds labelled controls as text, numbered by position', async () => {
+  const { document, list, add } = setup();
   await add.click();
   await add.click();
   const rows = list.querySelectorAll('[data-array-item]');
@@ -47,8 +46,8 @@ test('adding a row builds labelled controls as text, numbered by position', asyn
   assert.equal(document.activeElement, rows[1].querySelector('input'), 'focus moves into the new row');
 });
 
-test('removing a row renumbers the rest, keeps ids unique and returns focus to Add', async (t) => {
-  const { document, list, add } = setup(t);
+test('removing a row renumbers the rest, keeps ids unique and returns focus to Add', async () => {
+  const { document, list, add } = setup();
   await add.click();
   await add.click();
   await list.querySelectorAll('[data-array-item]')[0].querySelector('[data-remove-item]').click();
@@ -60,8 +59,8 @@ test('removing a row renumbers the rest, keeps ids unique and returns focus to A
   assert.equal(list.querySelectorAll('input').at(-1).id, 'resource-form-links-2-label');
 });
 
-test('collect reads the typed values; reset clears every row', async (t) => {
-  const { list, add, fields } = setup(t);
+test('collect reads the typed values; reset clears every row', async () => {
+  const { list, add, fields } = setup();
   assert.deepEqual(fields.collect(), {}, 'a list with no rows is left out');
   await add.click();
   list.querySelector('input').value = 'Shop';

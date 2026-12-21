@@ -20,14 +20,12 @@
 
 import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
-import { cleanLocations, siteIcon, areaRadiusM } from './locations.mjs';
-import { NAME_MAX, GATEWAY_ID, gatewayId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
-import { linkAt, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
-import { MINUTE, HOUR, DAY, BLOCK_HOURS, hourStart, blockStart, round1, median, lastDay, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
+import { cleanLocations } from './locations.mjs';
+import { NAME_MAX, NODE_ID, cleanNodeId, cleanName, roundPosition, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
+import { savedLink, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from './links.mjs';
+import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
+import { BLOCK_HOURS, blockStart, round1, median, lastDayBuckets, hourlySeries, hopHistogram, infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList } from './summary.mjs';
 import { createTraffic } from './traffic.mjs';
-
-// The store's public helpers, kept importable from here.
-export { NAME_MAX, cleanName, parseBounds, parseTopic } from './sanitize.mjs';
 
 /** @import { HeardBy } from './links.mjs' */
 /** @import { Bounds, Topic } from './sanitize.mjs' */
@@ -166,7 +164,7 @@ const lastByte = (id) => parseInt(id.slice(1), 16) & 0xff;
  * @param {Upload} envelope
  * @returns {string | null}
  */
-export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where.gateway) || gatewayId(envelope.gatewayId) || null;
+export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where.gateway) || cleanNodeId(envelope.gatewayId);
 
 /**
  * The decoded payload of a packet on the public LongFast channel, the only
@@ -253,13 +251,15 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // infra id -> Set(blockStart ms) of blocks the node was heard in
   /** @type {Map<string, Set<number>>} */
   const infraBlocks = new Map();
-  // infra id -> last time it was heard in any way (own packet, gateway upload, relay)
+  // infra id -> last time gateway uploads showed it heard: its own packet, its
+  // own upload, or a relay credited to it. Saved as infraLast.
   /** @type {Map<string, number>} */
-  const infraLast = new Map();
+  const infraGatewaySeen = new Map();
   // infra id -> last time a LoCoMesh feeder's node heard it over the air. Kept
-  // apart from infraLast so the page can say where the evidence came from.
+  // apart from infraGatewaySeen so the page can say where the evidence came from.
+  // Saved as infraFeed.
   /** @type {Map<string, number>} */
-  const infraFeed = new Map();
+  const infraFeederSeen = new Map();
   /** @type {number | null} */
   let lastFeedAt = null;
   /** @type {number | null} */
@@ -384,9 +384,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * @param {string} id
    * @param {number} t
    */
-  const markInfra = (id, t) => {
+  const markHeardByGateway = (id, t) => {
     if (!infra.has(id)) return;
-    infraLast.set(id, Math.max(infraLast.get(id) ?? 0, t));
+    infraGatewaySeen.set(id, Math.max(infraGatewaySeen.get(id) ?? 0, t));
     markBlock(id, t);
   };
 
@@ -394,9 +394,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * @param {string} id
    * @param {number} t
    */
-  const markFeed = (id, t) => {
+  const markHeardByFeeder = (id, t) => {
     if (!infra.has(id)) return false;
-    infraFeed.set(id, Math.max(infraFeed.get(id) ?? 0, t));
+    infraFeederSeen.set(id, Math.max(infraFeederSeen.get(id) ?? 0, t));
     markBlock(id, t);
     return true;
   };
@@ -506,7 +506,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     g.lastUpload = t;
     const hk = hourStart(t);
     g.uploads[hk] = (g.uploads[hk] ?? 0) + 1;
-    markInfra(gw, t);
+    markHeardByGateway(gw, t);
   }
 
   /**
@@ -534,7 +534,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   function creditRelay(p, hops, t, gw, from) {
     if (p.relayNode === undefined || hops === null || !(hops > 0)) return;
     const owner = relayOwner(p.relayNode & 0xff, t, gw, from);
-    if (owner) markInfra(owner, t);
+    if (owner) markHeardByGateway(owner, t);
   }
 
   /**
@@ -554,7 +554,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     if (gw) recordUpload(gw, t);
     const n = node(from, t);
     n.lastHeard = t;
-    markInfra(from, t);
+    markHeardByGateway(from, t);
 
     if (where.kind === 'map') {
       applyMapReport(n, p.decoded, t);
@@ -589,7 +589,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const heard = feedTime(msg.ts, t, retentionMs());
     if (heard === null) return { ignored: true, reason: 'no usable timestamp' };
     lastFeedAt = t;
-    return { from, credited: markFeed(from, heard) };
+    return { from, credited: markHeardByFeeder(from, heard) };
   }
 
   /**
@@ -605,7 +605,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       if (!id || !infra.has(id)) continue;
       const heard = feedTime(n.last_heard, t, retentionMs());
       if (heard === null) continue;
-      markFeed(id, heard);
+      markHeardByFeeder(id, heard);
       credited.push(id);
     }
     lastFeedAt = t;
@@ -644,7 +644,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
         indexDrop(id);
         continue;
       }
-      for (const [gw, v] of Object.entries(n.heardBy)) if (linkAt(v) < linkCutoff) delete n.heardBy[gw];
+      for (const [gw, v] of Object.entries(n.heardBy)) if (v.at < linkCutoff) delete n.heardBy[gw];
     }
   }
 
@@ -689,9 +689,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
           node: n,
           heard: infraBlocks.get(id) ?? new Set(),
           // A site heard as an ordinary node or gateway before it was listed has no
-          // infraLast entry yet, so that evidence counts too.
-          gatewaySeen: Math.max(infraLast.get(id) ?? 0, n?.lastHeard ?? 0, gateways.get(id)?.lastUpload ?? 0),
-          feederSeen: infraFeed.get(id) ?? 0,
+          // infraGatewaySeen entry yet, so that evidence counts too.
+          gatewaySeen: Math.max(infraGatewaySeen.get(id) ?? 0, n?.lastHeard ?? 0, gateways.get(id)?.lastUpload ?? 0),
+          feederSeen: infraFeederSeen.get(id) ?? 0,
           listedAt: infraSince.get(id) ?? startedAt,
           name: label(id),
         },
@@ -721,7 +721,6 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
         },
         t,
         opt,
-        { siteIcon, areaRadiusM },
       ),
     );
   }
@@ -748,7 +747,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const t = now();
     const activeSince = t - opt.activeHours * HOUR;
     const active = [...nodes.values()].filter((n) => n.lastHeard >= activeSince);
-    const day = lastDay(traffic.hours, t);
+    const dayBuckets = lastDayBuckets(traffic.hours, t);
     const infrastructure = infrastructureRows(t);
     const onlineMs = opt.gatewayOnlineMinutes * MINUTE;
     const gatewaysOnline = [...gateways.values()].filter((g) => t - g.lastUpload <= onlineMs).length;
@@ -776,12 +775,12 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
         infrastructureTotal: infrastructure.length,
         infrastructureUnseen: infrastructure.filter((r) => r.status === 'unseen').length,
         gatewaysOnline,
-        packets24h: day.reduce((a, h) => a + h.packets, 0),
-        textMessages24h: day.reduce((a, h) => a + h.text, 0),
+        packets24h: dayBuckets.reduce((a, h) => a + h.packets, 0),
+        textMessages24h: dayBuckets.reduce((a, h) => a + h.text, 0),
         channelUtilizationMedian: round1(median(recentUtil)),
       },
       roles: roleCounts(active),
-      hops: hopHistogram(day),
+      hops: hopHistogram(dayBuckets),
       hourly: hourlySeries(traffic.hours, t),
       blockHours: BLOCK_HOURS,
       infrastructure,
@@ -804,10 +803,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       gateways: [...gateways.entries()],
       hours: traffic.serialize(),
       infraBlocks: [...infraBlocks.entries()].map(([id, set]) => [id, [...set]]),
-      infraLast: [...infraLast.entries()],
+      infraLast: [...infraGatewaySeen.entries()],
       infraSince: [...infraSince.entries()],
       siteSince: [...siteSince.entries()],
-      infraFeed: [...infraFeed.entries()],
+      infraFeed: [...infraFeederSeen.entries()],
       lastFeedAt,
     };
   }
@@ -816,14 +815,20 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // oldest first so the caps keep the most recently heard, names are cleaned
   // again and positions checked again (state saved by an earlier version, or
   // under larger caps, may hold more than is now allowed). Earlier versions
-  // could save part of a channel name as a gateway id; those links are dropped.
+  // could save part of a channel name as a gateway id; those links are
+  // dropped, and every link is brought to the current shape (savedLink).
   /** @param {MeshNode[] | undefined} saved */
   function restoreNodes(saved) {
     const list = (Array.isArray(saved) ? saved : [])
-      .filter((n) => n && typeof n === 'object' && GATEWAY_ID.test(n.id) && Number.isFinite(n.lastHeard))
+      .filter((n) => n && typeof n === 'object' && NODE_ID.test(n.id) && Number.isFinite(n.lastHeard))
       .sort((a, b) => a.lastHeard - b.lastHeard);
     for (const n of list) {
-      const heardBy = Object.fromEntries(Object.entries(n.heardBy ?? {}).filter(([gw]) => gatewayId(gw)));
+      /** @type {HeardBy} */
+      const heardBy = {};
+      for (const [gw, value] of Object.entries(n.heardBy ?? {})) {
+        const link = cleanNodeId(gw) ? savedLink(value) : null;
+        if (link) heardBy[gw] = link;
+      }
       trimLinks(heardBy, opt.maxHeardBy);
       const pos = n.pos && validPosition(n.pos.lat, n.pos.lon) ? n.pos : null;
       touch(nodes, n.id, { ...n, longName: cleanName(n.longName, NAME_MAX.long) || null, shortName: cleanName(n.shortName, NAME_MAX.short) || null, pos, heardBy });
@@ -834,7 +839,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @param {[string, Gateway][] | undefined} saved */
   function restoreGateways(saved) {
     const list = (Array.isArray(saved) ? saved : [])
-      .filter((e) => Array.isArray(e) && GATEWAY_ID.test(e[0]) && e[1] && typeof e[1] === 'object' && Number.isFinite(e[1].lastUpload))
+      .filter((e) => Array.isArray(e) && NODE_ID.test(e[0]) && e[1] && typeof e[1] === 'object' && Number.isFinite(e[1].lastUpload))
       .sort((a, b) => a[1].lastUpload - b[1].lastUpload);
     for (const [id, g] of list) {
       touch(gateways, id, { ...g, uploads: g.uploads && typeof g.uploads === 'object' ? g.uploads : {} });
@@ -861,7 +866,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @param {Partial<SavedState>} state */
   function restoreSiteTimes(state) {
     restoreEntries(infraBlocks, state.infraBlocks, (_id, list) => Array.isArray(list), (list) => new Set(list.filter(Number.isFinite)));
-    restoreEntries(infraLast, state.infraLast, isTime);
+    restoreEntries(infraGatewaySeen, state.infraLast, isTime);
     // State saved before infraSince existed (or with it damaged): those sites
     // were tracked since the collector started. A site missing from newer
     // state was just added.
@@ -870,7 +875,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     // State saved before siteSince existed predates site-locations.json, so
     // its sites were just added and keep the time set above.
     restoreEntries(siteSince, state.siteSince, isLocatedAt);
-    restoreEntries(infraFeed, state.infraFeed, isListedAt);
+    restoreEntries(infraFeederSeen, state.infraFeed, isListedAt);
   }
 
   /**

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeServiceEnvelope, decryptPacket, readFields, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
-import { createStore, parseTopic, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
+import { createStore, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
+import { parseTopic } from '../../services/status/sanitize.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
@@ -317,6 +318,22 @@ test('a damaged hour entry does not abort loading the rest of the state', () => 
   assert.deepEqual(b.snapshot().infrastructure, a.snapshot().infrastructure);
 });
 
+test('an hour saved without its counts cannot break the snapshot or later counting', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(topic('LongFast'), env('nodeinfo'));
+  const state = JSON.parse(JSON.stringify(a.serialize()));
+  // The current hour with no hops list, and an earlier one with junk counts.
+  state.hours = [[state.hours[0][0], { packets: 3 }], [String(now() - 3_600_000), { packets: -1, text: 'x', hops: [1, null] }]];
+  const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+  assert.equal(b.load(state), true);
+  const snap = b.snapshot();
+  assert.equal(snap.totals.packets24h, 3);
+  assert.deepEqual(snap.hops, [1, 0, 0, 0, 0, 0, 0, 0]);
+  b.ingest(topic('LongFast'), env('text'));
+  assert.equal(b.snapshot().totals.packets24h, 4);
+});
+
 test('malformed payloads are counted but never throw out of ingest', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });
@@ -419,4 +436,27 @@ test('a saved hours value that is not a list is ignored, and the rest still load
     assert.equal(b.load(state), true, JSON.stringify(hours));
     assert.deepEqual(b.snapshot().infrastructure, a.snapshot().infrastructure, JSON.stringify(hours));
   }
+});
+
+test('a listed site with an empty configured name is labelled like everywhere else: node name, else id', () => {
+  const store = createStore({ infrastructure: [{ id: '!aabbccdd', name: '' }], now: () => Date.parse('2026-11-28T13:20:00Z') });
+  const [row] = store.snapshot().infrastructure;
+  assert.equal(row.name, '!aabbccdd');
+});
+
+test('links saved by older versions are brought to the current shape when state is loaded', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(`${ROOT}/2/e/LongFast/!3d506c26`, env('nodeinfo'));
+  const old = JSON.parse(JSON.stringify(a.serialize()));
+  const t = now();
+  // The time alone, a link without hopsAt, and one that is not a link at all.
+  old.nodes[0].heardBy = { '!3d506c26': t - 1000, '!0000aaaa': { at: t - 2000, hops: 1 }, '!0000bbbb': 'yesterday' };
+  const b = createStore({ infrastructure: INFRA, root: ROOT, now });
+  assert.equal(b.load(old), true);
+  assert.deepEqual(b.serialize().nodes[0].heardBy, {
+    '!3d506c26': { at: t - 1000, hops: null, hopsAt: t - 1000 },
+    '!0000aaaa': { at: t - 2000, hops: 1, hopsAt: t - 2000 },
+  });
+  assert.equal(b.snapshot().nodes[0].gateways, 2);
 });

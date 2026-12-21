@@ -42,6 +42,8 @@ export function turnstileVerdict(result, { hostname, action }) {
  * @param {{ secret: string, siteOrigin: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'log' | 'error'> }} options
  */
 export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
+  // Read once: server.mjs refuses to start with a SITE_ORIGIN that does not parse.
+  const hostname = siteOrigin ? new URL(siteOrigin).hostname : '';
   /**
    * @param {unknown} token
    * @param {string} ip
@@ -68,7 +70,7 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
       return false;
     }
     const verdict = turnstileVerdict(result, {
-      hostname: siteOrigin ? new URL(siteOrigin).hostname : '',
+      hostname,
       action: `submit-${kind}`,
     });
     if (!verdict.ok) log.log(`Turnstile: rejected (${kind}) from ${ip}: ${verdict.reason}`);

@@ -4,7 +4,7 @@
 FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
 WORKDIR /app
-COPY package.json server.mjs mqtt.mjs mesh.mjs store.mjs traffic.mjs sanitize.mjs links.mjs summary.mjs hardware.mjs locations.mjs infrastructure.json site-locations.json ./
+COPY package.json server.mjs mqtt.mjs mesh.mjs store.mjs traffic.mjs sanitize.mjs links.mjs summary.mjs time.mjs hardware.mjs locations.mjs infrastructure.json site-locations.json ./
 
 # Rolling state is saved here; mount a volume to keep history across restarts.
 # Owned by the unprivileged `node` user (uid 1000) so a fresh named volume

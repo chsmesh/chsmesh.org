@@ -88,11 +88,11 @@ export function connectPacket({ clientId, username, password, keepalive }) {
 
 /**
  * @param {number} packetId
- * @param {string | string[]} topics
+ * @param {string[]} topics
  */
 export function subscribePacket(packetId, topics) {
   const id = Buffer.from([packetId >> 8, packetId & 0xff]);
-  const filters = (Array.isArray(topics) ? topics : [topics]).flatMap((t) => [encodeString(t), Buffer.from([0])]);
+  const filters = topics.flatMap((t) => [encodeString(t), Buffer.from([0])]);
   return packet((TYPE.SUBSCRIBE << 4) | 0x02, id, ...filters);
 }
 
@@ -287,14 +287,13 @@ export function parsePublish(flags, body) {
 }
 
 /**
- * What MqttSubscriber connects with. Give the topic filters as `topics`, or
- * one as `topic`.
+ * What MqttSubscriber connects with: the broker, the login, and `topics`, the
+ * topic filters to subscribe to (at least one).
  * @typedef {object} SubscriberOptions
  * @property {string | URL} url
  * @property {string} [username]
  * @property {string} [password]
- * @property {string} [topic]
- * @property {string[]} [topics]
+ * @property {string[]} topics
  * @property {string} [clientId]
  * @property {number} [keepalive] seconds
  * @property {number} [minBackoffMs]
@@ -308,23 +307,28 @@ export function parsePublish(flags, body) {
  * Events: 'connect', 'message' (topic, payload), 'oversize' (declared bytes of
  * a packet over maxPacketBytes that was dropped unread), 'close' (reason),
  * 'error' (err).
- * Errors are reported and followed by a reconnect; they never throw.
+ * Connection errors are reported and followed by a reconnect. A filter the
+ * broker refuses is reported only: retrying it would be refused again.
+ * Attach an 'error' listener: an unhandled 'error' event throws.
  */
 export class MqttSubscriber extends EventEmitter {
   /**
    * Throws when the URL is not mqtts:// (or mqtt:// with allowPlaintext), so a
-   * mistyped scheme fails at start-up instead of connecting without TLS.
-   * @param {SubscriberOptions & ({ topic: string } | { topics: string[] })} options
+   * mistyped scheme fails at start-up instead of connecting without TLS, and
+   * when there is no topic filter to subscribe to.
+   * @param {SubscriberOptions} options
    */
-  constructor({ url, username = '', password = '', topic, topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES }) {
+  constructor({ url, username = '', password = '', topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES }) {
     super();
     this.url = new URL(url);
     this.endpoint = brokerEndpoint(this.url, { allowPlaintext });
     this.maxPacketBytes = Number.isInteger(maxPacketBytes) && maxPacketBytes > 0 ? maxPacketBytes : DEFAULT_MAX_PACKET_BYTES;
     this.username = username;
     this.password = password;
-    this.topics = Array.isArray(topics) && topics.length ? [...topics] : topic === undefined ? [] : [topic];
-    this.topic = this.topics[0];
+    if (!Array.isArray(topics) || !topics.length || !topics.every((t) => typeof t === 'string' && t)) {
+      throw new TypeError('topics must be a non-empty list of MQTT topic filters');
+    }
+    this.topics = [...topics];
     this.clientId = clientId ?? `chsmesh-status-${Math.random().toString(16).slice(2, 10)}`;
     this.keepalive = keepalive;
     this.minBackoffMs = minBackoffMs;
@@ -405,7 +409,6 @@ export class MqttSubscriber extends EventEmitter {
    * @returns {NodeJS.Timeout[]}
    */
   #watch(socket, lastRx) {
-    // PINGREQ at half the keepalive; give up if the broker goes silent.
     const keepaliveMs = this.keepalive * MS_PER_SECOND;
     const silenceLimitMs = keepaliveMs * SILENCE_LIMIT_KEEPALIVES;
     const ping = setInterval(() => {
@@ -418,7 +421,6 @@ export class MqttSubscriber extends EventEmitter {
       socket.write(Buffer.from([TYPE.PINGREQ << 4, 0]));
     }, keepaliveMs * PING_EVERY_KEEPALIVES);
     ping.unref?.();
-    // A connection that never gets its CONNACK is abandoned too.
     const connectTimeout = setTimeout(() => {
       if (!this.connected) {
         this.emit('error', new Error('timed out waiting for CONNACK'));
@@ -449,7 +451,7 @@ export class MqttSubscriber extends EventEmitter {
     } else if (type === TYPE.SUBACK) {
       // One return code per filter, in the order they were requested.
       body.subarray(2).forEach((code, i) => {
-        if (code === 0x80) this.emit('error', new Error(`subscription to ${this.topics[i] ?? this.topic} was refused`));
+        if (code === 0x80) this.emit('error', new Error(`subscription to ${this.topics[i]} was refused`));
       });
     } else if (type === TYPE.PUBLISH) {
       let msg;

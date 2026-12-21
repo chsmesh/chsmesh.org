@@ -3,6 +3,9 @@
 // time is always passed in as `t`; tested in test/status/summary.test.mjs.
 // store.mjs snapshot() puts them together.
 
+import { HOUR, DAY, hourStart } from './time.mjs';
+import { siteIcon, areaRadiusM } from './locations.mjs';
+
 /** @import { MeshNode, Gateway, InfrastructureSite } from './store.mjs' */
 /** @import { HourBucket } from './traffic.mjs' */
 /** @import { SiteLocation } from './locations.mjs' */
@@ -19,15 +22,9 @@
  * @typedef {{ routerUpHours: number, unseenGraceDays: number }} StatusOptions
  */
 
-export const MINUTE = 60_000;
-export const HOUR = 60 * MINUTE;
-export const DAY = 24 * HOUR;
-
 export const BLOCK_HOURS = 3; // infrastructure activity is shown in 3-hour blocks
 export const ACTIVITY_BLOCKS = (7 * 24) / BLOCK_HOURS; // a week of blocks
 
-/** @param {number} t */
-export const hourStart = (t) => Math.floor(t / HOUR) * HOUR;
 /** @param {number} t */
 export const blockStart = (t) => Math.floor(t / (BLOCK_HOURS * HOUR)) * BLOCK_HOURS * HOUR;
 
@@ -78,12 +75,23 @@ export function siteStatus(lastSeen, t, upMs, neverHeard) {
 export const unseenOrDown = (listedAt, t, graceMs) => (t - listedAt <= graceMs ? 'unseen' : 'down');
 
 /**
+ * A listed site's status under the store's thresholds: siteStatus with
+ * routerUpHours, and unseenGraceDays for a site never heard.
+ * @param {number | null} lastSeen
+ * @param {number} listedAt
+ * @param {number} t
+ * @param {StatusOptions} opt
+ * @returns {SiteStatus}
+ */
+const statusFor = (lastSeen, listedAt, t, opt) => siteStatus(lastSeen, t, opt.routerUpHours * HOUR, unseenOrDown(listedAt, t, opt.unseenGraceDays * DAY));
+
+/**
  * The hour buckets that fall in the last 24 hours (the current hour and 23 before).
  * @param {Map<number, HourBucket>} hours
  * @param {number} t
  * @returns {HourBucket[]}
  */
-export const lastDay = (hours, t) => [...hours.entries()].filter(([k]) => k >= hourStart(t) - 23 * HOUR).map(([, h]) => h);
+export const lastDayBuckets = (hours, t) => [...hours.entries()].filter(([k]) => k >= hourStart(t) - 23 * HOUR).map(([, h]) => h);
 
 /**
  * Packets and text messages for each of the last 24 hours, oldest first.
@@ -128,8 +136,9 @@ export function activityBlocks(heard, t) {
  * One infrastructure row. `site` is the infrastructure.json entry; `node` the
  * node entry for it, if any; `gatewaySeen` and `feederSeen` the last time
  * gateways and feeders heard it (0 = never); `heard` its activity blocks;
- * `listedAt` when the collector started tracking it; `name` its fallback
- * label.
+ * `listedAt` when the collector started tracking it; `name` its display
+ * name (store.mjs label(): the configured name, else the node's, else the
+ * id).
  * @param {{ id: string, site: InfrastructureSite, node: MeshNode | undefined, heard: Set<number>,
  *   gatewaySeen: number, feederSeen: number, listedAt: number, name: string }} facts
  * @param {number} t
@@ -140,10 +149,10 @@ export function infrastructureRow({ id, site, node, heard, gatewaySeen, feederSe
   const activity = activityBlocks(heard, t);
   return {
     id,
-    name: site.name ?? name,
+    name,
     area: site.area ?? null,
     role: node?.role ?? site.role ?? null,
-    status: siteStatus(lastSeen, t, opt.routerUpHours * HOUR, unseenOrDown(listedAt, t, opt.unseenGraceDays * DAY)),
+    status: statusFor(lastSeen, listedAt, t, opt),
     lastHeard: iso(lastSeen),
     /** @type {'feeder' | 'gateway' | null} */
     lastHeardSource: lastSeen === null ? null : feederSeen > gatewaySeen ? 'feeder' : 'gateway',
@@ -156,17 +165,15 @@ export function infrastructureRow({ id, site, node, heard, gatewaySeen, feederSe
 
 /**
  * One approximate-location row. `row` is the site's infrastructure row when
- * it is also in infrastructure.json, which then decides its status and last
- * heard; otherwise `nodeLastHeard` and the gateway entry `gateway` do.
- * `siteIcon` and `areaRadiusM` come from locations.mjs.
+ * it is also in infrastructure.json, whose status and last heard it then
+ * shows; otherwise `nodeLastHeard` and the gateway entry `gateway` decide.
  * @param {{ loc: SiteLocation, row: InfrastructureRow | undefined, gateway: Gateway | undefined,
  *   nodeLastHeard: number | undefined, listedAt: number, name: string }} facts
  * @param {number} t
  * @param {StatusOptions} opt
- * @param {{ siteIcon: typeof import('./locations.mjs').siteIcon, areaRadiusM: typeof import('./locations.mjs').areaRadiusM }} helpers
  */
-export function locationRow({ loc, row, gateway, nodeLastHeard, listedAt, name }, t, opt, { siteIcon, areaRadiusM }) {
-  const lastSeen = row ? (row.lastHeard ? Date.parse(row.lastHeard) : null) : Math.max(nodeLastHeard ?? 0, gateway?.lastUpload ?? 0) || null;
+export function locationRow({ loc, row, gateway, nodeLastHeard, listedAt, name }, t, opt) {
+  const lastSeen = row ? null : Math.max(nodeLastHeard ?? 0, gateway?.lastUpload ?? 0) || null;
   return {
     id: loc.id,
     // The configured name, else the node id: the popup says the owner
@@ -174,8 +181,8 @@ export function locationRow({ loc, row, gateway, nodeLastHeard, listedAt, name }
     name,
     kind: loc.kind,
     ...siteIcon(loc.kind, gateway ? t - gateway.lastUpload <= DAY : false),
-    status: row ? row.status : siteStatus(lastSeen, t, opt.routerUpHours * HOUR, unseenOrDown(listedAt, t, opt.unseenGraceDays * DAY)),
-    lastHeard: iso(lastSeen),
+    status: row ? row.status : statusFor(lastSeen, listedAt, t, opt),
+    lastHeard: row ? row.lastHeard : iso(lastSeen),
     pos: { ...loc.pos },
     approximate: true,
     precision: loc.precision,

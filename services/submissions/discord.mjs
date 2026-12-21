@@ -17,6 +17,12 @@ import { errorMessage } from './util.mjs';
  * @typedef {{ kind: Kind, title: unknown, email: unknown, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
  */
 
+/**
+ * What the moderators are told about a contact-only offer: everything the
+ * submitter sent. `suspect` marks an offer that tripped the honeypot.
+ * @typedef {{ kind: Kind, data: SubmissionData, suspect?: boolean }} ContactNoticeInput
+ */
+
 // A contact-only offer's webhook call gives up sooner than other upstream
 // calls: answer 502 ourselves rather than let nginx time out on a request
 // Discord may still complete, which invites a duplicate retry.
@@ -72,17 +78,15 @@ export function submissionNotice({ kind, title, email, prUrl, labelled }) {
  *
  * `suspect` marks an offer that tripped the honeypot. Unlike content
  * submissions it is still delivered, flagged, because nothing else records it.
- * @param {Kind} kind
- * @param {SubmissionData} data
- * @param {{ suspect?: boolean }} [options]
+ * @param {ContactNoticeInput} notice
  */
-export function contactNotice(kind, data, { suspect = false } = {}) {
+export function contactNotice({ kind, data, suspect = false }) {
   const spec = SPECS[kind];
   if (!spec?.contactOnly) throw new Error(`${kind} is not a contact-only kind`);
   const fields = Object.entries(spec.contactLabels ?? {})
     .filter(([key]) => data[key] !== undefined)
     .map(([key, name]) => ({ name, value: discordText(data[key]) }));
-  const title = `${suspect ? 'Possible spam - ' : ''}${spec.label}: ${discordText(data.area ?? data.name)}`;
+  const title = `${suspect ? 'Possible spam - ' : ''}${spec.label}: ${discordText(data.area)}`;
   return {
     // Submitter text must never ping anyone in the moderators' channel.
     allowed_mentions: { parse: [] },
@@ -114,10 +118,10 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
      * @param {SubmissionNoticeInput} notice
      * @returns {Promise<boolean>}
      */
-    async notifySubmission({ kind, title, email, prUrl, labelled }) {
+    async notifySubmission(notice) {
       if (!webhookUrl) return false;
       try {
-        const res = await post(submissionNotice({ kind, title, email, prUrl, labelled }), UPSTREAM_TIMEOUT_MS);
+        const res = await post(submissionNotice(notice), UPSTREAM_TIMEOUT_MS);
         if (!res.ok) log.error(`Discord webhook responded ${res.status}`);
         return res.ok;
       } catch (error) {
@@ -129,13 +133,11 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
     // Contact-only kinds have no pull request to fall back on: the Discord
     // message is the only record, so a failed delivery must fail the request.
     /**
-     * @param {Kind} kind
-     * @param {SubmissionData} data
-     * @param {{ suspect?: boolean }} [options]
+     * @param {ContactNoticeInput} notice
      * @returns {Promise<void>}
      */
-    async notifyContact(kind, data, { suspect = false } = {}) {
-      const res = await post(contactNotice(kind, data, { suspect }), CONTACT_TIMEOUT_MS);
+    async notifyContact(notice) {
+      const res = await post(contactNotice(notice), CONTACT_TIMEOUT_MS);
       if (!res.ok) throw new Error(`Discord webhook responded ${res.status}`);
     },
   };

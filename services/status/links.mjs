@@ -4,18 +4,16 @@
 //
 // A link is { at, hops, hopsAt }: last used at `at`; `hops` is the fewest
 // relays that gateway saw in the active window, `hopsAt` when it saw that
-// count. State saved by older versions stored the time alone, as a number.
+// count. Saved state is brought to this shape once, by savedLink().
 
 /**
- * One gateway's link to a node. `hopsAt` is missing from links saved before
- * it was added; `at` stands in for it then.
- * @typedef {{ at: number, hops: number | null, hopsAt?: number }} Link
+ * One gateway's link to a node.
+ * @typedef {{ at: number, hops: number | null, hopsAt: number }} Link
  */
 
 /**
- * A node's links by gateway id. A link restored from older state may be the
- * time alone.
- * @typedef {Record<string, Link | number>} HeardBy
+ * A node's links by gateway id.
+ * @typedef {Record<string, Link>} HeardBy
  */
 
 /**
@@ -24,11 +22,25 @@
  */
 
 /**
- * When a gateway link was last used. Old state stored the time alone.
- * @param {Link | number | undefined} v
- * @returns {number}
+ * @param {unknown} x
+ * @returns {x is number}
  */
-export const linkAt = (v) => (v && typeof v === 'object' ? v.at : v) ?? 0;
+const isTime = (x) => typeof x === 'number' && Number.isFinite(x);
+
+/**
+ * A link as saved, in the current shape, or null when it is not usable.
+ * Older versions saved the time alone, as a number, and links saved before
+ * `hopsAt` was added lack it; `at` stands in for it then.
+ * @param {unknown} v
+ * @returns {Link | null}
+ */
+export function savedLink(v) {
+  if (isTime(v)) return { at: v, hops: null, hopsAt: v };
+  if (!v || typeof v !== 'object') return null;
+  const { at, hops, hopsAt } = /** @type {{ at?: unknown, hops?: unknown, hopsAt?: unknown }} */ (v);
+  if (!isTime(at)) return null;
+  return { at, hops: isTime(hops) ? hops : null, hopsAt: isTime(hopsAt) ? hopsAt : at };
+}
 
 /**
  * Drop the links used longest ago, in place, until at most `max` remain.
@@ -38,7 +50,7 @@ export const linkAt = (v) => (v && typeof v === 'object' ? v.at : v) ?? 0;
 export function trimLinks(heardBy, max) {
   const keys = Object.keys(heardBy);
   if (keys.length <= max) return;
-  keys.sort((a, b) => linkAt(heardBy[a]) - linkAt(heardBy[b]));
+  keys.sort((a, b) => (heardBy[a]?.at ?? 0) - (heardBy[b]?.at ?? 0));
   for (const k of keys.slice(0, keys.length - max)) delete heardBy[k];
 }
 
@@ -48,16 +60,15 @@ export function trimLinks(heardBy, max) {
  * best observation (hopsAt) is itself younger than `windowMs`. Once it ages
  * out the current count replaces it, so a path that no longer exists stops
  * being reported.
- * @param {Link | number | undefined} prev
+ * @param {Link | undefined} prev
  * @param {number | null} hops
  * @param {number} t
  * @param {number} windowMs
  * @returns {Link}
  */
 export function nextLink(prev, hops, t, windowMs) {
-  const prevLink = prev && typeof prev === 'object' ? prev : null;
-  const prevHops = prevLink ? prevLink.hops : null;
-  const prevHopsAt = prevLink ? prevLink.hopsAt ?? prevLink.at : null;
+  const prevHops = prev?.hops ?? null;
+  const prevHopsAt = prev?.hopsAt ?? null;
   const keep = prevHopsAt !== null && prevHops !== null && t - prevHopsAt < windowMs && (hops === null || prevHops < hops);
   return keep ? { at: t, hops: prevHops, hopsAt: prevHopsAt } : { at: t, hops, hopsAt: t };
 }
@@ -69,14 +80,14 @@ export function nextLink(prev, hops, t, windowMs) {
  *           or with an unknown hop count (hop_start 0, which includes nodes
  *           set to hop limit 0 that can only arrive directly)
  *   'no'    otherwise
- * @param {Link | number | undefined} link
+ * @param {Link | undefined} link
  * @param {number} t
  * @param {{ upMs: number, activeMs: number }} windows
  * @returns {Evidence}
  */
 export function oneHopEvidence(link, t, { upMs, activeMs }) {
-  if (!link || typeof link !== 'object') return 'no';
-  if (link.hops === 0 && (link.hopsAt ?? link.at) >= t - upMs) return 'yes';
+  if (!link) return 'no';
+  if (link.hops === 0 && link.hopsAt >= t - upMs) return 'yes';
   if ((link.hops === 0 || link.hops === null) && link.at >= t - activeMs) return 'maybe';
   return 'no';
 }
@@ -110,7 +121,7 @@ export function pickRelay(candidates, evidenceOf = null) {
  * @returns {number | null}
  */
 export function fewestHops(heardBy, since) {
-  const hs = Object.values(heardBy).flatMap((v) => (v && typeof v === 'object' && v.at >= since && v.hops !== null ? [v.hops] : []));
+  const hs = Object.values(heardBy).flatMap((v) => (v.at >= since && v.hops !== null ? [v.hops] : []));
   return hs.length ? Math.min(...hs) : null;
 }
 
@@ -120,4 +131,4 @@ export function fewestHops(heardBy, since) {
  * @param {number} since
  * @returns {number}
  */
-export const linksSince = (heardBy, since) => Object.values(heardBy).filter((v) => linkAt(v) >= since).length;
+export const linksSince = (heardBy, since) => Object.values(heardBy).filter((v) => v.at >= since).length;

@@ -7,6 +7,7 @@ import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './sup
 
 const { setUpSubmissionForms } = await import('../../src/client/form/submissionForm.ts');
 const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, VERIFICATION_BLOCKED_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
+const { TURNSTILE_SRC } = await import('../../src/client/form/turnstileLoader.ts');
 
 const CONFIG = {
   id: 'guide-form',
@@ -15,7 +16,6 @@ const CONFIG = {
     { name: 'title', label: 'Title', type: 'text', required: true },
     { name: 'note', label: 'Note', type: 'text' },
   ],
-  payloadRules: { add: { order: 999 } },
 };
 
 /** Reads the named controls of a fake form, as FormData reads a real one. */
@@ -67,12 +67,20 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
 
   const requests = [];
   const navigator = { onLine: online };
-  const win = Object.assign(new FakeEventTarget(), { document, navigator, matchMedia: () => ({ matches: false }) });
+  // The form code reaches the page only through `win`. The globals it could
+  // reach for instead are taken away, so using one fails the test.
   setGlobals(t, {
-    // The widget helpers (turnstileWidget.ts, turnstileLoader.ts) still use
-    // the page globals; setUpSubmissionForms itself reads only `win`.
+    document: undefined,
+    window: undefined,
+    FormData: undefined,
+    fetch: () => {
+      throw new Error('the form used the global fetch, not win.fetch');
+    },
+  });
+  const win = Object.assign(new FakeEventTarget(), {
     document,
-    window: win,
+    navigator,
+    matchMedia: () => ({ matches: false }),
     FormData: FakeFormData,
     HTMLFormElement: FakeElement,
     HTMLButtonElement: FakeElement,
@@ -100,9 +108,7 @@ test('a submission sends the reshaped values and shows the thanks', async (t) =>
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, '/api/submit/guide');
   assert.equal(requests[0].init.method, 'POST');
-  const { submittedAt, ...body } = requests[0].body;
-  assert.deepEqual(body, { title: 'My guide', order: 999 }, 'the empty optional note is left out');
-  assert.match(submittedAt, /^\d{4}-\d\d-\d\dT/);
+  assert.deepEqual(requests[0].body, { title: 'My guide' }, 'the empty optional note is left out');
   assert.equal(success.classList.contains('hidden'), false);
   assert.equal(success.querySelector('[data-success-text]').textContent, 'Thanks!');
   assert.equal(error.classList.contains('hidden'), true);
@@ -144,6 +150,22 @@ test('field errors from the service are listed, without a Discord link', async (
   await submit();
   assert.equal(error.textContent, 'Please check: title is too long.');
   assert.equal(error.querySelector('a'), null);
+});
+
+test('a form with a Turnstile check loads the script once it is used, not before', async (t) => {
+  const { document, form } = page(t, { turnstile: true });
+  assert.equal(document.head.querySelectorAll('script').length, 0, 'a page view alone never contacts Cloudflare');
+  await form.dispatch('focusin');
+  const scripts = document.head.querySelectorAll('script');
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0].src, TURNSTILE_SRC);
+});
+
+test('a form without a Turnstile check never loads the script', async (t) => {
+  const { document, form, submit } = page(t);
+  await form.dispatch('focusin');
+  await submit();
+  assert.equal(document.head.querySelectorAll('script').length, 0);
 });
 
 test('a form with a Turnstile check waits for its token', async (t) => {

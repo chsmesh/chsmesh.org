@@ -13,21 +13,32 @@ export const UPSTREAM_TIMEOUT_MS = 15_000;
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 
 /**
- * Answer with JSON, or with HTML when `body` is a string. Never cached.
+ * Answer with `body` as JSON. Never cached.
  * @param {ServerResponse} res
  * @param {number} status
  * @param {unknown} body
  * @param {Record<string, string>} [headers]
  */
 export function send(res, status, body, headers = {}) {
-  const payload = typeof body === 'string' ? body : JSON.stringify(body);
+  sendText(res, status, JSON.stringify(body), 'application/json; charset=utf-8', headers);
+}
+
+/**
+ * Answer with `text` as `contentType` (an HTML page, a script). Never cached.
+ * @param {ServerResponse} res
+ * @param {number} status
+ * @param {string} text
+ * @param {string} contentType
+ * @param {Record<string, string>} [headers]
+ */
+export function sendText(res, status, text, contentType, headers = {}) {
   res.writeHead(status, {
-    'content-type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8',
+    'content-type': contentType,
     'cache-control': 'no-store',
-    'content-length': Buffer.byteLength(payload),
+    'content-length': Buffer.byteLength(text),
     ...headers,
   });
-  res.end(payload);
+  res.end(text);
 }
 
 /**

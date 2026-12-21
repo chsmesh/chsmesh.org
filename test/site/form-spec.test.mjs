@@ -15,9 +15,7 @@ const forms = Object.values(configs).filter((value) => value && typeof value ===
 
 /**
  * The field names a form's payload carries, after its payload rules: nested
- * fields arrive as their target (lat and lng as `coordinates`). Fields from
- * `payloadRules.add` are fixed values the service sets itself and drops from
- * the payload, so they are left out.
+ * fields arrive as their target (lat and lng as `coordinates`).
  */
 function sentNames(config) {
   const names = new Set(config.fields.map((field) => field.name));

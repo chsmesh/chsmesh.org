@@ -54,8 +54,9 @@ export interface TransformRule {
   optional?: boolean; // Drop the field when it is empty
 }
 
+// Fields the site sets itself (order, featured) are not sent: the submissions
+// service sets them when it writes the file and drops anything not in its spec.
 export interface PayloadRules {
-  add?: Record<string, unknown>; // Static fields to add to the payload
   nest?: { sourceFields: string[]; targetField: string }[]; // Fields to nest into one object
   // Array fields to drop empty entries from: a link needs both label and url,
   // any other object one non-empty property.

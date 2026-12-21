@@ -103,6 +103,15 @@ test('should build production images from the checkout on digest-pinned bases', 
   }
 });
 
+test('submissions image copies every module the service runs', () => {
+  // The tests run from the source tree, so a module missing from COPY would
+  // only fail when the container starts.
+  const copied = readFile(submissionsDockerfilePath).match(/^COPY (.+) \.\/$/m)[1].split(/\s+/);
+  for (const file of fs.readdirSync(path.dirname(submissionsDockerfilePath))) {
+    if (file.endsWith('.mjs')) assert.ok(copied.includes(file), `services/submissions/Dockerfile must COPY ${file}`);
+  }
+});
+
 test('should run the hardened submissions service in production', () => {
   const compose = readFile(composePath);
   const service = compose.slice(compose.indexOf('\n  submissions:'), compose.indexOf('\n  chsmesh:'));

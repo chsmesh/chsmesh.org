@@ -247,7 +247,7 @@ Runtime values are read by the submissions service when it starts.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. When `GITHUB_TOKEN` is set the service refuses to start without it. |
+| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. The service refuses to start with a value that is not an origin (a path or a missing scheme), token or not. When `GITHUB_TOKEN` is set it also refuses to start without one. |
 | `GITHUB_TOKEN` | Yes | Token the service uses to open pull requests. See [GitHub setup](#github-setup). |
 | `GITHUB_REPO` | No | Defaults to `chsmesh/chsmesh.org`. |
 | `GITHUB_BASE_BRANCH` | No | Defaults to `main`. |
@@ -389,8 +389,7 @@ Submission responses:
 | Status | Meaning |
 | --- | --- |
 | `200 { ok: true, pullRequest }` | Pull request opened. `pullRequest` is its URL. A host offer returns `200 { ok: true }` once Discord has accepted it. |
-| `400 { ok: false, errors }` | Validation failed. `errors` lists the fields. |
-| `400 { ok: false, error }` | Turnstile verification failed. |
+| `400 { ok: false, error, errors }` | The submission was refused. `error` says why in one line: `some fields need fixing` (then `errors` lists the fields), `verification failed, please retry` (Turnstile), or that the body could not be read. `errors` is empty unless fields need fixing. |
 | `403` | The request's `Origin` is not `SITE_ORIGIN`. |
 | `413` | The body is over the limit: 64 KB, or 13 MB for a build. |
 | `429` | Rate limited. |

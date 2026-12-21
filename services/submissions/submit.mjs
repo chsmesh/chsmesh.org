@@ -5,7 +5,7 @@
 
 import { KINDS, CONTACT_KINDS, SPECS, isKind, trippedHoneypot } from './specs.mjs';
 import { validate } from './validate.mjs';
-import { createRateLimiter, rateLimitKey } from './request.mjs';
+import { createRateLimiter, rateLimitKey } from './rate-limit.mjs';
 import { errorMessage, errorStatus, isPlainObject } from './util.mjs';
 import { clientIp, readJson, send } from './http.mjs';
 
@@ -23,7 +23,7 @@ import { clientIp, readJson, send } from './http.mjs';
 // (only `build`, which carries photos). nginx enforces the same two limits.
 const MAX_BODY_BYTES = 64 * 1024;
 const HOUR_MS = 60 * 60 * 1000;
-const RATE_LIMIT = { windowMs: HOUR_MS, max: 5 }; // accepted submissions per client per kind
+const CLIENT_LIMIT = { windowMs: HOUR_MS, max: 5 }; // accepted submissions per client per kind
 // Every content submission is public on GitHub the moment its pull request
 // opens, before a moderator has seen it. These two caps bound what a spammer
 // with many addresses can put there: a ceiling on pull requests opened per
@@ -33,6 +33,16 @@ const GLOBAL_LIMIT = { windowMs: HOUR_MS, max: 20 };
 const MAX_OPEN_SUBMISSIONS = 25;
 
 const UNAVAILABLE = 'submissions are temporarily unavailable';
+
+/**
+ * The body of every 400: `error` says in one line what is wrong, and
+ * `errors` lists the fields to fix, empty when editing the form would not
+ * help (an unreadable body, a refused verification). Other refusals carry
+ * `error` alone.
+ * @param {string} error
+ * @param {string[]} [errors]
+ */
+const badRequest = (error, errors = []) => ({ ok: false, error, errors });
 const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
@@ -46,12 +56,12 @@ const NOT_RECORDED = 'could not record the submission, please try again later';
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
 export function createSubmitHandler(config, { github, discord, verifyTurnstile, log, now }) {
-  const perClient = createRateLimiter({ ...RATE_LIMIT, now });
-  const everyone = createRateLimiter({ ...GLOBAL_LIMIT, now });
+  const clientLimiter = createRateLimiter({ ...CLIENT_LIMIT, now });
+  const globalLimiter = createRateLimiter({ ...GLOBAL_LIMIT, now });
   const sweeper = setInterval(() => {
-    perClient.sweep();
-    everyone.sweep();
-  }, RATE_LIMIT.windowMs);
+    clientLimiter.sweep();
+    globalLimiter.sweep();
+  }, HOUR_MS);
   sweeper.unref();
 
   // Pull requests being opened right now. They are not in GitHub's list yet, so
@@ -83,7 +93,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
    */
   async function forwardContact(res, kind, data, { suspect, refuse }) {
     try {
-      await discord.notifyContact(kind, data, { suspect });
+      await discord.notifyContact({ kind, data, suspect });
       // The offer's details stay out of the logs; Discord has them.
       log.log(`Forwarded ${kind} offer to the moderators' channel`);
       return send(res, 200, { ok: true });
@@ -97,18 +107,19 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
    * @param {ServerResponse} res
    * @param {Kind} kind
    * @param {{ data: SubmissionData, notes: string[] }} submission
-   * @param {{ refuse: Refuse, refundClient: () => void }} options
+   * @param {() => void} refundClient hands the visitor's rate limit slot back
    */
-  async function openSubmission(res, kind, { data, notes }, { refuse, refundClient }) {
-    const refundGlobal = everyone.take('pr');
+  async function openSubmission(res, kind, { data, notes }, refundClient) {
+    const refundGlobal = globalLimiter.take('pr');
     if (!refundGlobal) {
       log.warn(`Refused ${kind} submission: ${GLOBAL_LIMIT.max} pull requests already opened this hour`);
-      return refuse(503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
+      refundClient();
+      return send(res, 503, { ok: false, error: 'we are receiving a lot of submissions right now, please try again later' });
     }
     opening += 1;
     let opened = false;
     try {
-      if ((await github.openSubmissionCount()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
+      if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
         log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
         return send(res, 503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
@@ -148,7 +159,7 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     // cannot all see room, and handed back if the submission is not accepted:
     // a typo, a failed check or an outage on our side does not cost a real
     // visitor one of their submissions. nginx bounds the attempts.
-    const refundClient = perClient.take(limitKey);
+    const refundClient = clientLimiter.take(limitKey);
     if (!refundClient) return send(res, 429, { ok: false, error: 'too many submissions, try again later' });
     /** @type {Refuse} */
     const refuse = (status, body) => {
@@ -160,10 +171,13 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
     try {
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
-      return refuse(errorStatus(error) ?? 400, { ok: false, error: errorMessage(error) });
+      const status = errorStatus(error) ?? 400;
+      return refuse(status, status === 400 ? badRequest(errorMessage(error)) : { ok: false, error: errorMessage(error) });
     }
 
-    if (!isPlainObject(payload)) return refuse(400, { ok: false, errors: ['body must be a JSON object'] });
+    // validate() refuses a body that is not an object too, but checking here
+    // spares Cloudflare a siteverify call for a request that cannot succeed.
+    if (!isPlainObject(payload)) return refuse(400, badRequest('body must be a JSON object'));
 
     // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in
     // specs.mjs); bots do. Pretend success.
@@ -174,17 +188,15 @@ export function createSubmitHandler(config, { github, discord, verifyTurnstile, 
       log.log(`Dropped honeypot submission (${kind}) from ${ip}`);
       return send(res, 200, { ok: true });
     }
-    // The form sends the widget token as `turnstileToken`; accept Cloudflare's
-    // default field name too for anyone posting the raw form encoding.
-    if (!(await verifyTurnstile(payload.turnstileToken ?? payload['cf-turnstile-response'], ip, kind))) {
-      return refuse(400, { ok: false, error: 'verification failed, please retry' });
+    if (!(await verifyTurnstile(payload.turnstileToken, ip, kind))) {
+      return refuse(400, badRequest('verification failed, please retry'));
     }
 
     const { ok, errors, notes, data } = validate(kind, payload);
-    if (!ok) return refuse(400, { ok: false, errors });
+    if (!ok) return refuse(400, badRequest('some fields need fixing', errors));
 
     if (contactOnly) return forwardContact(res, kind, data, { suspect: honeypot, refuse });
-    return openSubmission(res, kind, { data, notes }, { refuse, refundClient });
+    return openSubmission(res, kind, { data, notes }, refundClient);
   }
 
   return { handle, stop: () => clearInterval(sweeper) };

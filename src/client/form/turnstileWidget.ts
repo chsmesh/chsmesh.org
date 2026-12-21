@@ -12,7 +12,6 @@ interface TurnstileApi {
   render: (container: HTMLElement, options: Record<string, unknown>) => string | undefined;
   reset: (widgetId?: string) => void;
 }
-const getTurnstileApi = (): TurnstileApi | undefined => (window as { turnstile?: TurnstileApi }).turnstile;
 
 /** The hidden input Turnstile writes its token into. */
 export const TOKEN_FIELD = 'cf-turnstile-response';
@@ -33,11 +32,17 @@ export interface FormTurnstile {
  * Set up the widget in `form`'s `[data-turnstile]` slot. Returns null when the
  * form has no slot, which is a form that is sent without a check.
  */
-export function initFormTurnstile(form: HTMLFormElement, options: { siteKey: string; action: string; load?: () => Promise<void> }): FormTurnstile | null {
+export function initFormTurnstile(
+  win: Window,
+  form: HTMLFormElement,
+  options: { siteKey: string; action: string; load?: () => Promise<void> }
+): FormTurnstile | null {
   const found = form.querySelector<HTMLElement>('[data-turnstile]');
   if (!found) return null;
   const slot: HTMLElement = found;
-  const load = options.load ?? (() => loadTurnstile());
+  const load = options.load ?? (() => loadTurnstile(win.document));
+  // Set by the Turnstile script once it has run.
+  const getTurnstileApi = (): TurnstileApi | undefined => (win as { turnstile?: TurnstileApi }).turnstile;
   let widgetId: string | undefined;
   let loadFailed = false;
 

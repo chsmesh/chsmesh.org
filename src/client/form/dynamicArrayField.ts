@@ -24,26 +24,26 @@ export interface DynamicArrayFields {
 // by collect(). It is inside the <form>, so `required` drives native
 // constraint validation; `aria-required` announces it to screen readers (some
 // older ATs do not map `required` on dynamically inserted nodes).
-function subFieldControl(subField: FormField, id: string): HTMLElement {
-  const wrapper = element('div');
-  const label = element('label', 'block text-sm font-medium text-neutral-700 mb-1', subField.label);
+function subFieldControl(doc: Document, subField: FormField, id: string): HTMLElement {
+  const wrapper = element('div', '', '', doc);
+  const label = element('label', 'block text-sm font-medium text-neutral-700 mb-1', subField.label, doc);
   label.setAttribute('for', id);
   if (subField.required) {
-    const mark = element('span', 'text-red-700 ml-0.5', '*');
+    const mark = element('span', 'text-red-700 ml-0.5', '*', doc);
     mark.setAttribute('aria-hidden', 'true');
     label.append(mark);
   }
 
   let control: HTMLElement;
   if (subField.type === 'select') {
-    control = element('select', CONTROL_CLASS);
+    control = element('select', CONTROL_CLASS, '', doc);
     for (const option of subField.options ?? []) {
-      const node = element('option', '', option.label);
+      const node = element('option', '', option.label, doc);
       node.setAttribute('value', option.value);
       control.append(node);
     }
   } else {
-    control = element('input', CONTROL_CLASS);
+    control = element('input', CONTROL_CLASS, '', doc);
     control.setAttribute('type', subField.type);
     control.setAttribute('placeholder', subField.placeholder ?? '');
   }
@@ -75,8 +75,11 @@ function rowValues(row: Element): Record<string, string> {
   return item;
 }
 
-/** Wire up every dynamic-array field of `form`, whose config id is `formId`. */
-export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fields: FormField[]): DynamicArrayFields {
+/**
+ * Wire up every dynamic-array field of `form`, whose config id is `formId`.
+ * Rows are built in `doc`, the form's document.
+ */
+export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fields: FormField[], doc: Document): DynamicArrayFields {
   const arrayFields = fields.filter((field) => field.type === 'dynamic-array');
   let rowCount = 0; // only ever grows, so ids stay unique after a removal
 
@@ -96,14 +99,14 @@ export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fi
     if (!list) return null;
 
     const rowId = rowCount++;
-    const row = element('div', 'bg-white p-3 rounded border border-neutral-200 space-y-3');
+    const row = element('div', 'bg-white p-3 rounded border border-neutral-200 space-y-3', '', doc);
     row.dataset.arrayItem = '';
     row.setAttribute('role', 'group');
     for (const subField of field.subFields ?? []) {
-      row.append(subFieldControl(subField, `${formId}-${field.name}-${rowId}-${subField.name}`));
+      row.append(subFieldControl(doc, subField, `${formId}-${field.name}-${rowId}-${subField.name}`));
     }
 
-    const remove = element('button', REMOVE_CLASS, 'Remove');
+    const remove = element('button', REMOVE_CLASS, 'Remove', doc);
     remove.type = 'button';
     remove.dataset.removeItem = '';
     remove.addEventListener('click', () => removeRow(field, list, row));

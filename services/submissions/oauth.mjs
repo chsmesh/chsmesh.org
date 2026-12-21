@@ -5,7 +5,7 @@
 // responses too).
 
 import crypto from 'node:crypto';
-import { send, UPSTREAM_TIMEOUT_MS } from './http.mjs';
+import { send, sendText, UPSTREAM_TIMEOUT_MS } from './http.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -80,6 +80,8 @@ export function createOAuthHandlers(config, { fetch }) {
   // the OAuth state check when testing against http://localhost.
   const cookieSecure = siteOrigin.startsWith('https://') ? '; Secure' : '';
   const redirectUri = `${siteOrigin}/api/auth/callback`;
+  // Read once: server.mjs refuses to start with a SITE_ORIGIN that does not parse.
+  const expectedHost = siteOrigin ? new URL(siteOrigin).hostname : '';
   const ready = () => Boolean(siteOrigin && oauthClientId && oauthClientSecret);
 
   /**
@@ -95,7 +97,6 @@ export function createOAuthHandlers(config, { fetch }) {
     // sends "cms.netlify.com" unless the admin page overrides site_domain, so
     // accept that placeholder for a local origin too.
     const siteId = url.searchParams.get('site_id');
-    const expectedHost = new URL(siteOrigin).hostname;
     const allowedSiteIds = expectedHost === 'localhost' ? [expectedHost, 'cms.netlify.com'] : [expectedHost];
     if (siteId && !allowedSiteIds.includes(siteId)) {
       return send(res, 403, { ok: false, error: `unknown site ${siteId}; open the CMS at ${siteOrigin}` });
@@ -168,7 +169,7 @@ export function createOAuthHandlers(config, { fetch }) {
 <body><p>${status === 'success' ? 'Signed in. This window will close.' : `Sign-in failed: ${attr(payload.error)}`}</p>
 <script src="/api/auth/callback.js" data-origin="${attr(siteOrigin)}" data-provider="${provider}" data-status="${status}" data-payload="${attr(JSON.stringify(payload))}"></script>
 </body></html>`;
-    send(res, 200, html, { 'set-cookie': clearCookie, 'referrer-policy': 'no-referrer' });
+    sendText(res, 200, html, 'text/html; charset=utf-8', { 'set-cookie': clearCookie, 'referrer-policy': 'no-referrer' });
   }
 
   return { start, callback };

@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PORTNUM } from '../../services/status/mesh.mjs';
-import { createStore, cleanName, parseBounds, DEFAULTS, NAME_MAX } from '../../services/status/store.mjs';
+import { createStore, DEFAULTS } from '../../services/status/store.mjs';
+import { cleanName, parseBounds, NAME_MAX } from '../../services/status/sanitize.mjs';
 
 const ROOT = 'msh/US/SC/LoCo';
 const MINUTE = 60_000;

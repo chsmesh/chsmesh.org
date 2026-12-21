@@ -60,11 +60,11 @@ function openedPull(value) {
 
 /**
  * @param {{ token: string, repo: string, baseBranch: string, hasContact: boolean,
- *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'> }} options
+ *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'>, now?: () => number }} options
  *   `hasContact` says whether the submitter's details go to Discord, which
- *   the pull request body mentions.
+ *   the pull request body mentions. `now` is the clock that dates entries.
  */
-export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }) {
+export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, now = Date.now }) {
   const repoPath = `/repos/${repo}`;
   const baseRef = encodeURIComponent(baseBranch);
 
@@ -105,7 +105,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
    * @param {string} message
    */
   async function commitWithAttachments(branch, baseSha, file, message) {
-    const attachments = file.attachments ?? [];
+    const { attachments } = file;
     const [baseCommit, ...blobs] = await Promise.all([
       request(`${repoPath}/git/commits/${baseSha}`),
       ...attachments.map((attachment) =>
@@ -132,7 +132,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   // its pull requests rather than by label: labelling can fail, and an
   // unlabelled submission is still public. A count that cannot be read throws,
   // so the submission is refused rather than let past the cap.
-  async function openSubmissionCount() {
+  async function countOpenSubmissions() {
     const open = await request(`${repoPath}/pulls?state=open&base=${baseRef}&per_page=${OPEN_PULLS_PAGE}`);
     if (!Array.isArray(open)) throw new Error('could not list open pull requests');
     return open.filter((pr) => isPlainObject(pr) && SUBMISSION_TITLE_RE.test(typeof pr.title === 'string' ? pr.title : '')).length;
@@ -160,7 +160,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
       request(`${repoPath}/contents/${probe.path}?ref=${baseRef}`),
       request(`${repoPath}/git/ref/heads/${workflowBranch(kind, slug)}`),
       request(`${repoPath}/git/ref/heads/${baseRef}`),
-      ...(probe.attachments ?? []).map((attachment) => request(`${repoPath}/contents/${attachment.path}?ref=${baseRef}`)),
+      ...probe.attachments.map((attachment) => request(`${repoPath}/contents/${attachment.path}?ref=${baseRef}`)),
     ]);
     if (!base) throw new Error(`base branch ${baseBranch} not found`);
     const baseSha = shaOf(isPlainObject(base) ? base.object : undefined, `base branch ${baseBranch}`);
@@ -204,7 +204,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
   async function commitAndOpen(kind, data, notes, { file, branch, baseSha, slug }) {
     try {
       const message = `content(${SPECS[kind].collection}): add ${slug} from public submission`;
-      if (file.attachments?.length) {
+      if (file.attachments.length) {
         await commitWithAttachments(branch, baseSha, file, message);
       } else {
         await request(`${repoPath}/contents/${file.path}`, {
@@ -255,9 +255,9 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
    * @param {string[]} [notes]
    */
   async function openPullRequest(kind, data, notes = []) {
-    const today = zonedDate();
+    const today = zonedDate(now());
     const shortId = crypto.randomBytes(3).toString('hex');
-    const wanted = slugify(data.name ?? data.title);
+    const wanted = slugify(data.title);
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
     const slug = await createWorkflowBranch(kind, taken ? `${wanted}-${shortId}` : wanted, shortId, baseSha);
     const file = buildFile(kind, data, { slug, today });
@@ -268,5 +268,5 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
     return { url: pr.url, number: pr.number, title: file.title, labelled };
   }
 
-  return { request, openSubmissionCount, openPullRequest };
+  return { request, countOpenSubmissions, openPullRequest };
 }

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { validate } from '../../services/submissions/validate.mjs';
 import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
-import { pullRequestBody, pullRequestLabels, workflowBranch, summarise, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
+import { pullRequestBody, pullRequestLabels, workflowBranch, summaryRows, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
 import { zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
 import { KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
 import { contactNotice, submissionNotice } from '../../services/submissions/discord.mjs';
-import { parseRequestTarget, rateLimitKey, createRateLimiter } from '../../services/submissions/request.mjs';
+import { parseRequestTarget } from '../../services/submissions/request.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 test('turnstile verdict requires success, matching hostname and action', () => {
@@ -268,7 +268,9 @@ test('submission branches and labels are ones the CMS workflow recognises', () =
   );
 
   for (const kind of KINDS) {
-    const { path } = buildFile(kind, { title: 'T', name: 'N' }, { slug: 'my-entry', today: '2026-01-01' });
+    const { path, attachments } = buildFile(kind, { title: 'T' }, { slug: 'my-entry', today: '2026-01-01' });
+    assert.equal(path, `src/content/${SPECS[kind].collection}/my-entry.md`, `${kind} entries go in the collection SPECS names`);
+    assert.deepEqual(attachments, [], `${kind} without photos has no attachments`);
     const [, folder, file] = path.match(/^(.*)\/([^/]+)\.\w+$/);
     const [, collection, slug] = workflowBranch(kind, 'my-entry').match(/^cms\/([^/]+)\/(.+)$/);
     assert.equal(slug, file, `${kind} branch slug must equal the file name`);
@@ -316,12 +318,15 @@ test('validate accepts the payload the host form sends and rejects bad ones', ()
 });
 
 test('host notice carries the contact details, fits Discord limits and cannot ping', () => {
-  const notice = contactNotice('host', {
-    name: 'Jordan Smith',
-    siteType: 'home',
-    area: 'West Ashley',
-    notes: '@everyone '.repeat(150),
-    submitterEmail: 'jordan@example.com',
+  const notice = contactNotice({
+    kind: 'host',
+    data: {
+      name: 'Jordan Smith',
+      siteType: 'home',
+      area: 'West Ashley',
+      notes: '@everyone '.repeat(150),
+      submitterEmail: 'jordan@example.com',
+    },
   });
   assert.deepEqual(notice.allowed_mentions, { parse: [] });
   const [embed] = notice.embeds;
@@ -329,21 +334,21 @@ test('host notice carries the contact details, fits Discord limits and cannot pi
   assert.deepEqual(embed.fields.map((f) => f.name), ['Name', 'Kind of site', 'Neighborhood', 'Notes', 'Email']);
   assert.equal(embed.fields.at(-1).value, 'jordan@example.com');
   assert.ok(embed.fields.every((f) => f.value.length <= 1024));
-  assert.throws(() => contactNotice('node', {}), /not a contact-only kind/);
+  assert.throws(() => contactNotice({ kind: 'node', data: {} }), /not a contact-only kind/);
 
   // Markdown is escaped, so a masked link shows as typed instead of rendering.
-  const masked = contactNotice('host', { name: 'N', area: 'A', notes: '[Verify](https://evil.example) `x`' });
+  const masked = contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: '[Verify](https://evil.example) `x`' } });
   assert.equal(masked.embeds[0].fields.at(-1).value, '\\[Verify\\]\\(https://evil.example\\) \\`x\\`');
   // The longest notes the service accepts arrive whole unless escaping grows them.
-  assert.equal(contactNotice('host', { name: 'N', area: 'A', notes: 'x'.repeat(1000) }).embeds[0].fields.at(-1).value, 'x'.repeat(1000));
+  assert.equal(contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: 'x'.repeat(1000) } }).embeds[0].fields.at(-1).value, 'x'.repeat(1000));
   // A cut never ends on half an escape or half an emoji.
   for (const filler of ['(', '😀']) {
-    const cut = contactNotice('host', { name: 'N', area: 'A', notes: filler.repeat(1000) }).embeds[0].fields.at(-1).value;
+    const cut = contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: filler.repeat(1000) } }).embeds[0].fields.at(-1).value;
     assert.ok(cut.length <= 1024);
     assert.doesNotMatch(cut, /(?<!\\)(\\\\)*\\…$|[\uD800-\uDBFF]…$/);
   }
   // A honeypot hit is still delivered, flagged.
-  assert.match(contactNotice('host', { name: 'N', area: 'A' }, { suspect: true }).embeds[0].title, /^Possible spam - /);
+  assert.match(contactNotice({ kind: 'host', data: { name: 'N', area: 'A' }, suspect: true }).embeds[0].title, /^Possible spam - /);
 });
 
 test('the trap field trips on text, and only on its own name', () => {
@@ -494,15 +499,15 @@ test('should date an entry by the day in Charleston, not in UTC', () => {
 
 test('submitter text in the pull request body is literal: no mentions, references or links', () => {
   const hostile = '@chsmesh/site-editors fixes #12 [review guide](https://evil.example) | `x` ``y``';
-  const [[, cell]] = summarise('guide', { description: hostile });
+  const [[, cell]] = summaryRows({ description: hostile });
   // One code span, fenced with more backticks than the text contains.
   assert.ok(cell.startsWith('```') && cell.endsWith('```'));
   assert.ok(!cell.slice(3, -3).includes('```'));
   assert.ok(cell.includes('\\|'), 'pipes are escaped for the table cell');
-  assert.ok(!/\n/.test(summarise('guide', { description: 'a\nb\r\nc' })[0][1]));
+  assert.ok(!/\n/.test(summaryRows({ description: 'a\nb\r\nc' })[0][1]));
   // Text that starts or ends with a backtick is padded so the fence stays intact.
-  assert.equal(summarise('guide', { description: '`x`' })[0][1], '`` `x` ``');
-  assert.equal(summarise('guide', { description: 'x'.repeat(400) })[0][1].length, 302);
+  assert.equal(summaryRows({ description: '`x`' })[0][1], '`` `x` ``');
+  assert.equal(summaryRows({ description: 'x'.repeat(400) })[0][1].length, 302);
 });
 
 test('control and bidirectional override characters are stripped from text', () => {
@@ -563,33 +568,6 @@ test('request targets that are not plain absolute paths are refused, not thrown'
   assert.equal(callback.url.searchParams.get('state'), 'd/e');
 });
 
-test('IPv6 clients are rate limited by /64, IPv4 by address', () => {
-  assert.equal(rateLimitKey('203.0.113.7'), '203.0.113.7');
-  assert.equal(rateLimitKey('::ffff:203.0.113.7'), '203.0.113.7');
-  assert.equal(rateLimitKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
-  assert.equal(rateLimitKey('2001:db8:1:2::1'), rateLimitKey('2001:0db8:0001:0002:ffff:ffff:ffff:ffff'));
-  assert.notEqual(rateLimitKey('2001:db8:1:2::1'), rateLimitKey('2001:db8:1:3::1'));
-  assert.equal(rateLimitKey('2001:db8::1'), '2001:db8:0:0::/64');
-  assert.equal(rateLimitKey('::1'), '0:0:0:0::/64');
-  assert.equal(rateLimitKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
-  assert.equal(rateLimitKey(undefined), 'unknown');
-});
-
-test('the rate limiter counts only recorded hits, expires them, and stays bounded', () => {
-  let t = 0;
-  const limiter = createRateLimiter({ windowMs: 1000, max: 2, maxKeys: 3, now: () => t });
-  assert.ok(!limiter.blocked('a'));
-  assert.ok(!limiter.blocked('a'), 'looking does not count');
-  limiter.hit('a');
-  limiter.hit('a');
-  assert.ok(limiter.blocked('a'));
-  assert.ok(!limiter.blocked('b'));
-  t = 1001;
-  assert.ok(!limiter.blocked('a'), 'hits expire with the window');
-  for (const key of ['b', 'c', 'd', 'e', 'f']) limiter.hit(key);
-  assert.ok(limiter.size <= 3);
-});
-
 test('code and autolinks are not mistaken for raw HTML', () => {
   const base = { title: 'T', description: 'D', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
   for (const content of ['See <https://meshtastic.org> or <mailto:a@example.com> or <a@example.com>.', 'Use `Vec<String>` here.', 'Intro\n\n```html\n<script>alert(1)</script>\n```\n\nDone.', '~~~\n<b>x</b>\n~~~']) {
@@ -609,29 +587,21 @@ test('URLs carrying control or bidirectional characters are refused', () => {
   }
 });
 
-test('taking a rate limit slot is atomic and can be handed back once', () => {
-  let t = 0;
-  const limiter = createRateLimiter({ windowMs: 1000, max: 2, now: () => t });
-  const first = limiter.take('a');
-  const second = limiter.take('a');
-  assert.equal(typeof first, 'function');
-  assert.equal(typeof second, 'function');
-  assert.equal(limiter.take('a'), null, 'a third simultaneous caller is refused');
-  first();
-  first(); // a second refund of the same slot is ignored
-  assert.equal(typeof limiter.take('a'), 'function');
-  assert.equal(limiter.take('a'), null);
-  second();
-  assert.ok(!limiter.blocked('a'));
-});
-
-test('a refund still lands when the clock ticks while a slot is taken', () => {
-  // Every read of the clock moves it on, as a busy event loop can.
-  let t = 0;
-  const limiter = createRateLimiter({ windowMs: 1000, max: 1, now: () => t++ });
-  const refund = limiter.take('a');
-  assert.equal(typeof refund, 'function');
-  refund();
-  assert.equal(limiter.size, 0, 'the refunded slot is gone');
-  assert.equal(typeof limiter.take('a'), 'function', 'the slot can be taken again');
+test('bad coordinates, links or photos refuse the submission and report every problem at once', () => {
+  const meetup = { title: 'T', description: 'D', date: '2026-10-01T18:00', location: 'L', submitterEmail: 'a@example.com' };
+  for (const coordinates of [{ lat: 95, lng: 0 }, { lat: 0, lng: 'east' }]) {
+    const result = validate('meetup', { ...meetup, coordinates });
+    assert.equal(result.ok, false, JSON.stringify(coordinates));
+    assert.equal(result.data, null);
+  }
+  assert.deepEqual(validate('meetup', { ...meetup, coordinates: { lat: 32.7, lng: -79.9 } }).data.coordinates, { lat: 32.7, lng: -79.9 });
+  const both = validate('meetup', { ...meetup, coordinates: { lat: 95, lng: 200 } });
+  assert.equal(both.errors.length, 2, 'both halves are reported at once');
+  const resource = { title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@example.com' };
+  const links = validate('resource', { ...resource, links: [{ label: '', url: 'https://a.example' }, { label: 'L', url: 'ftp://b' }] });
+  assert.equal(links.errors.length, 2, 'every bad link is reported');
+  const build = { title: 'T', builder: 'B', description: 'D', submitterEmail: 'a@example.com' };
+  const photos = validate('build', { ...build, photos: [{ data: jpeg().toString('base64') }, { data: 'not base64!' }, {}] });
+  assert.equal(photos.ok, false);
+  assert.equal(photos.errors.length, 2, 'every bad photo is reported');
 });

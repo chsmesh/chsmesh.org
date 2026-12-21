@@ -26,7 +26,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { send } from './http.mjs';
+import { send, sendText } from './http.mjs';
 import { parseRequestTarget } from './request.mjs';
 import { createGitHub } from './github.mjs';
 import { createDiscordNotifier } from './discord.mjs';
@@ -72,14 +72,32 @@ export function configWarnings(config) {
 }
 
 /**
- * Settings the service refuses to start without. A GITHUB_TOKEN lets it open
- * real pull requests, so it must not run without the protections in front of
- * them: Turnstile (else anyone can open pull requests with a script) and the
- * origin check. With no token (local development) nothing is required.
+ * Is `value` an http(s) origin, such as https://chsmesh.org?
+ * @param {string} value
+ */
+function isOrigin(value) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Settings the service refuses to start without. A SITE_ORIGIN that is set
+ * must be an origin: the Turnstile and sign-in checks read its hostname. A
+ * GITHUB_TOKEN lets the service open real pull requests, so it must not run
+ * without the protections in front of them: Turnstile (else anyone can open
+ * pull requests with a script) and the origin check. With no token (local
+ * development) nothing else is required.
  * @param {{ githubToken?: string | null, turnstileSecret?: string | null, siteOrigin?: string | null }} config
  * @returns {string[]}
  */
 export function configErrors(config) {
+  if (config.siteOrigin && !isOrigin(config.siteOrigin)) {
+    return [`SITE_ORIGIN must be an origin such as https://chsmesh.org, not ${JSON.stringify(config.siteOrigin)}.`];
+  }
   if (!config.githubToken) return [];
   const missing = [];
   if (!config.turnstileSecret) missing.push('TURNSTILE_SECRET');
@@ -93,7 +111,7 @@ export function configErrors(config) {
  * Build the HTTP server without starting it. `config` is what readConfig()
  * returns. Every outbound call goes through `deps.fetch` and every log line
  * through `deps.log`, so the tests can run the whole service with neither a
- * network nor a noisy console; `deps.now` is the rate limiters' clock.
+ * network nor a noisy console; `deps.now` is the clock (rate limits, entry dates).
  *
  * @param {ReturnType<typeof readConfig>} [config]
  * @param {{ fetch?: typeof globalThis.fetch, log?: Pick<Console, 'log' | 'warn' | 'error'>, now?: () => number }} [deps]
@@ -111,6 +129,7 @@ export function createServer(config = readConfig(), deps = {}) {
     hasContact: Boolean(config.discordWebhookUrl),
     fetch,
     log,
+    now,
   });
   const discord = createDiscordNotifier({ webhookUrl: config.discordWebhookUrl, fetch, log });
   const verifyTurnstile = createTurnstileVerifier({ secret: config.turnstileSecret, siteOrigin: config.siteOrigin, fetch, log });
@@ -127,9 +146,7 @@ export function createServer(config = readConfig(), deps = {}) {
       if (path === '/healthz') return send(res, 200, { ok: true });
       if (path === '/api/auth') return oauth.start(req, res, url);
       if (path === '/api/auth/callback') return await oauth.callback(req, res, url);
-      if (path === '/api/auth/callback.js') {
-        return send(res, 200, CALLBACK_JS, { 'content-type': 'text/javascript; charset=utf-8' });
-      }
+      if (path === '/api/auth/callback.js') return sendText(res, 200, CALLBACK_JS, 'text/javascript; charset=utf-8');
       const submitPath = path.match(/^\/api\/submit\/([a-z]+)$/);
       if (submitPath) return await submit.handle(req, res, submitPath[1]);
       return send(res, 404, { ok: false, error: 'not found' });

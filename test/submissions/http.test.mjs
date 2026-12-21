@@ -73,10 +73,15 @@ function upstream(overrides = {}) {
     [`POST ${DISCORD}`]: () => new Response(null, { status: 204 }),
     ...overrides,
   };
+  // Calls made without an abort signal. Every outbound call must carry one,
+  // or a stalled upstream could hold a request (and its rate limit slot)
+  // forever; service() fails the test if any is left here.
+  const unsignalled = [];
   const fetch = async (url, init = {}) => {
     const method = init.method ?? 'GET';
     const call = { method, url: String(url), headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined };
     calls.push(call);
+    if (!(init.signal instanceof AbortSignal)) unsignalled.push(`${method} ${call.url}`);
     const key = Object.keys(routes)
       .filter((route) => `${method} ${call.url}`.startsWith(route))
       .sort((a, b) => b.length - a.length)[0];
@@ -84,7 +89,7 @@ function upstream(overrides = {}) {
     return routes[key](call);
   };
   const made = (method, fragment) => calls.filter((call) => call.method === method && call.url.includes(fragment));
-  return { fetch, calls, made };
+  return { fetch, calls, made, unsignalled };
 }
 
 /** Start the service; returns helpers bound to it. It is closed when the test ends. */
@@ -95,6 +100,7 @@ async function service(t, { env = {}, routes = {}, now } = {}) {
   const server = createServer(readConfig({ ...CONFIG, ...env }), { fetch: up.fetch, log, now });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.after(() => assert.deepEqual(up.unsignalled, [], 'every outbound call has a timeout'));
   const { port } = server.address();
 
   /** One request; the body may be an object (sent as JSON), a string or a Buffer. */
@@ -152,6 +158,12 @@ test('with a GITHUB_TOKEN, a missing TURNSTILE_SECRET or SITE_ORIGIN is an error
   assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't', TURNSTILE_SECRET: 's' })).join('\n'), /SITE_ORIGIN is unset/);
   assert.match(configErrors(readConfig({ GITHUB_TOKEN: 't' })).join('\n'), /TURNSTILE_SECRET and SITE_ORIGIN are unset/);
   assert.deepEqual(configErrors(readConfig({ GITHUB_TOKEN: 't', SITE_ORIGIN: ORIGIN, TURNSTILE_SECRET: 's' })), []);
+  // A SITE_ORIGIN that is not an origin would break the hostname checks on
+  // every request, so it stops the service starting, token or not.
+  for (const origin of ['chsmesh.org', 'https://', 'ftp://chsmesh.org', 'https://chsmesh.org/path']) {
+    assert.match(configErrors(readConfig({ SITE_ORIGIN: origin })).join('\n'), /SITE_ORIGIN must be an origin/, origin);
+  }
+  assert.deepEqual(configErrors(readConfig({ SITE_ORIGIN: 'http://localhost:4321/' })), [], 'a trailing slash is trimmed');
 });
 
 test('a guide becomes a branch, a commit, a labelled pull request and a Discord notice', async (t) => {
@@ -186,6 +198,14 @@ test('a guide becomes a branch, a commit, a labelled pull request and a Discord 
   const [notice] = svc.made('POST', DISCORD);
   assert.match(JSON.stringify(notice.body), /pull\/7/);
   assert.equal(svc.made('DELETE', '/git/refs/').length, 0);
+});
+
+test('entries are dated by the injected clock, in the site time zone', async (t) => {
+  // 03:30 UTC on 1 March is still 28 February in Charleston.
+  const svc = await service(t, { now: () => Date.parse('2026-03-01T03:30:00Z') });
+  assert.equal((await svc.submit('guide', GUIDE)).status, 200);
+  const file = Buffer.from(svc.made('PUT', '/contents/')[0].body.content, 'base64').toString('utf8');
+  assert.match(file, /\nlastUpdated: "2026-02-28"\n/);
 });
 
 test('a taken slug gets a suffix, whether the probe sees it or the branch is created first by someone else', async (t) => {
@@ -294,17 +314,19 @@ test('invalid input is answered 400 and never reaches GitHub', async (t) => {
   const svc = await service(t);
   const invalid = await svc.submit('guide', { ...GUIDE, title: '', category: 'cooking' });
   assert.equal(invalid.status, 400);
+  assert.deepEqual(Object.keys(invalid.json), ['ok', 'error', 'errors'], 'every 400 has the same shape');
   assert.equal(invalid.json.ok, false);
+  assert.equal(invalid.json.error, 'some fields need fixing');
   assert.ok(invalid.json.errors.length >= 2);
 
   const notJson = await svc.submit('guide', '{"title":');
   assert.equal(notJson.status, 400);
-  assert.deepEqual(notJson.json, { ok: false, error: 'body is not valid JSON' });
+  assert.deepEqual(notJson.json, { ok: false, error: 'body is not valid JSON', errors: [] });
 
   for (const body of ['[]', 'null', '"text"', '7']) {
     const res = await svc.submit('guide', body);
     assert.equal(res.status, 400, body);
-    assert.deepEqual(res.json.errors, ['body must be a JSON object']);
+    assert.deepEqual(res.json, { ok: false, error: 'body must be a JSON object', errors: [] }, body);
   }
   assert.equal((await svc.submit('guide', undefined)).status, 400, 'an empty body is an empty form');
   assert.equal(svc.calls.length, 0);
@@ -538,9 +560,12 @@ test('Turnstile: the token is checked with Cloudflare for this site and this for
   const ok = await svc.submit('guide', { ...GUIDE, turnstileToken: 'token-1' }, { 'x-real-ip': '203.0.113.5' });
   assert.equal(ok.status, 200);
   assert.deepEqual(svc.made('POST', SITEVERIFY)[0].body, { secret: 'turnstile-secret', response: 'token-1', remoteip: '203.0.113.5' });
-  // Cloudflare's default field name is accepted too.
-  assert.equal((await svc.submit('guide', { ...GUIDE, 'cf-turnstile-response': 'token-2' })).status, 200);
-  assert.equal(svc.made('POST', SITEVERIFY)[1].body.response, 'token-2');
+  // Only `turnstileToken` carries the token: the body is JSON, so Cloudflare's
+  // form field name is just another unknown field.
+  const unnamed = await svc.submit('guide', { ...GUIDE, 'cf-turnstile-response': 'token-2' });
+  assert.equal(unnamed.status, 400);
+  assert.equal(unnamed.json.error, 'verification failed, please retry');
+  assert.equal(svc.made('POST', SITEVERIFY).length, 1, 'a missing token is refused without asking Cloudflare');
 
   const refusals = [
     ['a failed check', () => json({ success: false, 'error-codes': ['timeout-or-duplicate'] })],
@@ -559,7 +584,7 @@ test('Turnstile: the token is checked with Cloudflare for this site and this for
     answer = respond;
     const res = await svc.submit('guide', { ...GUIDE, turnstileToken: 'token' });
     assert.equal(res.status, 400, what);
-    assert.deepEqual(res.json, { ok: false, error: 'verification failed, please retry' }, 'the reason is logged, not sent');
+    assert.deepEqual(res.json, { ok: false, error: 'verification failed, please retry', errors: [] }, 'the reason is logged, not sent');
   }
   // No token, or one that is not a sane string, is refused without asking Cloudflare.
   const asked = svc.made('POST', SITEVERIFY).length;
