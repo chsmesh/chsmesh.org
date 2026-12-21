@@ -144,7 +144,7 @@ test('the infrastructure list is read from the service folder and holds only nod
 });
 
 test('settings: an unusable PORT falls back to the default with a warning, like the other numbers', () => {
-  for (const raw of ['abc', '0', '-1', '30.5', '80 80']) {
+  for (const raw of ['abc', '0', '-1', '30.5', '80 80', '65536', '70000']) {
     const { lines, log } = recorder();
     assert.equal(readConfig({ PORT: raw }, log).port, 3001, raw);
     assert.ok(lines.some((line) => line.startsWith('warn: PORT: ignoring')), raw);

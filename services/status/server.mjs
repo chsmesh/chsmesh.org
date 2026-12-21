@@ -32,17 +32,17 @@ export function readConfig(source = process.env, log = console) {
   const console = log;
   const env = (name, fallback = '') => (source[name] ?? fallback).trim();
 
-  // A positive whole number from the environment, or the default (with a
-  // warning when something unusable was set).
-  function envInt(name, fallback) {
+  // A positive whole number from the environment, at most `max`, or the
+  // default (with a warning when something unusable was set).
+  function envInt(name, fallback, max = Number.MAX_SAFE_INTEGER) {
     const raw = env(name);
     if (!raw) return fallback;
-    if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number.isSafeInteger(Number(raw))) return Number(raw);
-    console.warn(`${name}: ignoring "${raw}", not a positive whole number; using ${fallback}.`);
+    if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= max) return Number(raw);
+    console.warn(`${name}: ignoring "${raw}", not a positive whole number${max < Number.MAX_SAFE_INTEGER ? ` up to ${max}` : ''}; using ${fallback}.`);
     return fallback;
   }
 
-  const PORT = envInt('PORT', 3001);
+  const PORT = envInt('PORT', 3001, 65535);
   const MQTT_URL = env('STATUS_MQTT_URL', 'mqtts://mqtt.locomesh.cc:8883');
   // mqtt:// sends the password unencrypted, so it needs this explicit opt-in.
   const MQTT_ALLOW_PLAINTEXT = env('STATUS_MQTT_ALLOW_PLAINTEXT') === '1';
