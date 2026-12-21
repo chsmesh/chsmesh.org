@@ -241,6 +241,20 @@ test('a failure after the branch exists deletes the branch, answers 502 and cost
   assert.ok(svc.logs.some((line) => /error: Submission failed \(guide\): GitHub POST .* responded 500/.test(line)));
 });
 
+test('a pull request GitHub opened without saying its number still counts, and is not deleted', async (t) => {
+  // The pull request exists and is public once POST /pulls succeeds, whatever
+  // its answer holds: it must cost a rate limit slot like any other.
+  const svc = await service(t, { routes: { [`POST ${API}/pulls`]: () => json({}, 201) } });
+  for (let i = 0; i < 5; i++) {
+    const res = await svc.submit('guide', GUIDE);
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+  }
+  assert.equal((await svc.submit('guide', GUIDE)).status, 429);
+  assert.equal(svc.made('DELETE', '/git/refs/heads/').length, 0, 'the branch, and with it the pull request, stays');
+  assert.equal(svc.made('POST', '/labels').length, 0, 'no number, nothing to label');
+});
+
 test('labelling is retried once, and a pull request that stays unlabelled is still a success', async (t) => {
   let attempts = 0;
   const svc = await service(t, { routes: { [`POST ${API}/issues/7/labels`]: () => (++attempts === 1 ? json({}, 500) : json([])) } });

@@ -12,7 +12,8 @@ import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
 /**
  * What the moderators are told about a content submission. `title` and
  * `email` are the submitter's text and are escaped before posting.
- * @typedef {{ kind: Kind, title: unknown, email: unknown, prUrl: string, labelled: boolean }} SubmissionNoticeInput
+ * `prUrl` is null when GitHub's answer did not include it.
+ * @typedef {{ kind: Kind, title: unknown, email: unknown, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
  */
 
 // A contact-only offer's webhook call gives up sooner than other upstream

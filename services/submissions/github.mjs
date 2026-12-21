@@ -42,13 +42,20 @@ function shaOf(value, what) {
 }
 
 /**
- * The pull request GitHub says it opened.
+ * The number and URL of the pull request GitHub says it opened, null for
+ * either one the answer leaves out. It does not throw: by the time this is
+ * read the pull request exists and is public, so the submission counts as
+ * made (and against the rate limits) whatever the answer looked like.
  * @param {unknown} value
- * @returns {{ number: number, html_url: string }}
+ * @returns {{ number: number | null, url: string | null }}
  */
 function openedPull(value) {
-  if (isPlainObject(value) && typeof value.number === 'number' && typeof value.html_url === 'string') return { number: value.number, html_url: value.html_url };
-  throw new Error('GitHub did not return the pull request it opened');
+  /** @type {Record<string, unknown>} */
+  const fields = isPlainObject(value) ? value : {};
+  return {
+    number: typeof fields.number === 'number' ? fields.number : null,
+    url: typeof fields.html_url === 'string' ? fields.html_url : null,
+  };
 }
 
 /**
@@ -205,7 +212,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
           body: { message, content: Buffer.from(file.content, 'utf8').toString('base64'), branch },
         });
       }
-      const pr = await request(`${repoPath}/pulls`, {
+      return await request(`${repoPath}/pulls`, {
         method: 'POST',
         body: {
           title: `${SPECS[kind].label} submission: ${file.title}`.slice(0, PR_TITLE_MAX),
@@ -214,7 +221,6 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
           body: pullRequestBody(kind, data, { path: file.path, hasContact, notes }),
         },
       });
-      return openedPull(pr);
     } catch (error) {
       await request(`${repoPath}/git/refs/heads/${branch}`, { method: 'DELETE' }).catch((cleanup) =>
         log.error(`Could not delete orphaned branch ${branch}: ${errorMessage(cleanup)}`)
@@ -255,9 +261,11 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log }
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
     const slug = await createWorkflowBranch(kind, taken ? `${wanted}-${shortId}` : wanted, shortId, baseSha);
     const file = buildFile(kind, data, { slug, today });
-    const pr = await commitAndOpen(kind, data, notes, { file, branch: workflowBranch(kind, slug), baseSha, slug });
-    const labelled = await labelPullRequest(kind, pr.number);
-    return { url: pr.html_url, number: pr.number, title: file.title, labelled };
+    const pr = openedPull(await commitAndOpen(kind, data, notes, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
+    // Without a number there is nothing to label; the Discord notice then
+    // asks the moderators to add the label by hand.
+    const labelled = pr.number !== null && (await labelPullRequest(kind, pr.number));
+    return { url: pr.url, number: pr.number, title: file.title, labelled };
   }
 
   return { request, openSubmissionCount, openPullRequest };
