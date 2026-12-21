@@ -248,7 +248,8 @@ function savedNode(value, opt) {
     longName: cleanName(n.longName, NAME_MAX.long) || null,
     shortName: cleanName(n.shortName, NAME_MAX.short) || null,
     role: savedLabel(n.role),
-    hw: savedLabel(n.hw),
+    // hardwareName() once gave model 0 as "UNSET"; it means not known.
+    hw: n.hw === 'UNSET' ? null : savedLabel(n.hw),
     firstHeard: savedTime(n.firstHeard) ?? lastHeard,
     lastHeard,
     pos: savedPosition(n.pos, opt.positionBounds),

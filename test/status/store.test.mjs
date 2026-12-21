@@ -482,5 +482,8 @@ test('saved nodes and gateways are rebuilt field by field and held to the limits
     { id: '!00000002', longName: 'B', shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} },
   ]);
   assert.deepEqual(saved.gateways, [['!3d506c26', { lastUpload: t, uploads: { [hour]: 3 } }]]);
+  const unset = createStore({ root: ROOT, now });
+  unset.load({ version: 1, startedAt: t, lastMessageAt: t, nodes: [{ ...good, hw: 'UNSET' }], gateways: [] });
+  assert.equal(unset.serialize().nodes[0].hw, null, 'hardware model 0, saved as "UNSET" by earlier versions, reads as not known');
   assert.equal(store.snapshot().gateways[0].uploads24h, 3, 'a count saved as text does not turn the sum into a string');
 });
