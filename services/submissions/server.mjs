@@ -32,6 +32,7 @@ import { createDiscordNotifier } from './discord.mjs';
 import { createTurnstileVerifier } from './turnstile.mjs';
 import { createSubmitHandler } from './submit.mjs';
 import { CALLBACK_JS, createOAuthHandlers } from './oauth.mjs';
+import { errorStack } from './util.mjs';
 
 /**
  * The service's settings, read from the environment (or any object like it).
@@ -175,7 +176,7 @@ export function createServer(config = readConfig(), deps = {}) {
     } catch (error) {
       // Last resort for a handler bug: logged for the operator, and the
       // client still gets an answer.
-      log.error(`Unhandled error for ${req.method} ${path}: ${error instanceof Error ? error.stack || error.message : String(error)}`);
+      log.error(`Unhandled error for ${req.method} ${path}: ${errorStack(error)}`);
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'internal error' });
     }
   });
@@ -199,7 +200,7 @@ function start() {
   // Last line of defence: log and keep serving rather than exit on a promise
   // nobody awaited. Every handler above already catches its own errors.
   process.on('unhandledRejection', (reason) => {
-    console.error(`Unhandled rejection: ${reason instanceof Error ? reason.stack || reason.message : String(reason)}`);
+    console.error(`Unhandled rejection: ${errorStack(reason)}`);
   });
 
   for (const signal of ['SIGINT', 'SIGTERM']) {

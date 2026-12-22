@@ -3,9 +3,9 @@
 // normalised fields. No I/O here so it can be unit tested directly.
 
 import { zonedDateTime, inTimeZone } from './time-zone.mjs';
-import { sanitizeImage } from './images.mjs';
+import { ImageError, sanitizeImage } from './images.mjs';
 import { SPECS } from './specs.mjs';
-import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
+import { formatBytes, isPlainObject } from './util.mjs';
 
 /** @import { Kind } from './specs.mjs' */
 /**
@@ -294,7 +294,10 @@ function checkPhoto(item, index, spec, errors) {
   try {
     image = sanitizeImage(Buffer.from(encoded, 'base64'));
   } catch (error) {
-    return void errors.push(`${label} ${errorMessage(error)}`);
+    // Only a refused image is the visitor's to fix. Anything else is a parser
+    // bug: let server.mjs log it and answer 500 rather than show it as a 400.
+    if (!(error instanceof ImageError)) throw error;
+    return void errors.push(`${label} ${error.message}`);
   }
   if (image.width > spec.maxDimension || image.height > spec.maxDimension) {
     return void errors.push(`${label} is larger than ${spec.maxDimension} pixels on a side`);

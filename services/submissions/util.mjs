@@ -24,6 +24,15 @@ export const formatBytes = (bytes) => (bytes >= 1024 * 1024 ? `${+(bytes / 1024 
 export const errorMessage = (error) => (error instanceof Error ? error.message : String(error));
 
 /**
+ * A caught error's stack (its message when it has none), or the thrown value
+ * itself as text: for the last-resort handlers, where the operator needs to
+ * know where it came from.
+ * @param {unknown} error
+ * @returns {string}
+ */
+export const errorStack = (error) => (error instanceof Error ? error.stack || error.message : String(error));
+
+/**
  * `text` cut to at most `max` characters, ending in an ellipsis when it was
  * cut. The cut never ends on half a surrogate pair (half an emoji).
  * @param {string} text

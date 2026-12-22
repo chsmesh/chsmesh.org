@@ -19,11 +19,24 @@
  */
 
 /**
+ * A refused image: the bytes are not a whole, still JPEG, PNG or WebP. The
+ * message completes "photo N ..." for the visitor. Anything else thrown
+ * while parsing is a bug in this file, not the visitor's to fix.
+ */
+export class ImageError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = 'ImageError';
+  }
+}
+
+/**
  * @param {string} message
  * @returns {never}
  */
 const fail = (message) => {
-  throw new Error(message);
+  throw new ImageError(message);
 };
 
 /**
@@ -314,8 +327,8 @@ function sanitizeWebp(buf) {
 /**
  * Rebuild `buf` (a JPEG, PNG or WebP file) without its metadata.
  * Returns `{ type, ext, bytes, width, height }`, with the dimensions as
- * displayed. Throws an Error whose message completes "photo N ..." when the
- * bytes are not a whole, still image of one of those types.
+ * displayed. Throws an ImageError, whose message completes "photo N ...",
+ * when the bytes are not a whole, still image of one of those types.
  * @param {Buffer} buf
  * @returns {SanitizedImage}
  */

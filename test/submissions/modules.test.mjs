@@ -71,6 +71,15 @@ test('util: plain objects and byte sizes', () => {
   assert.equal(util.formatBytes(1024 * 1024), '1 MB');
 });
 
+test('util: errorStack gives the stack, else the message, else the thrown value', () => {
+  const error = new Error('boom');
+  assert.equal(util.errorStack(error), error.stack);
+  const bare = new Error('no stack');
+  bare.stack = '';
+  assert.equal(util.errorStack(bare), 'no stack');
+  assert.equal(util.errorStack('a string'), 'a string');
+});
+
 test('util: truncate cuts to the limit with an ellipsis, never through a surrogate pair', () => {
   assert.equal(util.truncate('abc', 3), 'abc');
   assert.equal(util.truncate('abcd', 3), 'ab…');
