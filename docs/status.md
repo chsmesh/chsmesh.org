@@ -204,7 +204,9 @@ The service has no dependencies: `services/status/mqtt.mjs` is a minimal MQTT
 3.1.1 subscriber and `services/status/mesh.mjs` decodes just the Meshtastic
 protobuf messages it needs, with `hardware.mjs` mapping Meshtastic hardware
 model numbers to names. `store.mjs` keeps the rolling state (ingest, relay
-credit, retention, saving and loading). `summary.mjs` builds the public
+credit, retention, and the saved-state format: `serialize()` and `load()`).
+`server.mjs` wires the parts together and owns the I/O: settings, the
+state file (`createPersistence`), MQTT dispatch and HTTP. `summary.mjs` builds the public
 snapshot from that state (`buildSnapshot`), with the rows of each list and
 the site status rules. Pure helpers: `sanitize.mjs` checks ids, names,
 positions and topics, `links.mjs` holds the gateway-link and relay-credit

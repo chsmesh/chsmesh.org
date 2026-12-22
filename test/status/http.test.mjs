@@ -9,7 +9,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createService, readConfig, loadInfrastructure, loadLocations, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { createService, readConfig, loadInfrastructure, loadLocations, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createRequestErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
 import { cleanInfrastructure } from '../../services/status/locations.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
@@ -628,6 +628,20 @@ test('store errors are logged at most once a minute, with the count since the la
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^error: Could not record 1 message\(s\); the latest, on a: Error: first/);
   assert.match(lines[1], /^error: Could not record 3 message\(s\); the latest, on d: Error: fourth/);
+});
+
+test('request errors are logged at most once a minute, with the count since the last', () => {
+  let t = START;
+  const { lines, log } = recorder();
+  const onRequestError = createRequestErrorLogger(() => t, log);
+  onRequestError(new Error('first'), '/a');
+  t += 59_999;
+  onRequestError(new Error('second'), '/b');
+  t += 1;
+  onRequestError(new Error('third'), '/c');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^error: Could not answer 1 request\(s\); the latest, for \/a: Error: first/);
+  assert.match(lines[1], /^error: Could not answer 2 request\(s\); the latest, for \/c: Error: third/);
 });
 
 test('the oversize logger writes at most one line a minute, with the count since the last', () => {
