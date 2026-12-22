@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { loadTurnstile, TURNSTILE_SRC } from '../../src/client/form/turnstileLoader.ts';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
@@ -24,12 +25,7 @@ function fakeDocument() {
   };
 }
 
-// The module keeps one promise for the page, so each test loads its own copy.
-let copy = 0;
-const load = async () => import(`../../src/client/form/turnstileLoader.ts?copy=${copy++}`);
-
 test('should add the Turnstile script once, however many forms ask', async () => {
-  const { loadTurnstile, TURNSTILE_SRC } = await load();
   const doc = fakeDocument();
   const first = loadTurnstile(doc);
   const second = loadTurnstile(doc);
@@ -43,7 +39,6 @@ test('should add the Turnstile script once, however many forms ask', async () =>
 });
 
 test('should try again after a failed download', async () => {
-  const { loadTurnstile } = await load();
   const doc = fakeDocument();
   const failed = loadTurnstile(doc);
   doc.scripts[0].fire('error');
@@ -53,8 +48,16 @@ test('should try again after a failed download', async () => {
   assert.equal(doc.scripts.length, 2);
 });
 
-test('should load Turnstile from the origin the CSP allows, without rendering by itself', async () => {
-  const { TURNSTILE_SRC } = await load();
+test('should load once per document', () => {
+  const first = fakeDocument();
+  const second = fakeDocument();
+  loadTurnstile(first);
+  loadTurnstile(second);
+  assert.equal(first.scripts.length, 1);
+  assert.equal(second.scripts.length, 1);
+});
+
+test('should load Turnstile from the origin the CSP allows, without rendering by itself', () => {
   const url = new URL(TURNSTILE_SRC);
   assert.equal(url.searchParams.get('render'), 'explicit');
   const headers = read('security-headers.conf');
