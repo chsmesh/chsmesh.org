@@ -3,9 +3,9 @@
 // normalised fields. No I/O here so it can be unit tested directly.
 
 import { zonedDateTime, inTimeZone } from './time-zone.mjs';
-import { sanitizeImage } from './images.mjs';
+import { ImageError, sanitizeImage } from './images.mjs';
 import { SPECS } from './specs.mjs';
-import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
+import { formatBytes, isPlainObject } from './util.mjs';
 
 /** @import { Kind } from './specs.mjs' */
 /**
@@ -20,8 +20,13 @@ import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
  */
 
 /**
+ * What a link of a `links` field points to.
+ * @typedef {'purchase' | 'docs' | 'download' | 'community'} LinkType
+ */
+
+/**
  * One entry of a `links` field.
- * @typedef {{ label: string, url: string, type?: string }} LinkEntry
+ * @typedef {{ label: string, url: string, type?: LinkType }} LinkEntry
  */
 
 /**
@@ -95,8 +100,22 @@ const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const EMAIL_MAX_LENGTH = 254;
 const URL_MAX_LENGTH = 2000;
 const LINK_LABEL_MAX_LENGTH = 80;
-/** @type {readonly string[]} */
+/** @type {readonly LinkType[]} */
 const LINK_TYPES = ['purchase', 'docs', 'download', 'community'];
+/**
+ * @param {unknown} value
+ * @returns {value is LinkType}
+ */
+const isLinkType = (value) => LINK_TYPES.some((type) => type === value);
+
+/**
+ * A number sent as a JSON number or as numeric text ("32.7765"). Anything
+ * else is NaN, which every caller refuses: Number() alone would read null,
+ * false, '' and [] as 0 and true as 1, and pin a meetup at 0,0.
+ * @param {unknown} raw
+ * @returns {number}
+ */
+const toNumber = (raw) => (typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
 
 // One checker per field type. Each gets a value that is present (not
 // undefined, null or ''), returns the normalised value, or pushes an error
@@ -128,7 +147,7 @@ function checkString(name, spec, raw, errors) {
  * @returns {number | undefined}
  */
 function checkNumber(name, spec, raw, errors) {
-  const value = typeof raw === 'number' ? raw : Number(raw);
+  const value = toNumber(raw);
   if (!Number.isFinite(value)) return void errors.push(`${name} must be a number`);
   if (spec.integer && !Number.isInteger(value)) return void errors.push(`${name} must be a whole number`);
   if (value < spec.min || value > spec.max) return void errors.push(`${name} must be between ${spec.min} and ${spec.max}`);
@@ -201,13 +220,13 @@ function checkCoords(name, spec, raw, errors) {
     if (spec.required) errors.push(`${name} is required`);
     return undefined;
   }
-  const lat = Number(raw.lat);
-  const lng = Number(raw.lng);
+  const lat = toNumber(raw.lat);
+  const lng = toNumber(raw.lng);
   // Both are checked, so a visitor hears about both at once.
   const latOk = Number.isFinite(lat) && lat >= -90 && lat <= 90;
   const lngOk = Number.isFinite(lng) && lng >= -180 && lng <= 180;
-  if (!latOk) errors.push(`${name}.lat must be between -90 and 90`);
-  if (!lngOk) errors.push(`${name}.lng must be between -180 and 180`);
+  if (!latOk) errors.push(`${name}.lat must be a number between -90 and 90`);
+  if (!lngOk) errors.push(`${name}.lng must be a number between -180 and 180`);
   return latOk && lngOk ? { lat, lng } : undefined;
 }
 
@@ -253,7 +272,7 @@ function checkLinks(name, spec, raw, errors) {
     /** @type {LinkEntry} */
     const link = { label, url };
     if (item.type !== undefined && item.type !== '') {
-      if (typeof item.type !== 'string' || !LINK_TYPES.includes(item.type)) errors.push(`${name}[${index}].type is invalid`);
+      if (!isLinkType(item.type)) errors.push(`${name}[${index}].type is invalid`);
       else link.type = item.type;
     }
     links.push(link);
@@ -285,7 +304,10 @@ function checkPhoto(item, index, spec, errors) {
   try {
     image = sanitizeImage(Buffer.from(encoded, 'base64'));
   } catch (error) {
-    return void errors.push(`${label} ${errorMessage(error)}`);
+    // Only a refused image is the visitor's to fix. Anything else is a parser
+    // bug: let server.mjs log it and answer 500 rather than show it as a 400.
+    if (!(error instanceof ImageError)) throw error;
+    return void errors.push(`${label} ${error.message}`);
   }
   if (image.width > spec.maxDimension || image.height > spec.maxDimension) {
     return void errors.push(`${label} is larger than ${spec.maxDimension} pixels on a side`);
@@ -354,16 +376,16 @@ function checkField(name, spec, raw, errors, notes) {
 }
 
 /**
- * Validate a raw JSON payload for `kind`. Returns `{ ok, errors, notes, data }`
- * where `data` contains only the recognised, normalised fields and `notes`
- * lists adjustments a reviewer should know about (DST edge cases).
+ * Validate a JSON object payload for `kind` (submit.mjs refuses a body that
+ * is not an object first). Returns `{ ok, errors, notes, data }` where `data`
+ * contains only the recognised, normalised fields and `notes` lists
+ * adjustments a reviewer should know about (DST edge cases).
  * @param {Kind} kind
- * @param {unknown} payload
+ * @param {Record<string, unknown>} payload
  * @returns {Validation}
  */
 export function validate(kind, payload) {
   const spec = SPECS[kind];
-  if (!isPlainObject(payload)) return { ok: false, errors: ['body must be a JSON object'], notes: [], data: null };
   /** @type {string[]} */
   const errors = [];
   /** @type {string[]} */

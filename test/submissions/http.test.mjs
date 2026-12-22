@@ -148,6 +148,10 @@ test('settings come from the environment with the documented defaults', () => {
   assert.deepEqual(readConfig({ PORT: '', GITHUB_REPO: ' ', GITHUB_BASE_BRANCH: '', GITHUB_OAUTH_SCOPE: '' }), readConfig({}));
 
   assert.equal(configWarnings(readConfig({})).length, 3);
+  // Each says which kinds it stops: a host offer needs only the webhook.
+  assert.deepEqual(configWarnings(readConfig({ ...CONFIG, GITHUB_TOKEN: '' })), [
+    'GITHUB_TOKEN is unset; guide, meetup, resource, build submissions will be rejected with 503.',
+  ]);
   assert.deepEqual(configWarnings(readConfig({ ...CONFIG, TURNSTILE_SECRET: 's' })), []);
 });
 
@@ -301,11 +305,27 @@ test('a pull request GitHub opened without its URL is still announced, in a noti
   // Discord refuses an embed whose url or field value is null, which would
   // lose the only notice the moderators get.
   const svc = await service(t, { routes: { [`POST ${API}/pulls`]: () => json({ number: 7 }, 201) } });
-  assert.equal((await svc.submit('guide', GUIDE)).status, 200);
+  const res = await svc.submit('guide', GUIDE);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.json, { ok: true }, 'no pullRequest rather than a null one');
   const [embed] = svc.made('POST', DISCORD)[0].body.embeds;
   assert.equal('url' in embed, false, 'no url rather than a null one');
   for (const field of embed.fields) assert.ok(typeof field.value === 'string' && field.value !== '', `${field.name} has text`);
   assert.match(embed.fields.find((field) => field.name === 'Pull request').value, /did not return/);
+});
+
+test('without a Discord notice or a pull request URL, the log still says where to look, never "#null"', async (t) => {
+  const unlisted = await service(t, { env: { DISCORD_WEBHOOK_URL: '' }, routes: { [`POST ${API}/pulls`]: () => json({}, 201) } });
+  const res = await unlisted.submit('guide', GUIDE);
+  assert.deepEqual(res.json, { ok: true });
+  const line = unlisted.logs.find((entry) => entry.startsWith('log: Submission (guide)'));
+  assert.match(line, /from jordan@example\.com: GitHub sent no pull request URL or number/);
+  assert.doesNotMatch(line, /null|undefined/);
+
+  // A number without a URL still ties the email to its pull request.
+  const numbered = await service(t, { env: { DISCORD_WEBHOOK_URL: '' }, routes: { [`POST ${API}/pulls`]: () => json({ number: 7 }, 201) } });
+  assert.equal((await numbered.submit('guide', GUIDE)).status, 200);
+  assert.ok(numbered.logs.includes('log: Submission (guide) from jordan@example.com: PR #7'), numbered.logs.join('\n'));
 });
 
 test('a GitHub call that times out or answers garbage is answered 502 and logged with the call that failed', async (t) => {
@@ -417,7 +437,7 @@ test('a request target that does not parse gets 400 and the server keeps answeri
   assert.equal(svc.calls.length, 0);
 });
 
-test('the origin check refuses other sites and lets through requests with no Origin header', async (t) => {
+test('the origin check refuses other sites and deliberately lets through requests with no Origin header', async (t) => {
   const svc = await service(t);
   for (const origin of ['https://evil.example', 'http://example.test', 'https://example.test.evil.example', 'null']) {
     const res = await svc.submit('guide', GUIDE, { origin });
@@ -425,9 +445,14 @@ test('the origin check refuses other sites and lets through requests with no Ori
     assert.deepEqual(res.json, { ok: false, error: 'cross-origin submissions are not accepted' });
   }
   assert.equal(svc.calls.length, 0);
-  // curl and same-origin navigations send no Origin; nginx is in front.
+  // Accepted on purpose: curl, scripts and monitors send no Origin, and a
+  // browser always does on a cross-site POST. Turnstile still checks every
+  // submission, so this is not a way around it.
   const res = await svc.request('POST', '/api/submit/guide', { body: GUIDE });
   assert.equal(res.status, 200);
+  const guarded = await service(t, { env: { TURNSTILE_SECRET: 'turnstile-secret' } });
+  const unverified = await guarded.request('POST', '/api/submit/guide', { body: GUIDE });
+  assert.deepEqual([unverified.status, unverified.json?.error], [400, 'verification failed, please retry'], 'no Origin still needs a Turnstile token');
 
   // With no SITE_ORIGIN there is nothing to compare against.
   const open = await service(t, { env: { SITE_ORIGIN: '' } });
@@ -443,7 +468,7 @@ test('each kind needs its own secret: 503 without a GitHub token or a Discord we
   assert.equal((await noWebhook.submit('host', HOST)).status, 503);
   const res = await noWebhook.submit('guide', GUIDE);
   assert.equal(res.status, 200, 'a guide only needs GitHub');
-  assert.ok(noWebhook.logs.some((line) => /log: Submission PR #7 \(guide\) from jordan@example\.com/.test(line)), 'with no Discord the contact goes to the log');
+  assert.ok(noWebhook.logs.some((line) => line === 'log: Submission (guide) from jordan@example.com: https://github.com/owner/site/pull/7'), 'with no Discord the contact goes to the log');
 });
 
 test('a body over the limit is answered 413 before it is read to the end', async (t) => {
@@ -585,6 +610,8 @@ test('a submission waiting on its Discord notice is not counted twice toward the
   let opened = 0;
   let releaseNotice;
   const noticeHeld = new Promise((resolve) => (releaseNotice = resolve));
+  let noticeStarted;
+  const started = new Promise((resolve) => (noticeStarted = resolve));
   let notices = 0;
   const svc = await service(t, {
     routes: {
@@ -594,13 +621,20 @@ test('a submission waiting on its Discord notice is not counted twice toward the
         return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
       },
       [`POST ${DISCORD}`]: async () => {
-        if (++notices === 1) await noticeHeld;
+        if (++notices === 1) {
+          noticeStarted();
+          await noticeHeld;
+        }
         return new Response(null, { status: 204 });
       },
     },
   });
   const first = svc.submit('guide', { ...GUIDE, title: 'Guide 1' }, { 'x-real-ip': '203.0.113.1' });
-  while (notices === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  // Fails, rather than waits forever, if the first never reaches Discord.
+  await Promise.race([
+    started,
+    first.then((res) => assert.fail(`the first submission finished (${res.status}) before its Discord notice`)),
+  ]);
   // The first pull request is listed now (24 waiting), so one place is left.
   const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
   releaseNotice();

@@ -1,6 +1,8 @@
-// The service's focused modules, tested directly: what the image ships, and
-// the parts http.test.mjs only reaches through a whole request (the HTTP
-// helpers, the upstream clients, the route pieces).
+// What the image ships, and the modules with I/O or plumbing that
+// http.test.mjs only reaches through a whole request: the value helpers, the
+// HTTP helpers, the upstream clients (GitHub, Turnstile, Discord senders),
+// OAuth and the submit route. The pure payload pipeline (validation, content
+// files, pull request text, notice and verdict builders) is in helpers.test.mjs.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,11 +13,10 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 import * as util from '../../services/submissions/util.mjs';
-import * as validation from '../../services/submissions/validate.mjs';
 import * as discord from '../../services/submissions/discord.mjs';
 import * as turnstile from '../../services/submissions/turnstile.mjs';
 import { sendJson, sendText, readJson, clientIp, RequestBodyError } from '../../services/submissions/http.mjs';
-import { createGitHub, GITHUB_API } from '../../services/submissions/github.mjs';
+import { createGitHubClient, GITHUB_API } from '../../services/submissions/github.mjs';
 import { createOAuthHandlers, parseCookies, CALLBACK_JS } from '../../services/submissions/oauth.mjs';
 import { createSubmitHandler } from '../../services/submissions/submit.mjs';
 
@@ -71,54 +72,20 @@ test('util: plain objects and byte sizes', () => {
   assert.equal(util.formatBytes(1024 * 1024), '1 MB');
 });
 
+test('util: errorStack gives the stack, else the message, else the thrown value', () => {
+  const error = new Error('boom');
+  assert.equal(util.errorStack(error), error.stack);
+  const bare = new Error('no stack');
+  bare.stack = '';
+  assert.equal(util.errorStack(bare), 'no stack');
+  assert.equal(util.errorStack('a string'), 'a string');
+});
+
 test('util: truncate cuts to the limit with an ellipsis, never through a surrogate pair', () => {
   assert.equal(util.truncate('abc', 3), 'abc');
   assert.equal(util.truncate('abcd', 3), 'ab…');
   assert.equal(util.truncate('a😀b', 3), 'a…', 'half an emoji is dropped, not kept');
   assert.equal(util.truncate('a😀bc', 4), 'a😀…');
-});
-
-test('validate: isPhoto accepts only a photo with every field it promises', () => {
-  const photo = { type: 'png', ext: 'png', bytes: Buffer.from('x'), width: 1, height: 1 };
-  assert.equal(validation.isPhoto(photo), true);
-  assert.equal(validation.isPhoto({ ...photo, alt: 'A roof' }), true);
-  for (const missing of ['type', 'ext', 'bytes', 'width', 'height']) {
-    const { [missing]: _, ...rest } = photo;
-    assert.equal(validation.isPhoto(rest), false, `a photo without ${missing}`);
-  }
-  for (const value of [null, [], 'x', { bytes: 'not a buffer' }]) assert.equal(validation.isPhoto(value), false);
-});
-
-test('validate: the named length limits sit exactly where they did', () => {
-  const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
-  const errorsFor = (extra) => validation.validate('resource', resource(extra)).errors;
-
-  const local = 'a'.repeat(254 - '@b.example'.length);
-  assert.deepEqual(errorsFor({ submitterEmail: `${local}@b.example` }), []);
-  assert.deepEqual(errorsFor({ submitterEmail: `a${local}@b.example` }), ['submitterEmail must be an email address']);
-
-  const url = (length) => `https://e.example/${'a'.repeat(length - 'https://e.example/'.length)}`;
-  assert.deepEqual(errorsFor({ image: url(2000) }), []);
-  assert.deepEqual(errorsFor({ image: url(2001) }), ['image must be an http(s) URL']);
-  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: url(2001) }] }), ['links[0].url must be an http(s) URL']);
-
-  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(80), url: 'https://e.example' }] }), []);
-  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(81), url: 'https://e.example' }] }), ['links[0].label is required (max 80 characters)']);
-  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: 'https://e.example', type: 'shop' }] }), ['links[0].type is invalid']);
-  assert.deepEqual(validation.validate('resource', resource({ links: [{ label: 'x', url: 'https://e.example', type: 'docs' }] })).data.links, [
-    { label: 'x', url: 'https://e.example', type: 'docs' },
-  ]);
-});
-
-test('validate: every photo is checked and reported in order, and only good ones are kept', () => {
-  const { errors } = validation.validate('build', {
-    title: 'T',
-    builder: 'B',
-    description: 'D',
-    submitterEmail: 'a@b.example',
-    photos: [{ data: 'not base64!' }, {}, { data: Buffer.from('GIF89a....').toString('base64') }],
-  });
-  assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
 });
 
 test('http: sendJson answers JSON and sendText the type it is given, never cached, with an exact length', () => {
@@ -176,7 +143,7 @@ test('github: requests carry the token and API version, and a failure names the 
     calls.push({ url, init });
     return answer();
   };
-  const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
+  const gh = createGitHubClient({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
   assert.deepEqual(Object.keys(gh).sort(), ['configured', 'countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
 
   assert.equal(await gh.countOpenSubmissions(), 0);
@@ -212,10 +179,10 @@ test('github: a request with a body sends it as JSON, and only a GET treats 404 
     if (url.endsWith('/git/ref/heads/main')) return json({ object: { sha: 'base-sha' } });
     return json({ message: 'Not Found' }, 404);
   };
-  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
+  const gh = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
   // Every probe is a GET answered 404, so the slug is free; creating the
   // branch is a POST answered 404, which must fail rather than read as null.
-  const error = await gh.openPullRequest('guide', { title: 'T' }, { discordConfigured: false }).catch((caught) => caught);
+  const error = await gh.openPullRequest('guide', { title: 'T' }, { title: 'T' }).catch((caught) => caught);
   assert.equal(error.name, 'GitHubError');
   assert.equal(error.status, 404);
   assert.match(error.message, /^GitHub POST \/repos\/o\/r\/git\/refs responded 404/);
@@ -230,11 +197,11 @@ test('github: only pull requests titled by this service count toward the review 
     listed = url;
     return json([{ title: 'Guide submission: A' }, { title: 'Build submission: B' }, { title: 'fix: typo' }, { title: 'Relay host offer submission: C' }, {}]);
   };
-  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'release/x', fetch, log: quietLog().log });
+  const gh = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'release/x', fetch, log: quietLog().log });
   assert.equal(await gh.countOpenSubmissions(), 2);
   assert.equal(listed, `${GITHUB_API}/repos/o/r/pulls?state=open&base=release%2Fx&per_page=100`);
 
-  const broken = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: async () => json({ message: 'nope' }), log: quietLog().log });
+  const broken = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: async () => json({ message: 'nope' }), log: quietLog().log });
   await assert.rejects(broken.countOpenSubmissions(), /could not list open pull requests/);
 });
 
@@ -366,12 +333,12 @@ test('oauth: the callback script opened on its own posts nothing and says why', 
 
 test('oauth: sign-in stays off until it is configured, and starts at GitHub when it is', () => {
   const url = new URL('http://localhost/api/auth');
-  const off = createOAuthHandlers({ siteOrigin: '', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo', fetch: noFetch, log: quietLog().log });
+  const off = createOAuthHandlers({ siteOrigin: '', clientId: 'id', clientSecret: 's', scope: 'public_repo', fetch: noFetch, log: quietLog().log });
   const res = fakeResponse();
   off.start({}, res, url);
   assert.equal(res.status, 503);
 
-  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo', fetch: noFetch, log: quietLog().log });
+  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', clientId: 'id', clientSecret: 's', scope: 'public_repo', fetch: noFetch, log: quietLog().log });
   const started = fakeResponse();
   on.start({}, started, url);
   assert.equal(started.status, 302);
