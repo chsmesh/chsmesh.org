@@ -63,7 +63,7 @@ Content is organized in `src/content/` with schema validation in `src/content.co
 ### Development Commands
 ```bash
 npm run dev        # Start localhost:4321 with hot reload
-npm test           # node --test — every suite under test/ (the test/build/ ones skip themselves)
+npm test           # node --test — every suite under test/ (the test/dist/ ones skip themselves)
 npm run test:site  # the site and security suites only (what the CI `site` job runs)
 npm run test:build # checks dist/ itself; run after `npm run build`
 npm run test:submissions   # services/submissions

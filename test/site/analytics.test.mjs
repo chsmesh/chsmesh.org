@@ -41,7 +41,7 @@ test('should load the tracker only on the live site', () => {
   assert.equal(shouldLoadAnalytics('chsmesh.org', { globalPrivacyControl: true }), false);
 });
 
-// test/build/analytics.test.mjs checks the built pages: no static tracker
+// test/dist/analytics.test.mjs checks the built pages: no static tracker
 // tag, and one id shared by a form's "open" and "submit" events.
 
 /**

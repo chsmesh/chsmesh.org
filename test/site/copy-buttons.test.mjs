@@ -1,5 +1,5 @@
 // The copy buttons on the mesh settings card (src/client/copyButtons.ts).
-// test/build/client-markup.test.mjs checks the card's built markup.
+// test/dist/client-markup.test.mjs checks the card's built markup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setUpCopyButtons } from '../../src/client/copyButtons.ts';

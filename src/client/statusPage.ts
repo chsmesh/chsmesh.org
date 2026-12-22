@@ -16,7 +16,7 @@ export const RENDERER_NAMES = ['stats', 'infrastructure', 'hourly', 'hops', 'gat
 
 /**
  * The `data-status` blocks status.astro always renders. setUpStatusPage
- * throws without one, and test/build/client-markup.test.mjs checks the built
+ * throws without one, and test/dist/client-markup.test.mjs checks the built
  * page has each.
  */
 export const STATUS_PARTS = [

@@ -46,7 +46,7 @@ test('should build a page for every fixture entry', { skip }, () => {
   for (const collection of ['meetups', 'builds']) {
     const slugs = fixtureSlugs(collection);
     assert.ok(slugs.length >= 2, `expected at least two ${collection} fixtures`);
-    // test/build/no-fixtures.test.mjs looks for this prefix in dist/.
+    // test/dist/no-fixtures.test.mjs looks for this prefix in dist/.
     for (const slug of slugs) assert.match(slug, /^fixture-/, `${collection} fixture ${slug} must be named fixture-*`);
     assert.deepEqual(builtSlugs(collection), slugs, `/${collection}/ pages`);
   }

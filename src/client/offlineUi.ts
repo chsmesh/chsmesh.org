@@ -22,7 +22,7 @@ import type { PageWindow } from './dom.ts';
 /**
  * The markup this script drives, all rendered `hidden`. Each fallback banner
  * holds one `[data-fallback="<kind>"]` text per SERVED_FALLBACKS kind.
- * test/build/client-markup.test.mjs checks the built pages carry them.
+ * test/dist/client-markup.test.mjs checks the built pages carry them.
  */
 export const OFFLINE_UI = {
   indicator: '[data-offline-indicator]',

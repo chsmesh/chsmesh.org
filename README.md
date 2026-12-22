@@ -229,7 +229,9 @@ src/
 services/
 ├── submissions/        # Form submissions and CMS sign-in (see docs/cms-and-submissions.md)
 └── status/             # Collector behind /status (see docs/status.md)
-test/                   # node:test suites: site/, security/, build/, submissions/, status/
+test/                   # node:test suites: site/, security/, submissions/, status/, and
+                        # dist/ and dist-fixtures/, which check the built site;
+                        # fixtures/ holds the meetups and builds CONTENT_FIXTURES=1 loads
 ```
 
 Two collections are defined and routed but currently hold no entries:
@@ -608,7 +610,9 @@ checking inbound links.
 separate jobs:
 
 - **`site`**: `npm ci`, `npm run test:site` (every `*.test.mjs` outside
-  `test/submissions/`, `test/status/`, `test/build/` and `test/build-fixtures/`), `npm run build`, `npm run test:build` (checks `dist/` itself:
+  `test/submissions/`, `test/status/`, `test/dist/` and
+  `test/dist-fixtures/`), `npm run build`, `npm run test:build` (the suites
+  in `test/dist/`, which check `dist/` itself:
   every guide and meetup page must point at a share image the build emitted,
   and the service worker must list the guides and only files that exist),
   `npm run test:fixtures` (builds again into `dist-fixtures/` with the test
@@ -621,7 +625,7 @@ separate jobs:
   (`npm run check:links`, see [Link checking](#link-checking)).
 - **`submissions`**: the service tests in `test/submissions/` on Node 22, the
   service's runtime version (`npm run test:submissions`). Locally, `npm test`
-  runs every suite, except that the ones under `test/build/` skip themselves
+  runs every suite, except that the ones under `test/dist/` skip themselves
   there; run them with `npm run build && npm run test:build`.
 - **`submissions-image`**: builds `services/submissions/Dockerfile` and checks
   that the container answers `/healthz`.
