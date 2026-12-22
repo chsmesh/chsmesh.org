@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
-const { setUpSubmissionForms } = await import('../../src/client/form/submissionForm.ts');
+const { setUpSubmissionForms, SUBMIT_TIMEOUT_MS } = await import('../../src/client/form/submissionForm.ts');
 const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, VERIFICATION_BLOCKED_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
 const { TURNSTILE_SRC } = await import('../../src/client/form/turnstileLoader.ts');
 
@@ -84,6 +84,10 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
     FormData: FakeFormData,
     HTMLFormElement: FakeElement,
     HTMLButtonElement: FakeElement,
+    AbortController,
+    // Looked up on each call, so a test's mocked timers are the ones used.
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (...args) => clearTimeout(...args),
     fetch: async (url, init) => {
       requests.push({ url, init, body: JSON.parse(init.body) });
       const answer = reply(requests.length);
@@ -197,4 +201,32 @@ test('a second press while sending is ignored', async (t) => {
   assert.equal(requests.length, 1);
   release(new Response('{}', { status: 201 }));
   await first;
+});
+
+test('a service that never answers times out with the retry message, and the form can be sent again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // A stalled connection: no response ever arrives, and the abort is ignored.
+  const { requests, error, button, submit, resets } = page(t, {
+    reply: (count) => (count === 1 ? new Promise(() => {}) : new Response('{}', { status: 201 })),
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  submit();
+  await settle();
+  const { signal } = requests[0].init;
+  assert.ok(signal, 'the request can be aborted');
+  assert.equal(button.getAttribute('aria-disabled'), 'true', 'still sending');
+
+  t.mock.timers.tick(SUBMIT_TIMEOUT_MS - 1);
+  await settle();
+  assert.equal(error.classList.contains('hidden'), true, 'not before the timeout');
+
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(signal.aborted, true, 'the request is aborted');
+  assert.match(error.textContent, new RegExp(`^${UNREACHABLE_MESSAGE.replace(/[.?]/g, '\\$&')}`));
+  assert.equal(button.getAttribute('aria-disabled'), null, 'the button is available again');
+  assert.equal(resets(), 0, 'what was typed is kept');
+
+  await submit();
+  assert.equal(requests.length, 2, 'a retry is sent');
 });
