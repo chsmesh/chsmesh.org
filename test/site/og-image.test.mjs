@@ -3,7 +3,9 @@
 // case the build never renders a meetup card, so one is rendered here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, cardText, renderShareCard, shareCardVersion } from '../../src/build/ogImage.ts';
+import { readFileSync } from 'node:fs';
+import { cardText, renderShareCard, shareCardVersion } from '../../src/build/ogImage.ts';
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from '../../src/utils/ogImageSize.ts';
 import { pngSize } from '../png.mjs';
 
 const cards = {
@@ -30,6 +32,12 @@ const cards = {
     details: [{ icon: 'pin', text: 'A very long venue name. '.repeat(20) }],
   },
 };
+
+// Layout.astro states this size for the default image too.
+test('should keep public/og-image.png at the share card size', () => {
+  const png = readFileSync(new URL('../../public/og-image.png', import.meta.url));
+  assert.deepEqual(pngSize(png), { width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT });
+});
 
 for (const [name, card] of Object.entries(cards)) {
   test(`should render the ${name} card as a ${OG_IMAGE_WIDTH}x${OG_IMAGE_HEIGHT} PNG`, async () => {

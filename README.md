@@ -295,6 +295,8 @@ Edge cases:
 - **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
   stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
   `Layout.astro` can link an icon without loading the renderer.
+  `ogImageSize.ts` (the share card size) does the same for
+  `src/build/ogImage.ts`.
   `test/site/offline.test.mjs` fails if `Layout.astro` imports `appIcons` or
   `ogImage`.
 
