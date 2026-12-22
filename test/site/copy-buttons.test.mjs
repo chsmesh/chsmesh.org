@@ -18,8 +18,27 @@ function fakeCard(dataset) {
   return { button, status, document: { querySelectorAll: () => [button] } };
 }
 
-/** A window with `clipboard`, whose timers go into `timers`. */
-const fakeWindow = (document, clipboard, timers = []) => ({ document, navigator: { clipboard }, setTimeout: (callback) => timers.push(callback) });
+/** A window with `clipboard`, whose pending timers go into `timers` (cleared ones are removed). */
+function fakeWindow(document, clipboard, timers = []) {
+  const ids = new Map();
+  let next = 0;
+  return {
+    document,
+    navigator: { clipboard },
+    setTimeout: (callback) => {
+      next += 1;
+      ids.set(next, callback);
+      timers.push(callback);
+      return next;
+    },
+    clearTimeout: (id) => {
+      const callback = ids.get(id);
+      if (!callback) return;
+      ids.delete(id);
+      timers.splice(timers.indexOf(callback), 1);
+    },
+  };
+}
 
 test('should leave the buttons hidden where the browser cannot copy', () => {
   const { button, document } = fakeCard({ copy: 'AQ==' });
@@ -41,6 +60,21 @@ test('should copy the value, say so, then put the label back', async () => {
   assert.equal(button.textContent, 'Copied');
   assert.equal(status.textContent, 'Copied');
 
+  timers[0]();
+  assert.equal(button.textContent, 'Copy key');
+  assert.equal(status.textContent, '');
+});
+
+test('should give a repeated click the full "Copied" time', async () => {
+  const { button, status, document } = fakeCard({ copy: 'AQ==', copiedLabel: 'Copied' });
+  const timers = [];
+  setUpCopyButtons({ win: fakeWindow(document, { writeText: async () => {} }, timers) });
+
+  await button.click();
+  await button.click();
+  // The first click's restore was cancelled, so only the second one is left.
+  assert.equal(timers.length, 1);
+  assert.equal(button.textContent, 'Copied');
   timers[0]();
   assert.equal(button.textContent, 'Copy key');
   assert.equal(status.textContent, '');
