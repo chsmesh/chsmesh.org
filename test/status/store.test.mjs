@@ -1,25 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { decodeServiceEnvelope, PORTNUM } from '../../services/status/mesh.mjs';
+import { PORTNUM } from '../../services/status/mesh.mjs';
 import { createStore, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreTimes } from '../../services/status/store.mjs';
 import { parseTopic } from '../../services/status/sanitize.mjs';
+import { ROOT, clockAt, env, topic } from './helpers.mjs';
 
-const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
-const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
-const ROOT = 'msh/US/SC/LoCo';
-const topic = (channel, gw = '!3d506c26') => `${ROOT}/2/e/${channel}/${gw}`;
 const INFRA = [
   { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown' },
   { id: '!fb5105a5', name: 'LoCoMT-MtP1', area: 'Mount Pleasant' },
 ];
 
-function clockAt(iso) {
-  let t = Date.parse(iso);
-  const now = () => t;
-  now.advance = (ms) => (t += ms);
-  return now;
-}
 
 test('topics outside the LoCo root or not packet uploads are ignored', () => {
   assert.deepEqual(parseTopic(`${ROOT}/2/e/LongFast/!abcd1234`, ROOT), { kind: 'packet', channel: 'LongFast', gateway: '!abcd1234' });

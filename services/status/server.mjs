@@ -7,6 +7,11 @@
 //   GET /api/status/summary   public JSON snapshot (see summary.mjs buildSnapshot())
 //   GET /healthz              liveness and MQTT connection state
 //
+// It also owns the service's I/O around the pure store: the settings
+// (readConfig), the site lists, the saved-state file (createPersistence:
+// atomic writes, restored on start, saved every few minutes and on shutdown),
+// MQTT dispatch and HTTP.
+//
 // nginx proxies `location ^~ /api/status/` here. Runtime: Node 22+, no
 // dependencies. See docs/status.md.
 
@@ -44,9 +49,7 @@ import { MINUTE } from './time.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SAVE_EVERY_MS = 5 * MINUTE;
 const SNAPSHOT_TTL_MS = 15_000;
-const OVERSIZE_LOG_EVERY_MS = MINUTE;
-const STORE_ERROR_LOG_EVERY_MS = MINUTE;
-const REQUEST_ERROR_LOG_EVERY_MS = MINUTE;
+const LOG_THROTTLE_MS = MINUTE; // a repeated warning or error is logged at most this often
 const SHUTDOWN_GRACE_MS = 3000; // exit anyway if open connections keep the server from closing
 
 /** @param {unknown} err */
@@ -426,7 +429,7 @@ export function createStoreErrorLogger(now, log) {
   return createThrottledLogger({
     log: (line) => log.error(line),
     now,
-    intervalMs: STORE_ERROR_LOG_EVERY_MS,
+    intervalMs: LOG_THROTTLE_MS,
     format: (count, /** @type {unknown} */ err, /** @type {string} */ topic) => `Could not record ${count} message(s); the latest, on ${topic}: ${errorStack(err)}`,
   });
 }
@@ -444,7 +447,7 @@ export function createOversizeLogger(maxPacketBytes, now, log) {
   return createThrottledLogger({
     log: (line) => log.warn(line),
     now,
-    intervalMs: OVERSIZE_LOG_EVERY_MS,
+    intervalMs: LOG_THROTTLE_MS,
     format: (count, /** @type {number} */ bytes) => `MQTT: skipped ${count} packet(s) over STATUS_MQTT_MAX_PACKET_BYTES (${maxPacketBytes}); the latest declared ${bytes} bytes.`,
   });
 }
@@ -472,11 +475,11 @@ function watchSubscriber(mqtt, { config, now, log, onMessage }) {
  * @param {Pick<Console, 'error'>} log
  * @returns {(err: unknown, target: string) => void}
  */
-function createRequestErrorLogger(now, log) {
+export function createRequestErrorLogger(now, log) {
   return createThrottledLogger({
     log: (line) => log.error(line),
     now,
-    intervalMs: REQUEST_ERROR_LOG_EVERY_MS,
+    intervalMs: LOG_THROTTLE_MS,
     format: (count, /** @type {unknown} */ err, /** @type {string} */ target) => `Could not answer ${count} request(s); the latest, for ${target}: ${errorStack(err)}`,
   });
 }
@@ -602,15 +605,30 @@ export function createService(config = readConfig(), deps = {}) {
     saveState();
   }
 
+  /** @type {Promise<http.Server> | null} the first start() call's promise */
+  let starting = null;
+
   /**
    * Load saved state, connect to the broker and listen on `port`. Rejects,
    * with the broker connection and housekeeping stopped again, when the port
-   * cannot be bound (in use, or not allowed).
+   * cannot be bound (in use, or not allowed). Runs once: a later call returns
+   * the first call's promise and does nothing else, so it neither reloads
+   * the saved state over live state nor starts a second housekeeping timer.
    * @param {number} [port]
    * @param {string} [host]
    * @returns {Promise<http.Server>}
    */
   function start(port = config.port, host) {
+    starting ??= listen(port, host);
+    return starting;
+  }
+
+  /**
+   * @param {number} port
+   * @param {string | undefined} host
+   * @returns {Promise<http.Server>}
+   */
+  function listen(port, host) {
     loadState();
     mqtt?.start();
     housekeeping = setInterval(housekeep, SAVE_EVERY_MS);
@@ -644,7 +662,7 @@ export function createService(config = readConfig(), deps = {}) {
     });
   }
 
-  return { server, store, mqtt, start, shutdown, loadState, saveState, saveStateSync };
+  return { server, store, mqtt, start, shutdown, saveState, saveStateSync };
 }
 
 // Only when run as `node server.mjs`, not when a test imports this file.

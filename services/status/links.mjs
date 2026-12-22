@@ -106,6 +106,7 @@ export function oneHopEvidence(link, t, { upMs, activeMs }) {
  */
 export function pickRelay(candidates, evidenceOf = null) {
   const [only] = candidates;
+  // `only !== undefined` only satisfies the type checker: the length is 1.
   if (candidates.length === 1 && only !== undefined) return only;
   if (candidates.length > 1 && evidenceOf) {
     /** @type {[string, Evidence][]} */

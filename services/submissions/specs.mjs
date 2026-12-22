@@ -3,7 +3,6 @@
 // forwarded (contact kinds), and the honeypot trap field. Data only; validate.mjs applies the specs.
 
 import { SITE_TIME_ZONE } from './time-zone.mjs';
-import { isPlainObject } from './util.mjs';
 
 // ---------------------------------------------------------------------------
 // Field specs. Each kind lists the fields the public form sends; anything not
@@ -29,12 +28,15 @@ import { isPlainObject } from './util.mjs';
 /**
  * What a content kind's form may send: its entries go to `collection` and
  * open a pull request. `maxBodyBytes` overrides the request body cap.
+ * `reviewChecklist` adds this kind's items to the pull request's review
+ * checklist, after the ones every kind gets.
  * @typedef {object} ContentKindSpec
  * @property {string} label
  * @property {string} collection
  * @property {undefined} [contactOnly]
  * @property {number} [maxBodyBytes]
  * @property {Record<string, FieldSpec>} fields
+ * @property {string[]} [reviewChecklist]
  */
 
 /**
@@ -125,6 +127,7 @@ export const SPECS = {
       maxAttendees: number(1, 100000, { integer: true }),
       submitterEmail: { type: 'email', required: true },
     },
+    reviewChecklist: [`Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`],
   },
   resource: {
     label: 'Resource',
@@ -163,6 +166,12 @@ export const SPECS = {
       mapLink: { type: 'url' },
       submitterEmail: { type: 'email', required: true },
     },
+    reviewChecklist: [
+      "Photos are the submitter's own and show the build",
+      'No photo gives away a private address: house numbers, street signs, licence plates, a recognisable view of a home',
+      'Nobody identifiable appears who has not plainly agreed to',
+      'The area, if given, is a neighborhood and not an address',
+    ],
   },
   // An offer to host a relay node, from the form on /relay-sites/. Contact
   // only: it describes a private person's or organisation's property, so it
@@ -240,10 +249,10 @@ export const HONEYPOT_FIELD = 'extra_details';
 
 /**
  * True when the payload filled the trap field.
- * @param {unknown} payload
+ * @param {Record<string, unknown>} payload
  * @returns {boolean}
  */
 export function trippedHoneypot(payload) {
-  const value = isPlainObject(payload) ? payload[HONEYPOT_FIELD] : undefined;
+  const value = payload[HONEYPOT_FIELD];
   return typeof value === 'string' && value.trim() !== '';
 }

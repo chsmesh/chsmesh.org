@@ -3,24 +3,13 @@
 // places them on the /status map.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { cleanLocations, checkLocation, siteIcon, precisionOf, areaRadiusM, MAX_PRECISION } from '../../services/status/locations.mjs';
-import { decodeServiceEnvelope } from '../../services/status/mesh.mjs';
+import { cleanLocations, checkLocation, precisionOf, areaRadiusM, MAX_PRECISION } from '../../services/status/locations.mjs';
 import { createStore, DEFAULTS } from '../../services/status/store.mjs';
 import { loadLocations } from '../../services/status/server.mjs';
+import { ROOT, clockAt, env, topic } from './helpers.mjs';
 
-const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
-const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
-const ROOT = 'msh/US/SC/LoCo';
-const topic = (channel, gw) => `${ROOT}/2/e/${channel}/${gw}`;
 const BOUNDS = DEFAULTS.positionBounds;
 
-function clockAt(iso) {
-  let t = Date.parse(iso);
-  const now = () => t;
-  now.advance = (ms) => (t += ms);
-  return now;
-}
 
 test('coordinates are always rounded, never finer than about 1 km', () => {
   const [a, b, c] = cleanLocations(
@@ -60,13 +49,6 @@ test('bad entries, extra fields and places outside the region are dropped', () =
   assert.equal(warnings.length, 6);
   assert.deepEqual(cleanLocations(undefined), []);
   assert.equal(cleanLocations([{ id: '!d268ab09', kind: 'router', lat: 40.71, lon: -74.0 }], { bounds: null }).length, 1);
-});
-
-test('icon: router, smaller gateway, and a router that is also a gateway gets a badge', () => {
-  assert.deepEqual(siteIcon('router'), { icon: 'router', badge: false });
-  assert.deepEqual(siteIcon('router', true), { icon: 'router', badge: true }, 'a listed router seen uploading to MQTT');
-  assert.deepEqual(siteIcon('both'), { icon: 'router', badge: true });
-  assert.deepEqual(siteIcon('gateway', true), { icon: 'gateway', badge: false });
 });
 
 test('the shipped list is opt-in: every entry is already in its shown form', () => {

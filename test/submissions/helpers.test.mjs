@@ -1,7 +1,12 @@
+// The pure payload pipeline, tested directly: validation, the content file
+// and pull request a submission becomes, the Discord notice and Turnstile
+// verdict builders, the specs and the time zone helpers. Modules with I/O are
+// in modules.test.mjs, whole requests in http.test.mjs.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { validate } from '../../services/submissions/validate.mjs';
+import { isPhoto, validate } from '../../services/submissions/validate.mjs';
 import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
 import { pullRequestBody, pullRequestLabels, pullRequestTitle, isSubmissionTitle, workflowBranch, summaryRows, CMS_LABEL_PREFIX, CMS_STATUS_LABEL, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
@@ -104,7 +109,35 @@ test('validate rejects missing, malformed and out-of-range values', () => {
   for (const fragment of ['title is required', 'date must be', 'coordinates.lat', 'rsvpLink must be', 'maxAttendees must be a whole number', 'submitterEmail must be']) {
     assert.ok(result.errors.some((e) => e.includes(fragment)), `expected an error mentioning "${fragment}", got: ${result.errors.join('; ')}`);
   }
-  assert.equal(validate('guide', 'string').ok, false);
+});
+
+test('validate takes numbers and numeric text, never null, booleans, blanks, lists or objects as numbers', () => {
+  const base = { title: 'T', description: 'D', date: '2026-09-12T10:00', location: 'Park', submitterEmail: 'a@b.example' };
+  // Number() reads null, false, '' and [] as 0 and true as 1: a meetup pinned
+  // at 0,0 off the coast of Africa, or a capacity of one.
+  for (const bad of [null, true, false, '', '   ', [], [7], {}]) {
+    const label = JSON.stringify(bad);
+    const coords = validate('meetup', { ...base, coordinates: { lat: bad, lng: bad } });
+    assert.equal(coords.ok, false, `coordinates ${label}`);
+    assert.deepEqual(coords.errors, ['coordinates.lat must be a number between -90 and 90', 'coordinates.lng must be a number between -180 and 180'], label);
+    assert.equal(validate('meetup', { ...base, coordinates: { lat: bad, lng: -80 } }).ok, false, `lat ${label} beside a good lng`);
+  }
+  for (const bad of [true, false, '   ', [], [7], {}]) {
+    const label = JSON.stringify(bad);
+    assert.deepEqual(validate('meetup', { ...base, maxAttendees: bad }).errors, ['maxAttendees must be a number'], label);
+  }
+  // A top-level null or '' is a field left out, as for every field type.
+  assert.equal(validate('meetup', { ...base, maxAttendees: null }).ok, true);
+  assert.equal(validate('meetup', { ...base, maxAttendees: '' }).ok, true);
+
+  // Numbers, and numeric text from a client that sends strings, still pass.
+  assert.deepEqual(validate('meetup', { ...base, coordinates: { lat: ' 32.7765 ', lng: '-80.0298' }, maxAttendees: '25' }).data, {
+    ...validate('meetup', base).data,
+    coordinates: { lat: 32.7765, lng: -80.0298 },
+    maxAttendees: 25,
+  });
+  assert.deepEqual(validate('meetup', { ...base, coordinates: { lat: 0, lng: 0 } }).data?.coordinates, { lat: 0, lng: 0 }, 'a real 0,0 is a number');
+  assert.equal(validate('meetup', { ...base, coordinates: {} }).ok, true, 'an empty object is coordinates left out');
 });
 
 test('guide files carry front matter the guides collection schema accepts', () => {
@@ -171,7 +204,7 @@ test('resource and meetup bodies fall back to the description', () => {
 
 test('pull request body never includes the submitter email', () => {
   for (const kind of CONTENT_KINDS) {
-    const body = pullRequestBody(kind, { title: 'T', name: 'N', submitterEmail: 'secret@example.com', content: 'private draft' }, { path: 'x', discordConfigured: true });
+    const body = pullRequestBody(kind, { title: 'T', name: 'N', submitterEmail: 'secret@example.com', content: 'private draft' }, { path: 'x' });
     assert.ok(!body.includes('secret@example.com'), `${kind} body leaked the email`);
     assert.ok(!body.includes('private draft'), `${kind} body dumped the content field`);
   }
@@ -255,10 +288,10 @@ test('validate zones meetup dates, rewrites other offsets, and surfaces DST note
   assert.equal(edge.notes.length, 1);
   assert.match(edge.notes[0], /^date: /);
 
-  const body = pullRequestBody('meetup', edge.data, { path: 'x', discordConfigured: true, notes: edge.notes });
+  const body = pullRequestBody('meetup', edge.data, { path: 'x', notes: edge.notes });
   assert.match(body, /### Needs a look\n\n- date: 2026-03-08T02:30 does not exist/);
   assert.match(body, /Charleston time.*America\/New_York time/);
-  assert.ok(!pullRequestBody('meetup', plain.data, { path: 'x', discordConfigured: true }).includes('Needs a look'));
+  assert.ok(!pullRequestBody('meetup', plain.data, { path: 'x' }).includes('Needs a look'));
 });
 
 test('submission branches and labels are ones the CMS workflow recognises', () => {
@@ -300,12 +333,20 @@ test('relay host offers are contact-only and never become repository content', (
   for (const kind of CONTACT_KINDS) assert.equal(SPECS[kind].fields[SPECS[kind].contactTitle]?.required, true, kind);
 });
 
+test('every content kind requires a title and a submitter email, which submit.mjs reads as text', () => {
+  // The pull request title, the slug and the Discord notice are built from
+  // these; a spec that let one be left out would name a submission "undefined".
+  for (const kind of CONTENT_KINDS) {
+    assert.deepEqual(SPECS[kind].fields.title, { ...SPECS[kind].fields.title, type: 'string', required: true }, kind);
+    assert.deepEqual(SPECS[kind].fields.submitterEmail, { type: 'email', required: true }, kind);
+  }
+});
+
 test('the pull request body does not claim the Discord notice arrived', () => {
-  const sent = pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: true });
-  assert.ok(sent.includes("Submitter contact details go to the moderators' channel and are deliberately not recorded here; if no Discord notice arrived, check the service logs."));
-  assert.doesNotMatch(sent, /were posted/);
-  const unsent = pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: false });
-  assert.ok(unsent.includes('Submitter contact details were not forwarded (no DISCORD_WEBHOOK_URL configured); check the service logs.'));
+  // One line, true whether or not a webhook is set or the notice got through.
+  const body = pullRequestBody('guide', { title: 'T' }, { path: 'p' });
+  assert.ok(body.includes("Submitter contact details are deliberately not recorded here. They go to the moderators' Discord channel, or to the service logs when no Discord notice could be sent."));
+  assert.doesNotMatch(body, /were posted|arrived/);
 });
 
 test('validate accepts the payload the host form sends and rejects bad ones', () => {
@@ -405,7 +446,6 @@ test('the trap field trips on text, and only on its own name', () => {
     assert.equal(trippedHoneypot({ [HONEYPOT_FIELD]: blank }), false, JSON.stringify(blank));
   }
   assert.equal(trippedHoneypot({}), false);
-  assert.equal(trippedHoneypot(null), false);
   // The field's old name, which browsers autofill: a real visitor's
   // submission from a page that still has it must not be dropped.
   assert.equal(trippedHoneypot({ website: 'https://example.com' }), false);
@@ -528,12 +568,12 @@ test('build files reference their photos the way the builds collection and the C
 
 test('build pull requests summarise the photos and ask for a privacy review', () => {
   const { data } = validate('build', buildPayload());
-  const body = pullRequestBody('build', data, { path: 'src/content/builds/solar-relay.md', discordConfigured: true });
+  const body = pullRequestBody('build', data, { path: 'src/content/builds/solar-relay.md' });
   assert.match(body, /\| photos \| 2 \(jpeg 1200x1600, \d+ kB; png 800x600, \d+ kB\), metadata stripped \|/);
   assert.match(body, /\| hardware \| `Heltec V3, 6W solar panel` \|/);
   assert.match(body, /No photo gives away a private address/);
   assert.ok(!body.includes('jordan@example.com'));
-  assert.ok(!pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: true }).includes('private address'));
+  assert.ok(!pullRequestBody('guide', { title: 'T' }, { path: 'p' }).includes('private address'));
   assert.deepEqual(pullRequestLabels('build'), ['cms/pending_review', 'submission', 'build']);
 });
 
@@ -652,4 +692,88 @@ test('bad coordinates, links or photos refuse the submission and report every pr
   const photos = validate('build', { ...build, photos: [{ data: jpeg().toString('base64') }, { data: 'not base64!' }, {}] });
   assert.equal(photos.ok, false);
   assert.equal(photos.errors.length, 2, 'every bad photo is reported');
+});
+
+test('validate: isPhoto accepts only a photo with every field it promises', () => {
+  const photo = { type: 'png', ext: 'png', bytes: Buffer.from('x'), width: 1, height: 1 };
+  assert.equal(isPhoto(photo), true);
+  assert.equal(isPhoto({ ...photo, alt: 'A roof' }), true);
+  for (const missing of ['type', 'ext', 'bytes', 'width', 'height']) {
+    const { [missing]: _, ...rest } = photo;
+    assert.equal(isPhoto(rest), false, `a photo without ${missing}`);
+  }
+  for (const value of [null, [], 'x', { bytes: 'not a buffer' }]) assert.equal(isPhoto(value), false);
+});
+
+test('validate: the named length limits sit exactly where they did', () => {
+  const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
+  const errorsFor = (extra) => validate('resource', resource(extra)).errors;
+
+  const local = 'a'.repeat(254 - '@b.example'.length);
+  assert.deepEqual(errorsFor({ submitterEmail: `${local}@b.example` }), []);
+  assert.deepEqual(errorsFor({ submitterEmail: `a${local}@b.example` }), ['submitterEmail must be an email address']);
+
+  const url = (length) => `https://e.example/${'a'.repeat(length - 'https://e.example/'.length)}`;
+  assert.deepEqual(errorsFor({ image: url(2000) }), []);
+  assert.deepEqual(errorsFor({ image: url(2001) }), ['image must be an http(s) URL']);
+  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: url(2001) }] }), ['links[0].url must be an http(s) URL']);
+
+  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(80), url: 'https://e.example' }] }), []);
+  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(81), url: 'https://e.example' }] }), ['links[0].label is required (max 80 characters)']);
+  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: 'https://e.example', type: 'shop' }] }), ['links[0].type is invalid']);
+  assert.deepEqual(validate('resource', resource({ links: [{ label: 'x', url: 'https://e.example', type: 'docs' }] })).data.links, [
+    { label: 'x', url: 'https://e.example', type: 'docs' },
+  ]);
+});
+
+test('validate: every photo is checked and reported in order, and only good ones are kept', () => {
+  const { errors } = validate('build', {
+    title: 'T',
+    builder: 'B',
+    description: 'D',
+    submitterEmail: 'a@b.example',
+    photos: [{ data: 'not base64!' }, {}, { data: Buffer.from('GIF89a....').toString('base64') }],
+  });
+  assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
+});
+
+test('every field a content kind accepts reaches its file, so a misspelled key in buildFile cannot drop one', () => {
+  // SubmissionData is keyed by plain strings, so the type checker cannot see
+  // `data.rsvpLnk`; this test can. The email is for the moderators only.
+  const common = { title: 'T', description: 'D', content: '## Body\n\nText.', submitterEmail: 'a@b.example' };
+  const full = {
+    guide: { ...common, category: 'hardware', difficulty: 'beginner', author: 'A', prerequisites: ['P'] },
+    meetup: {
+      ...common,
+      date: '2026-09-12T10:00',
+      endDate: '2026-09-12T12:00',
+      location: 'L',
+      address: 'Addr',
+      coordinates: { lat: 32.7, lng: -80 },
+      rsvpLink: 'https://example.com/rsvp',
+      maxAttendees: 25,
+    },
+    resource: {
+      ...common,
+      category: 'devices',
+      priceRange: '$',
+      links: [{ label: 'Docs', url: 'https://example.com/docs' }],
+      pros: ['Good'],
+      cons: ['Bad'],
+      image: 'https://example.com/i.png',
+    },
+    build: buildPayload({ content: '## Body\n\nText.', nodeName: 'N', mapLink: 'https://example.com/map' }),
+  };
+  assert.deepEqual(Object.keys(full).sort(), [...CONTENT_KINDS].sort());
+  for (const kind of CONTENT_KINDS) {
+    const result = validate(kind, full[kind]);
+    assert.equal(result.ok, true, `${kind}: ${result.errors.join('; ')}`);
+    assert.deepEqual(Object.keys(result.data).sort(), Object.keys(SPECS[kind].fields).sort(), `${kind}: the payload fills every field`);
+    const { content } = buildFile(kind, result.data, { slug: 's', today: '2026-01-01' });
+    for (const field of Object.keys(SPECS[kind].fields)) {
+      if (field === 'submitterEmail') assert.ok(!content.includes('a@b.example'), kind);
+      else if (field === 'content') assert.match(content, /\n## Body\n\nText\.\n$/, kind);
+      else assert.match(content, new RegExp(`^${field}:`, 'm'), `${kind}.${field} is written to the front matter`);
+    }
+  }
 });

@@ -6,7 +6,7 @@
 
 import crypto from 'node:crypto';
 import { sendJson, sendText, UPSTREAM_TIMEOUT_MS } from './http.mjs';
-import { errorMessage, isPlainObject } from './util.mjs';
+import { errorMessage, isPlainObject, siteHostname } from './util.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 
@@ -70,25 +70,27 @@ export function parseCookies(header = '') {
   return cookies;
 }
 
-/** @param {unknown} value */
-const attr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+/**
+ * Text made safe for an HTML attribute value or body text: escapes &, " and <.
+ * @param {unknown} value
+ */
+const escapeHtml = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /**
  * The /api/auth route handlers. The settings are readConfig()'s. A failed
  * token exchange is logged (never the code or a token) as well as shown in
  * the sign-in window.
  *
- * @param {{ siteOrigin: string, oauthClientId: string, oauthClientSecret: string, oauthScope: string,
+ * @param {{ siteOrigin: string, clientId: string, clientSecret: string, scope: string,
  *   fetch: typeof globalThis.fetch, log: Pick<Console, 'warn' | 'error'> }} options
  */
-export function createOAuthHandlers({ siteOrigin, oauthClientId, oauthClientSecret, oauthScope, fetch, log }) {
+export function createOAuthHandlers({ siteOrigin, clientId, clientSecret, scope, fetch, log }) {
   // `Secure` cookies are dropped by browsers over plain http, which would break
   // the OAuth state check when testing against http://localhost.
   const cookieSecure = siteOrigin.startsWith('https://') ? '; Secure' : '';
   const redirectUri = `${siteOrigin}/api/auth/callback`;
-  // Read once: server.mjs refuses to start with a SITE_ORIGIN that does not parse.
-  const expectedHost = siteOrigin ? new URL(siteOrigin).hostname : '';
-  const ready = () => Boolean(siteOrigin && oauthClientId && oauthClientSecret);
+  const expectedHost = siteHostname(siteOrigin);
+  const ready = () => Boolean(siteOrigin && clientId && clientSecret);
 
   /**
    * @param {IncomingMessage} _req
@@ -110,9 +112,9 @@ export function createOAuthHandlers({ siteOrigin, oauthClientId, oauthClientSecr
 
     const state = crypto.randomBytes(16).toString('hex');
     const authorize = new URL(GITHUB_AUTHORIZE_URL);
-    authorize.searchParams.set('client_id', oauthClientId);
+    authorize.searchParams.set('client_id', clientId);
     // The scope is ours to choose, never the caller's: the CMS needs exactly this.
-    authorize.searchParams.set('scope', oauthScope);
+    authorize.searchParams.set('scope', scope);
     authorize.searchParams.set('state', state);
     authorize.searchParams.set('redirect_uri', redirectUri);
 
@@ -135,7 +137,7 @@ export function createOAuthHandlers({ siteOrigin, oauthClientId, oauthClientSecr
       const tokenRes = await fetch(GITHUB_TOKEN_URL, {
         method: 'POST',
         headers: { accept: 'application/json', 'content-type': 'application/json' },
-        body: JSON.stringify({ client_id: oauthClientId, client_secret: oauthClientSecret, code, redirect_uri: redirectUri }),
+        body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       // GitHub answers 200 with a JSON object: access_token on success,
@@ -179,8 +181,8 @@ export function createOAuthHandlers({ siteOrigin, oauthClientId, oauthClientSecr
 
     const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Signing in to CHS Mesh CMS</title></head>
-<body><p>${status === 'success' ? 'Signed in. This window will close.' : `Sign-in failed: ${attr(payload.error)}`}</p>
-<script src="/api/auth/callback.js" data-origin="${attr(siteOrigin)}" data-provider="${provider}" data-status="${status}" data-payload="${attr(JSON.stringify(payload))}"></script>
+<body><p>${status === 'success' ? 'Signed in. This window will close.' : `Sign-in failed: ${escapeHtml(payload.error)}`}</p>
+<script src="/api/auth/callback.js" data-origin="${escapeHtml(siteOrigin)}" data-provider="${provider}" data-status="${status}" data-payload="${escapeHtml(JSON.stringify(payload))}"></script>
 </body></html>`;
     sendText(res, 200, html, 'text/html; charset=utf-8', { 'set-cookie': clearCookie, 'referrer-policy': 'no-referrer' });
   }

@@ -253,6 +253,7 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
       let split;
       try {
         const [only] = chunks;
+        // `&& only` only satisfies the type checker: with one chunk it is set.
         split = splitPackets(chunks.length === 1 && only ? only : Buffer.concat(chunks, pending), maxPacketBytes);
       } catch (err) {
         chunks = [];
@@ -518,10 +519,8 @@ export class MqttSubscriber extends EventEmitter {
    * @param {string} reason
    */
   #teardown(reason) {
-    for (const t of this.#timers) {
-      clearInterval(t);
-      clearTimeout(t);
-    }
+    // In Node clearTimeout cancels an interval too (the ping timer).
+    for (const t of this.#timers) clearTimeout(t);
     this.#timers = [];
     const wasConnected = this.connected;
     this.connected = false;

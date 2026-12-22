@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeImage } from '../../services/submissions/images.mjs';
+import { ImageError, sanitizeImage } from '../../services/submissions/images.mjs';
 import { SECRETS, jpeg, png, webp } from './fixtures.mjs';
 
 const leaks = (bytes) => SECRETS.filter((secret) => bytes.includes(secret));
@@ -55,7 +55,10 @@ test('WebP: EXIF and XMP chunks are removed and their header flags cleared', () 
 });
 
 test('anything that is not a whole still JPEG, PNG or WebP is refused', () => {
-  const refused = (bytes, pattern) => assert.throws(() => sanitizeImage(bytes), pattern);
+  // Every refusal is an ImageError: validate.mjs shows only those to the
+  // visitor and lets anything else reach the logged 500 as a bug.
+  const refused = (bytes, pattern) =>
+    assert.throws(() => sanitizeImage(bytes), (error) => error instanceof ImageError && pattern.test(error.message));
   refused(Buffer.from('GIF89a' + 'x'.repeat(40), 'latin1'), /must be a JPEG, PNG or WebP/);
   refused(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'), /must be a JPEG, PNG or WebP/);
   refused(Buffer.alloc(0), /must be a JPEG, PNG or WebP/);
@@ -66,6 +69,7 @@ test('anything that is not a whole still JPEG, PNG or WebP is refused', () => {
       try {
         result = sanitizeImage(whole.subarray(0, length));
       } catch (error) {
+        assert.ok(error instanceof ImageError, `length ${length}: ${error}`);
         assert.match(error.message, /is not a complete|must be a JPEG/, `length ${length}: ${error.message}`);
         continue;
       }

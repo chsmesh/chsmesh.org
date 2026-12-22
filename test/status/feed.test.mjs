@@ -2,20 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../services/status/store.mjs';
 import { subscribePacket, topicMatches, isValidTopicFilter, splitPackets } from '../../services/status/mqtt.mjs';
+import { ROOT, clockAt } from './helpers.mjs';
 
-const ROOT = 'msh/US/SC/LoCo';
 const INFRA = [
   { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown' },
   { id: '!f196051c', name: 'LoWatt 5900', area: 'West Ashley' },
 ];
 const FEED = (member, kind) => `locomesh/feed/${member}/${kind}`;
 
-function clockAt(iso) {
-  let t = Date.parse(iso);
-  const now = () => t;
-  now.advance = (ms) => (t += ms);
-  return now;
-}
 
 const TS = (iso) => Date.parse(iso) / 1000;
 const NOON = TS('2026-11-28T12:00:00Z');
@@ -78,6 +72,27 @@ test('feeder nodedb last_heard credits infrastructure, skipping via_mqtt, future
   assert.equal(site(s, '!f196051c').lastHeard, '2026-11-28T10:00:00.000Z');
   assert.equal(site(s, '!f196051c').status, 'up');
   assert.equal(site(s, '!e20c4c89').status, 'unseen');
+});
+
+test('an empty or malformed nodedb report is ignored and does not count as feeder activity', () => {
+  const now = clockAt('2026-11-28T12:00:00Z');
+  const store = createStore({ infrastructure: INFRA, root: ROOT, now });
+  const nodedb = (msg) => store.ingestFeed(FEED('b', 'nodedb'), msg);
+  assert.deepEqual(nodedb({}), { ignored: true, reason: 'no node list' });
+  assert.deepEqual(nodedb({ nodes: 'x' }), { ignored: true, reason: 'no node list' });
+  assert.deepEqual(nodedb({ nodes: [] }), { ignored: true, reason: 'no usable entry' });
+  assert.deepEqual(nodedb({ nodes: [null, { id: 'bogus', last_heard: NOON }, { id: '!f196051c', last_heard: NOON, via_mqtt: true }, { id: '!f196051c' }] }), {
+    ignored: true,
+    reason: 'no usable entry',
+  });
+  assert.doesNotMatch(store.snapshot().scope, /feeders/);
+  assert.equal(store.serialize().lastFeedAt, null);
+
+  // A usable report counts as activity even when it credits no site, as an
+  // rx report from a node that is not a site does.
+  assert.deepEqual(nodedb({ nodes: [{ id: '!aaaaaaaa', last_heard: NOON }] }), { credited: [] });
+  assert.match(store.snapshot().scope, /feeders/);
+  assert.equal(store.serialize().lastFeedAt, now());
 });
 
 test('gateway evidence newer than the feeder wins the label; feeder state survives a restart', () => {

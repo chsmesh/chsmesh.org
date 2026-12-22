@@ -22,8 +22,7 @@ import { RequestBodyError, clientIp, readJson, sendJson } from './http.mjs';
  */
 
 /**
- * The body of every refusal: `error` in one line, and for a 400 the fields
- * to fix (see badRequest()).
+ * The body of every refusal; badRequestBody() says what a 400's holds.
  * @typedef {{ ok: false, error: string, errors?: string[] }} ErrorBody
  */
 
@@ -42,6 +41,7 @@ const MAX_OPEN_SUBMISSIONS = 25;
 
 const UNAVAILABLE = 'submissions are temporarily unavailable';
 const VERIFICATION_UNAVAILABLE = 'could not reach the verification service, please try again later';
+const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
  * The body of every 400: `error` says in one line what is wrong, and
@@ -52,8 +52,7 @@ const VERIFICATION_UNAVAILABLE = 'could not reach the verification service, plea
  * @param {string[]} [errors]
  * @returns {ErrorBody}
  */
-const badRequest = (error, errors = []) => ({ ok: false, error, errors });
-const NOT_RECORDED = 'could not record the submission, please try again later';
+const badRequestBody = (error, errors = []) => ({ ok: false, error, errors });
 
 /**
  * Build the submit route handler. `siteOrigin` is readConfig()'s. The github
@@ -61,9 +60,9 @@ const NOT_RECORDED = 'could not record the submission, please try again later';
  * so the handler never sees a token or webhook URL.
  *
  * @param {{ siteOrigin: string,
- *   github: ReturnType<typeof import('./github.mjs').createGitHub>,
+ *   github: ReturnType<typeof import('./github.mjs').createGitHubClient>,
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
- *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<TurnstileOutcome>,
+ *   verifyTurnstile: (token: unknown, ip: string, kind: Kind) => Promise<TurnstileOutcome>,
  *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} options
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
@@ -93,6 +92,10 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
   function preflightError(req, kind) {
     if (req.method !== 'POST') return [405, { ok: false, error: 'method not allowed' }, { allow: 'POST' }];
     const origin = req.headers.origin;
+    // Deliberately lets through a request with no Origin header. Browsers
+    // send one on every cross-site POST, so this stops another site's form;
+    // a client that omits it is not a browser (curl, a script, a monitor),
+    // and Turnstile, which every submission must pass, is what stops those.
     if (siteOrigin && origin && origin !== siteOrigin) return [403, { ok: false, error: 'cross-origin submissions are not accepted' }];
     if (!(isContactKind(kind) ? discord : github).configured) return [503, { ok: false, error: UNAVAILABLE }];
     return null;
@@ -123,6 +126,14 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
    * @param {{ refundAndSend: RefundAndSend }} options
    */
   async function openSubmission(res, kind, { data, notes }, { refundAndSend }) {
+    // Every content kind's spec requires both (helpers.test.mjs holds SPECS
+    // to it), so validate() has already checked them; read them once here
+    // and pass them on typed.
+    const { title, submitterEmail: email } = data;
+    if (typeof title !== 'string' || typeof email !== 'string') {
+      log.error(`Refused ${kind} submission: its spec lets title or submitterEmail be left out`);
+      return refundAndSend(500, { ok: false, error: 'internal error' });
+    }
     const refundGlobal = globalLimiter.take('pr');
     if (!refundGlobal) {
       log.warn(`Refused ${kind} submission: ${GLOBAL_LIMIT.max} pull requests already opened this hour`);
@@ -149,7 +160,7 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
         log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
         return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
-      pr = await github.openPullRequest(kind, data, { notes, discordConfigured: discord.configured });
+      pr = await github.openPullRequest(kind, data, { title, notes });
     } catch (error) {
       // Logged for the operator; the visitor gets a generic 502.
       log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
@@ -159,10 +170,14 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     }
     // The pull request is public now, so the submission counts against
     // both limits whatever happens next. notifySubmission never rejects.
-    const email = typeof data.submitterEmail === 'string' ? data.submitterEmail : undefined;
-    const notified = await discord.notifySubmission({ kind, title: pr.title, email, prUrl: pr.url, labelled: pr.labelled });
-    if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${email}`);
-    return sendJson(res, 200, { ok: true, pullRequest: pr.url });
+    const notified = await discord.notifySubmission({ kind, title, email, prUrl: pr.url, labelled: pr.labelled });
+    if (!notified) {
+      // The only record of the email that ties it to the pull request.
+      const where = pr.url ?? (pr.number !== null ? `PR #${pr.number}` : 'GitHub sent no pull request URL or number; look among the open pull requests');
+      log.log(`Submission (${kind}) from ${email}: ${where}`);
+    }
+    // `pullRequest` is left out, not sent as null, when GitHub's answer had no URL.
+    return sendJson(res, 200, { ok: true, ...(pr.url ? { pullRequest: pr.url } : {}) });
   }
 
   /**
@@ -201,12 +216,12 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
         throw error;
       }
       const { status, message } = error;
-      return refundAndSend(status, status === 400 ? badRequest(message) : { ok: false, error: message });
+      return refundAndSend(status, status === 400 ? badRequestBody(message) : { ok: false, error: message });
     }
 
-    // validate() refuses a body that is not an object too, but checking here
-    // spares Cloudflare a siteverify call for a request that cannot succeed.
-    if (!isPlainObject(payload)) return refundAndSend(400, badRequest('body must be a JSON object'));
+    // Before the siteverify call, so a request that cannot succeed costs
+    // Cloudflare nothing; trippedHoneypot() and validate() rely on it.
+    if (!isPlainObject(payload)) return refundAndSend(400, badRequestBody('body must be a JSON object'));
 
     // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in
     // specs.mjs); bots do. Pretend success.
@@ -221,10 +236,10 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     // Cloudflare being unreachable is an outage on our side, answered like
     // any other; only a refused token is the visitor's to retry.
     if (verification === 'unavailable') return refundAndSend(502, { ok: false, error: VERIFICATION_UNAVAILABLE });
-    if (verification === 'rejected') return refundAndSend(400, badRequest('verification failed, please retry'));
+    if (verification === 'rejected') return refundAndSend(400, badRequestBody('verification failed, please retry'));
 
     const { ok, errors, notes, data } = validate(kind, payload);
-    if (!ok) return refundAndSend(400, badRequest('some fields need fixing', errors));
+    if (!ok) return refundAndSend(400, badRequestBody('some fields need fixing', errors));
 
     if (isContactKind(kind)) return forwardContact(res, kind, data, { suspect: honeypot, refundAndSend });
     return openSubmission(res, kind, { data, notes }, { refundAndSend });

@@ -14,10 +14,16 @@
 import { POSITION_DECIMALS, NAME_MAX, cleanNodeId, cleanName, roundPosition, isCoordinate, inBounds } from './sanitize.mjs';
 
 /** @import { Bounds } from './sanitize.mjs' */
-/** @import { InfrastructureSite } from './types.mjs' */
 
 /**
- * What a listed site is: a router, an MQTT gateway, or both.
+ * A site listed in infrastructure.json, checked by cleanInfrastructure:
+ * `id` is a lower-case node id, `name` and `area` are its public labels, and
+ * `role` is shown until the node reports its own.
+ * @typedef {{ id: string, name?: string, area?: string, role?: string }} InfrastructureSite
+ */
+
+/**
+ * What a site-locations.json entry is: a router, an MQTT gateway, or both.
  * @typedef {'router' | 'gateway' | 'both'} SiteKind
  */
 
@@ -108,25 +114,30 @@ export function cleanLocations(list, { bounds = null, warn = () => {} } = {}) {
 const SITE_LABELS = ['name', 'area', 'role'];
 
 /**
- * The listed infrastructure sites from the raw infrastructure.json `sites`
- * array. An entry without a valid node id is skipped with a warning; the rest
- * still load, under the lower-cased id. Its name, area and role are published
+ * The infrastructure sites from the raw infrastructure.json `sites` array.
+ * An entry without a valid node id is skipped with a warning; the rest still
+ * load, under the lower-cased id, and the first entry for an id wins (a
+ * repeat is skipped with a warning, as cleanLocations does). Its name, area and role are published
  * as they are cleaned here (cleanName: a string, control and bidi characters
  * removed, trimmed, at most NAME_MAX.long characters); one that is not usable
  * is left out with a warning and the site is kept. Nothing else in an entry
  * is kept.
  * @param {unknown} list
- * @param {(message: string) => void} [warn]
+ * @param {{ warn?: (message: string) => void }} [options]
  * @returns {InfrastructureSite[]}
  */
-export function cleanInfrastructure(list, warn = () => {}) {
-  /** @type {InfrastructureSite[]} */
-  const sites = [];
+export function cleanInfrastructure(list, { warn = () => {} } = {}) {
+  /** @type {Map<string, InfrastructureSite>} */
+  const sites = new Map();
   for (const entry of Array.isArray(list) ? list : []) {
     const raw = /** @type {Record<string, unknown> | null} */ (entry);
     const id = cleanNodeId(raw?.id);
     if (!id) {
       warn('infrastructure.json: ignoring an entry without a valid node id (!xxxxxxxx).');
+      continue;
+    }
+    if (sites.has(id)) {
+      warn(`infrastructure.json: ${id} is listed twice; the first entry is used.`);
       continue;
     }
     /** @type {InfrastructureSite} */
@@ -137,20 +148,7 @@ export function cleanInfrastructure(list, warn = () => {}) {
       if (value) site[key] = value;
       else warn(`infrastructure.json: ${id} has an unusable ${key}; it is left out.`);
     }
-    sites.push(site);
+    sites.set(id, site);
   }
-  return sites;
-}
-
-/**
- * Which icon the map draws: a router icon for a router (with a gateway badge
- * when it is listed as both, or is uploading to MQTT itself), a smaller
- * gateway icon for a gateway.
- * @param {SiteKind} kind
- * @param {boolean} [uploading]
- * @returns {{ icon: 'router' | 'gateway', badge: boolean }}
- */
-export function siteIcon(kind, uploading = false) {
-  if (kind === 'gateway') return { icon: 'gateway', badge: false };
-  return { icon: 'router', badge: kind === 'both' || Boolean(uploading) };
+  return [...sites.values()];
 }

@@ -204,7 +204,9 @@ The service has no dependencies: `services/status/mqtt.mjs` is a minimal MQTT
 3.1.1 subscriber and `services/status/mesh.mjs` decodes just the Meshtastic
 protobuf messages it needs, with `hardware.mjs` mapping Meshtastic hardware
 model numbers to names. `store.mjs` keeps the rolling state (ingest, relay
-credit, retention, saving and loading). `summary.mjs` builds the public
+credit, retention, and the saved-state format: `serialize()` and `load()`).
+`server.mjs` wires the parts together and owns the I/O: settings, the
+state file (`createPersistence`), MQTT dispatch and HTTP. `summary.mjs` builds the public
 snapshot from that state (`buildSnapshot`), with the rows of each list and
 the site status rules. Pure helpers: `sanitize.mjs` checks ids, names,
 positions and topics, `links.mjs` holds the gateway-link and relay-credit
@@ -213,9 +215,10 @@ in hourly buckets (`time.mjs` holds the time units, `hourStart` and the
 3-hour activity `blockStart`), and
 `locations.mjs` checks both site lists (`cleanInfrastructure` for
 `infrastructure.json`, `cleanLocations` for `site-locations.json`); the store
-is given both raw and checks them when it is created. `types.mjs` holds the
-shared data types (`MeshNode`, `Gateway`, `InfrastructureSite`,
-`StoreOptions`) for the type check only. `server.mjs` types the summary as the
+is given both raw and checks them when it is created; the site shapes
+(`InfrastructureSite`, `SiteLocation`) are declared there too. `types.mjs`
+holds the other shared data types (`MeshNode`, `Gateway`, `StoreOptions`)
+for the type check only. `server.mjs` types the summary as the
 status page's `Summary` (`src/client/statusSummary.ts`), so `npm run check`
 fails if the two drift apart. A new module must also be added to the `COPY` line in
 `services/status/Dockerfile`. `test/status/fixtures.json` holds real

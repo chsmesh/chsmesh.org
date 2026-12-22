@@ -14,7 +14,7 @@ import { errorMessage, truncate } from './util.mjs';
  * What the moderators are told about a content submission. `title` and
  * `email` are the submitter's text and are escaped before posting.
  * `prUrl` is null when GitHub's answer did not include it.
- * @typedef {{ kind: ContentKind, title: string | undefined, email: string | undefined, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
+ * @typedef {{ kind: ContentKind, title: string, email: string, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
  */
 
 /**
