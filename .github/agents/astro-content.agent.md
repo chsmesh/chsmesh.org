@@ -64,7 +64,7 @@ handbook: false           # optional; true includes the guide in /handbook/
 
 1. **Respect schemas** - Match `src/content.config.ts` to avoid build-time errors.
 2. **Sort by `order`** - Guides rely on `order` for consistent list ordering.
-3. **Classify meetups with the shared helpers** - `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetupDates.ts`, not a hand-rolled `date >= now`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event in progress stays upcoming. `date` and `endDate` without a UTC offset are Charleston time.
+3. **Classify meetups with the shared helpers** - `splitMeetupsByTime()` / `isPastMeetup()` from `src/utils/meetupDates.ts`, not a hand-rolled `date >= now`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event in progress stays upcoming. `date` and `endDate` without a UTC offset are Charleston time.
 4. **Prefer `getCollection`** - Keep data access centralized in page frontmatter. For page copy in the `global` collection use `getGlobal(type)` from `src/utils/global.ts`. Each entry's file is named after its `type` (`src/content/global/<type>.md`), and `getGlobal` throws on a missing entry or a `type` field that does not match the file name.
 5. **Keep categories enum-safe** - Use only allowed `category` values.
 6. **Keep the CMS in step** - A schema change in `src/content.config.ts` needs the matching field in `public/admin/config.yml` and in the content files.
