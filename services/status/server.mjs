@@ -218,8 +218,10 @@ function send(res, status, body, headers = {}) {
  * save (saveState) writes without blocking the event loop, one write at a
  * time: a call while a write is running starts no second one and returns
  * that write's promise. The save on shutdown (saveStateSync) is synchronous,
- * and a periodic save still being written when it runs is dropped before its
- * rename, so it cannot replace the newer shutdown state with older state. A file that cannot be read or written is a warning about the
+ * and a periodic save still writing its temporary file when it runs skips
+ * its rename, so it does not replace the newer shutdown state with older
+ * state. (A rename already handed to the file system by then can still land
+ * after it; that window is the rename call itself.) A file that cannot be read or written is a warning about the
  * file; an error from the store while serialising or restoring is a bug, and
  * is logged as an error with its stack.
  * @param {Pick<Store, 'load' | 'serialize'>} store
