@@ -475,7 +475,9 @@ ends the path. An `ask` ends the path with what to put in a Discord post. A link
 of the form `#<file name>` sends the visitor to another problem. The schema runs
 `validateFlow` (`src/utils/troubleshooting.ts`), so `npm run check` and the
 build fail when a step leads to an id that does not exist, a path loops, or a
-step cannot be reached. Without JavaScript the page lists every step in file
+step cannot be reached; `validateFlows` in the same module fails the build
+when a file name is not lower-case words joined by single hyphens or a
+`#<file name>` link names no problem. Without JavaScript the page lists every step in file
 order with the answers as links between them; the script in
 `src/client/troubleshooter.ts` narrows that to one step at a time. The
 labels around the steps are in `src/content/global/troubleshooting.md`.

@@ -46,7 +46,7 @@ function pathMemory(win: Window) {
   }
 
   function remember(flow: HTMLElement, trail: string[]) {
-    const path = pathToRemember(known(flow), trail);
+    const path = pathToRemember(trail, known(flow));
     paths.set(flow.id, path);
     try {
       win.sessionStorage.setItem(storageKey(flow.id), JSON.stringify(path));

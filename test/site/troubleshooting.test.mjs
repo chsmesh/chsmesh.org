@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextTrail, parseAnchor, previousStep, pathToRemember, stepAnchor, stepPageTitle, stepTargets, validateFlow } from '../../src/utils/troubleshooting.ts';
+import { nextTrail, parseAnchor, previousStep, pathToRemember, stepAnchor, stepPageTitle, stepTargets, validateFlow, validateFlows } from '../../src/utils/troubleshooting.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const flowsDir = path.join(repoRoot, 'src/content/troubleshooting');
@@ -88,10 +88,10 @@ test('should bring back the earlier path when the visitor returns to a step on i
 });
 
 test('should remember the longest path until the visitor takes a different one', () => {
-  assert.deepEqual(pathToRemember(['antenna', 'region', 'ask'], ['antenna']), ['antenna', 'region', 'ask']);
-  assert.deepEqual(pathToRemember(['antenna', 'region'], ['antenna', 'region', 'ask']), ['antenna', 'region', 'ask']);
-  assert.deepEqual(pathToRemember(['antenna', 'region', 'ask'], ['antenna', 'attach']), ['antenna', 'attach']);
-  assert.deepEqual(pathToRemember([], ['antenna']), ['antenna']);
+  assert.deepEqual(pathToRemember(['antenna'], ['antenna', 'region', 'ask']), ['antenna', 'region', 'ask']);
+  assert.deepEqual(pathToRemember(['antenna', 'region', 'ask'], ['antenna', 'region']), ['antenna', 'region', 'ask']);
+  assert.deepEqual(pathToRemember(['antenna', 'attach'], ['antenna', 'region', 'ask']), ['antenna', 'attach']);
+  assert.deepEqual(pathToRemember(['antenna'], []), ['antenna']);
 });
 
 test('should check a long flow without walking every path through it', () => {
@@ -127,17 +127,39 @@ test('should cover the four starting problems', () => {
 for (const flow of flows) {
   test(`should have a walkable tree for "${flow.id}"`, () => {
     assert.deepEqual(validateFlow(flow), []);
-    // The file name is the flow's anchor, and "--" separates it from a step.
-    assert.match(flow.id, /^[a-z0-9]+(-[a-z0-9]+)*$/);
-  });
-
-  test(`should only link "${flow.id}" to problems that exist`, () => {
-    const links = flow.steps.flatMap((step) => step.links ?? []).filter((link) => link.href.startsWith('#'));
-    for (const link of links) {
-      assert.ok(flows.some((other) => other.id === link.href.slice(1)), `${link.href} is not a problem on the page`);
-    }
   });
 }
+
+test('should give every flow a usable file name and only link to problems that exist', () => {
+  assert.deepEqual(validateFlows(flows.map((flow) => ({ id: flow.id, data: flow }))), []);
+});
+
+test('should refuse a flow file name that cannot be an anchor', () => {
+  for (const id of ['No-Nodes', 'no--nodes', 'no_nodes', '-no-nodes']) {
+    assert.deepEqual(validateFlows([{ id, data: VALID }]), [
+      `src/content/troubleshooting/${id}.json: rename the file using lower-case letters, numbers and single hyphens, e.g. "no-nodes.json".`,
+    ]);
+  }
+});
+
+test('should refuse a link to a problem that is not on the page', () => {
+  const linking = (href) => ({
+    start: 'antenna',
+    steps: [question('antenna', 'attach', 'ask'), { ...fix('attach'), links: [{ label: 'Other', href }] }, ask('ask')],
+  });
+  const flowsLinking = (href) => [
+    { id: 'no-nodes', data: linking(href) },
+    { id: 'battery-drain', data: VALID },
+  ];
+  assert.deepEqual(validateFlows(flowsLinking('#battery-drain')), []);
+  assert.deepEqual(validateFlows(flowsLinking('https://example.com/#battery-drain')), [], 'only "#" links are checked');
+  for (const href of ['#typo', '#battery-drain--antenna', '#']) {
+    assert.deepEqual(validateFlows(flowsLinking(href)), [
+      `src/content/troubleshooting/no-nodes.json: step "attach" links to "${href}", which is not a problem on the page. ` +
+        'Use "#" and a file name from that folder, e.g. "#no-nodes".',
+    ]);
+  }
+});
 
 test('should send Back to the step before, and offer none on the first step', () => {
   assert.equal(previousStep(['antenna', 'region', 'ask']), 'region');

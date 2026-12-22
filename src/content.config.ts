@@ -7,7 +7,7 @@ import { CTA_VARIANTS } from './utils/cta.ts';
 import { frontmatterScalar, parseMeetupDate } from './utils/meetupDates.ts';
 import { STATUS_STAT_KEYS } from './utils/statusStats.ts';
 import { GUIDE_CATEGORIES, GUIDE_DIFFICULTIES, RESOURCE_CATEGORIES } from './utils/taxonomyKeys.ts';
-import { validateFlow } from './utils/troubleshooting.ts';
+import { STEP_ID_PATTERN, validateFlow } from './utils/troubleshooting.ts';
 
 // Every collection is a folder under src/content/. A markdown entry's id is its
 // file name without the extension, slugified (lower-cased, punctuation
@@ -248,9 +248,11 @@ const linkSchema = z.object({
 // the page. Steps point at each other by id. The shape is checked here field
 // by field, and validateFlow (src/utils/troubleshooting.ts) checks that the
 // steps join up, so a broken tree fails `npm run check` and the build.
+// validateFlows, run by the page, checks what spans files: file names and
+// links from one problem to another.
 const stepId = z
   .string()
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, numbers and single hyphens, e.g. "antenna-attached"');
+  .regex(STEP_ID_PATTERN, 'Use lower-case letters, numbers and single hyphens, e.g. "antenna-attached"');
 
 const troubleshooting = defineCollection({
   loader: json('troubleshooting'),
