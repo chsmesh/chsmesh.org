@@ -337,15 +337,33 @@ export function setUpStatusPage({
   // clock time. Empty until the first one.
   let shownAt = '';
 
+  /**
+   * Switch between the notice (nothing to show: the notice where the tiles
+   * were, the empty tables, charts and map taken away) and the data view.
+   * Every element the two views share is set here, so they stay in step.
+   */
+  function showNotice(on: boolean) {
+    if (on) {
+      // The bar keeps its height and the section still reaches the bottom of
+      // the screen, so what stays does not jump.
+      band.style.minHeight = `${band.offsetHeight}px`;
+      main.style.minHeight = `${Math.max(0, win.innerHeight - (main.getBoundingClientRect().top + win.scrollY))}px`;
+      band.classList.replace('bg-white', 'bg-primary-50');
+      paused.hidden = true;
+    } else {
+      band.style.minHeight = '';
+      main.style.minHeight = '';
+      band.classList.replace('bg-primary-50', 'bg-white');
+    }
+    notice.hidden = !on;
+    statsGrid.hidden = on;
+    liveBlocks().forEach((block) => (block.hidden = on));
+    if (elsewhere) elsewhere.hidden = !on;
+  }
+
   function showData(s: Summary) {
-    notice.hidden = true;
-    statsGrid.hidden = false;
-    band.classList.replace('bg-primary-50', 'bg-white');
-    band.style.minHeight = '';
-    main.style.minHeight = '';
     // Shown before rendering: the map cannot size itself while it is hidden.
-    liveBlocks().forEach((block) => (block.hidden = false));
-    if (elsewhere) elsewhere.hidden = true;
+    showNotice(false);
     statusMap.invalidateSize();
 
     const failed: string[] = renderEach(renderers, s, (name, error) => console.error(`Status: could not show "${name}"`, error));
@@ -353,7 +371,7 @@ export function setUpStatusPage({
     doc.querySelectorAll<HTMLElement>('[data-live]').forEach((block) => {
       block.hidden = failed.includes(block.dataset.live ?? '');
     });
-    paused.classList.toggle('hidden', !isPaused(s));
+    paused.hidden = !isPaused(s);
 
     shownAt = new Date(s.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     updated.textContent =
@@ -372,19 +390,7 @@ export function setUpStatusPage({
     updated.textContent = offline ? 'You are offline' : 'Live status unavailable';
     unavailable.hidden = offline;
     offlineNote.hidden = !offline;
-    if (!notice.hidden) return;
-
-    // Nothing to show: put the notice where the tiles were and take the empty
-    // tables, charts and map away. The bar keeps its height and the section
-    // still reaches the bottom of the screen, so what stays does not jump.
-    band.style.minHeight = `${band.offsetHeight}px`;
-    main.style.minHeight = `${Math.max(0, win.innerHeight - (main.getBoundingClientRect().top + win.scrollY))}px`;
-    band.classList.replace('bg-white', 'bg-primary-50');
-    statsGrid.hidden = true;
-    notice.hidden = false;
-    liveBlocks().forEach((block) => (block.hidden = true));
-    if (elsewhere) elsewhere.hidden = false;
-    paused.classList.add('hidden');
+    if (notice.hidden) showNotice(true);
   }
 
   async function refresh() {

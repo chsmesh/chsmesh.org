@@ -133,7 +133,7 @@ function statusPage(t, { replies = [], elsewhere = true, leave = [] } = {}) {
     unavailable: part('div', 'unavailable', {}, 'Unavailable'),
     offline: part('div', 'offline', { hidden: true }, 'Offline'),
     retry: part('button', 'retry', {}, 'Try again'),
-    paused: part('div', 'paused', { class: 'card hidden' }),
+    paused: part('div', 'paused', { class: 'card', hidden: true }),
     elsewhere: elsewhere ? part('div', 'elsewhere', { hidden: true }) : null,
     infrastructure: part('tbody', 'infrastructure'),
     hourly: part('div', 'hourly'),
@@ -226,7 +226,7 @@ test('fills every section from the summary', async (t) => {
   ]);
 
   assert.match(text(parts.updated), /^Updated .+ · last upload just now$/);
-  assert.equal(parts.paused.classList.contains('hidden'), true);
+  assert.equal(parts.paused.hidden, true);
   assert.deepEqual(page.errors, []);
 });
 
@@ -298,7 +298,7 @@ test('shows the paused note when the collector is not connected or has gone quie
       summary({ lastMessageAt: null }),
     ],
   });
-  const pausedShown = () => !page.parts.paused.classList.contains('hidden');
+  const pausedShown = () => !page.parts.paused.hidden;
   await page.refresh();
   assert.equal(pausedShown(), true);
   await page.refresh();
