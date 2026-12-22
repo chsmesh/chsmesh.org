@@ -83,8 +83,10 @@ const SAVED_STATE_VERSION = 1;
  */
 
 /**
- * What ingestFeed() credited, for tests and logs: nothing (and why), whether
- * an rx report's sender was credited, or the sites a nodedb report credited.
+ * What ingestFeed() credited, for the tests: nothing (and why), whether an rx
+ * report's sender was credited, or the sites a nodedb report credited. An
+ * ignored report is not an error: via_mqtt copies and downlinks are ordinary
+ * feeder traffic, so server.mjs counts only reports that are not JSON.
  * @typedef {{ ignored: true, reason: string } | { from: string, credited: boolean } | { credited: string[] }} FeedResult
  */
 
@@ -343,6 +345,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // Saved as infraFeed.
   /** @type {Map<string, number>} */
   const infraFeederHeard = new Map();
+  // When a feeder last sent a usable report: one that passed the checks
+  // (feedRx, feedNodedb), whether or not it credited a site. The page only
+  // mentions feeder evidence once there has been one. Empty, malformed or
+  // via_mqtt-only reports are ignored and leave it alone.
   /** @type {number | null} */
   let lastFeedAt = null;
   /** @type {number | null} */
@@ -675,16 +681,21 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * @returns {FeedResult}
    */
   function feedNodedb(msg, t) {
+    if (!Array.isArray(msg.nodes)) return { ignored: true, reason: 'no node list' };
     const credited = [];
-    for (const n of Array.isArray(msg.nodes) ? msg.nodes.slice(0, FEED_NODES_MAX) : []) {
+    let usable = false;
+    for (const n of msg.nodes.slice(0, FEED_NODES_MAX)) {
       if (!n || typeof n !== 'object' || n.via_mqtt) continue;
       const id = feedNodeId(n.id);
-      if (!id || !infra.has(id)) continue;
+      if (!id) continue;
       const heard = feedTime(n.last_heard, t, retentionMs());
       if (heard === null) continue;
-      markHeard(infraFeederHeard, id, heard);
-      credited.push(id);
+      // An entry that passes these checks makes the report usable, as an rx
+      // report from a node that is not a site still is.
+      usable = true;
+      if (markHeard(infraFeederHeard, id, heard)) credited.push(id);
     }
+    if (!usable) return { ignored: true, reason: 'no usable entry' };
     lastFeedAt = t;
     return { credited };
   }
