@@ -6,5 +6,3 @@
  * added without a renderer fails it.
  */
 export const STATUS_STAT_KEYS = ['activeNodes', 'infrastructure', 'gatewaysOnline', 'packets24h', 'channelUtilization'] as const;
-
-type StatusStatKey = (typeof STATUS_STAT_KEYS)[number];
