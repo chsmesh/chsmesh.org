@@ -578,6 +578,34 @@ test('no more pull requests are opened while the review queue is full', async (t
   assert.equal(unreadable.made('POST', '/git/refs').length, 0);
 });
 
+test('a submission waiting on its Discord notice is not counted twice toward the queue', async (t) => {
+  // GitHub lists every pull request opened so far on top of 23 waiting ones.
+  let opened = 0;
+  let releaseNotice;
+  const noticeHeld = new Promise((resolve) => (releaseNotice = resolve));
+  let notices = 0;
+  const svc = await service(t, {
+    routes: {
+      [`GET ${API}/pulls?`]: () => json(Array.from({ length: 23 + opened }, (_, i) => ({ title: `Guide submission: ${i}` }))),
+      [`POST ${API}/pulls`]: () => {
+        opened += 1;
+        return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
+      },
+      [`POST ${DISCORD}`]: async () => {
+        if (++notices === 1) await noticeHeld;
+        return new Response(null, { status: 204 });
+      },
+    },
+  });
+  const first = svc.submit('guide', { ...GUIDE, title: 'Guide 1' }, { 'x-real-ip': '203.0.113.1' });
+  while (notices === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  // The first pull request is listed now (24 waiting), so one place is left.
+  const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
+  releaseNotice();
+  assert.equal(second.status, 200, JSON.stringify(second.json));
+  assert.equal((await first).status, 200);
+});
+
 test('a refusal after the hourly slot is taken hands it back, and the visitor their slot', async (t) => {
   // If a refused submission kept its share of the hourly ceiling, twenty
   // refusals would block every content submission for an hour.

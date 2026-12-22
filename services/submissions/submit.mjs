@@ -77,7 +77,9 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
   sweeper.unref();
 
   // Pull requests being opened right now. They are not in GitHub's list yet, so
-  // simultaneous submissions count each other toward the cap.
+  // simultaneous submissions count each other toward the cap. A submission
+  // leaves this count once openPullRequest() resolves, not after the Discord
+  // notice, since by then GitHub lists its pull request.
   let opening = 0;
 
   /**
@@ -136,28 +138,26 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
       refundAndSend(status, body);
     };
     opening += 1;
+    let pr;
     try {
-      let pr;
-      try {
-        if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
-          log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
-          return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
-        }
-        pr = await github.openPullRequest(kind, data, { notes, discordConfigured: discord.configured });
-      } catch (error) {
-        // Logged for the operator; the visitor gets a generic 502.
-        log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
-        return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
+      if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
+        log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
+        return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
-      // The pull request is public now, so the submission counts against
-      // both limits whatever happens next. notifySubmission never rejects.
-      const email = typeof data.submitterEmail === 'string' ? data.submitterEmail : undefined;
-      const notified = await discord.notifySubmission({ kind, title: pr.title, email, prUrl: pr.url, labelled: pr.labelled });
-      if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${email}`);
-      return sendJson(res, 200, { ok: true, pullRequest: pr.url });
+      pr = await github.openPullRequest(kind, data, { notes, discordConfigured: discord.configured });
+    } catch (error) {
+      // Logged for the operator; the visitor gets a generic 502.
+      log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
+      return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
     } finally {
       opening -= 1;
     }
+    // The pull request is public now, so the submission counts against
+    // both limits whatever happens next. notifySubmission never rejects.
+    const email = typeof data.submitterEmail === 'string' ? data.submitterEmail : undefined;
+    const notified = await discord.notifySubmission({ kind, title: pr.title, email, prUrl: pr.url, labelled: pr.labelled });
+    if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${email}`);
+    return sendJson(res, 200, { ok: true, pullRequest: pr.url });
   }
 
   /**
@@ -188,9 +188,14 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     try {
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
-      // readJson rejects with a RequestBodyError, whose status and message
-      // are meant for the client.
-      const { status, message } = error instanceof RequestBodyError ? error : { status: 400, message: 'request body could not be read' };
+      // readJson rejects only with a RequestBodyError, whose status and
+      // message are meant for the client. Anything else is a bug: hand the
+      // slot back and let server.mjs log it and answer 500.
+      if (!(error instanceof RequestBodyError)) {
+        refundClient();
+        throw error;
+      }
+      const { status, message } = error;
       return refundAndSend(status, status === 400 ? badRequest(message) : { ok: false, error: message });
     }
 
