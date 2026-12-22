@@ -144,6 +144,8 @@ test('settings come from the environment with the documented defaults', () => {
   const config = readConfig({ PORT: ' 8080 ', SITE_ORIGIN: ' https://example.test/ ', GITHUB_TOKEN: 't' });
   assert.equal(config.port, 8080);
   assert.equal(config.siteOrigin, 'https://example.test', 'a trailing slash would never equal an Origin header');
+  // A blank variable (`PORT=${PORT}` with nothing set) is unset, not port 0.
+  assert.deepEqual(readConfig({ PORT: '', GITHUB_REPO: ' ', GITHUB_BASE_BRANCH: '', GITHUB_OAUTH_SCOPE: '' }), readConfig({}));
 
   assert.equal(configWarnings(readConfig({})).length, 3);
   assert.deepEqual(configWarnings(readConfig({ ...CONFIG, TURNSTILE_SECRET: 's' })), []);
@@ -578,6 +580,75 @@ test('no more pull requests are opened while the review queue is full', async (t
   assert.equal(unreadable.made('POST', '/git/refs').length, 0);
 });
 
+test('a submission waiting on its Discord notice is not counted twice toward the queue', async (t) => {
+  // GitHub lists every pull request opened so far on top of 23 waiting ones.
+  let opened = 0;
+  let releaseNotice;
+  const noticeHeld = new Promise((resolve) => (releaseNotice = resolve));
+  let notices = 0;
+  const svc = await service(t, {
+    routes: {
+      [`GET ${API}/pulls?`]: () => json(Array.from({ length: 23 + opened }, (_, i) => ({ title: `Guide submission: ${i}` }))),
+      [`POST ${API}/pulls`]: () => {
+        opened += 1;
+        return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
+      },
+      [`POST ${DISCORD}`]: async () => {
+        if (++notices === 1) await noticeHeld;
+        return new Response(null, { status: 204 });
+      },
+    },
+  });
+  const first = svc.submit('guide', { ...GUIDE, title: 'Guide 1' }, { 'x-real-ip': '203.0.113.1' });
+  while (notices === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  // The first pull request is listed now (24 waiting), so one place is left.
+  const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
+  releaseNotice();
+  assert.equal(second.status, 200, JSON.stringify(second.json));
+  assert.equal((await first).status, 200);
+});
+
+test('a submission that finishes while another reads the queue is still counted', async (t) => {
+  // 24 waiting, so one place. The second submission asks for the list while
+  // the first is opening its pull request, and GitHub answers with the list
+  // as it was then (without the first) only after the first has finished.
+  let opened = 0;
+  let gets = 0;
+  let secondAsked;
+  const secondHasAsked = new Promise((resolve) => (secondAsked = resolve));
+  let firstFinished;
+  const firstDone = new Promise((resolve) => (firstFinished = resolve));
+  let firstAtPulls;
+  const firstOpening = new Promise((resolve) => (firstAtPulls = resolve));
+  const svc = await service(t, {
+    routes: {
+      [`GET ${API}/pulls?`]: async () => {
+        const listed = Array.from({ length: 24 + opened }, (_, i) => ({ title: `Guide submission: ${i}` }));
+        if (++gets === 2) {
+          secondAsked();
+          await firstDone;
+        }
+        return json(listed);
+      },
+      [`POST ${API}/pulls`]: async () => {
+        firstAtPulls();
+        await secondHasAsked;
+        opened += 1;
+        return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
+      },
+    },
+  });
+  const first = svc.submit('guide', { ...GUIDE, title: 'Guide 1' }, { 'x-real-ip': '203.0.113.1' }).then((res) => {
+    firstFinished();
+    return res;
+  });
+  await firstOpening;
+  const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
+  assert.equal((await first).status, 200);
+  assert.equal(second.status, 503, 'the first took the last place');
+  assert.equal(svc.made('POST', '/pulls').length, 1);
+});
+
 test('a refusal after the hourly slot is taken hands it back, and the visitor their slot', async (t) => {
   // If a refused submission kept its share of the hourly ceiling, twenty
   // refusals would block every content submission for an hour.
@@ -788,6 +859,8 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.equal(JSON.parse(handshake((await callback()).text)['data-payload']).error, 'access_denied');
   answer = () => json({});
   assert.equal(JSON.parse(handshake((await callback()).text)['data-payload']).error, 'GitHub did not return a token');
+  answer = () => new Response('<html>Unicorn!</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+  assert.equal(JSON.parse(handshake((await callback()).text)['data-payload']).error, 'token exchange failed: GitHub responded 502', 'an outage keeps its status');
   answer = () => {
     throw new Error('getaddrinfo ENOTFOUND github.com');
   };
@@ -799,6 +872,7 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.ok(svc.logs.includes('warn: CMS sign-in failed: The code "passed" is <b>incorrect</b> & expired.'), svc.logs.join('\n'));
   assert.ok(svc.logs.includes('warn: CMS sign-in failed: access_denied'));
   assert.ok(svc.logs.some((line) => line.startsWith('error: CMS sign-in failed: token exchange failed: getaddrinfo ENOTFOUND')));
+  assert.ok(svc.logs.includes('error: CMS sign-in failed: token exchange failed: GitHub responded 502'));
   assert.ok(svc.made('POST', TOKEN_URL).every((call) => call.body.code === 'the-code-123'), 'the code did reach GitHub');
   assert.ok(svc.logs.every((line) => !line.includes('client-secret') && !line.includes('the-code-123')), svc.logs.join('\n'));
 });

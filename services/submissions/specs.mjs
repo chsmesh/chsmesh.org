@@ -39,13 +39,15 @@ import { isPlainObject } from './util.mjs';
 
 /**
  * What a contact-only kind's form may send: it is forwarded to Discord under
- * `contactLabels`, in that order, and never published.
+ * `contactLabels`, in that order, and never published. The notice's title is
+ * the `contactTitle` field, which must be a required one.
  * @typedef {object} ContactKindSpec
  * @property {string} label
  * @property {true} contactOnly
  * @property {number} [maxBodyBytes]
  * @property {Record<string, FieldSpec>} fields
  * @property {Record<string, string>} contactLabels
+ * @property {string} contactTitle
  */
 
 /**
@@ -194,6 +196,7 @@ export const SPECS = {
       submitterEmail: 'Email',
       phone: 'Phone',
     },
+    contactTitle: 'area',
   },
 };
 

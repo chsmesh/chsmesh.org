@@ -35,7 +35,7 @@ import { HOP_BUCKETS } from './traffic.mjs';
 /**
  * The store's state, as buildSnapshot() reads it. The site maps are keyed by
  * node id: `infraBlocks` holds the activity blocks each listed site was heard
- * in, `infraGatewaySeen` and `infraFeederSeen` when gateways and feeders last
+ * in, `infraGatewayHeard` and `infraFeederHeard` when gateways and feeders last
  * heard it, `infraSince` and `siteSince` when the collector started tracking
  * an infrastructure.json or site-locations.json site.
  * @typedef {object} SnapshotState
@@ -45,8 +45,8 @@ import { HOP_BUCKETS } from './traffic.mjs';
  * @property {ReadonlyMap<string, InfrastructureSite>} infra
  * @property {readonly SiteLocation[]} siteLocations
  * @property {ReadonlyMap<string, Set<number>>} infraBlocks
- * @property {ReadonlyMap<string, number>} infraGatewaySeen
- * @property {ReadonlyMap<string, number>} infraFeederSeen
+ * @property {ReadonlyMap<string, number>} infraGatewayHeard
+ * @property {ReadonlyMap<string, number>} infraFeederHeard
  * @property {ReadonlyMap<string, number>} infraSince
  * @property {ReadonlyMap<string, number>} siteSince
  * @property {number} startedAt
@@ -69,46 +69,39 @@ export function median(xs) {
   return s.length % 2 ? upper : ((s[m - 1] ?? NaN) + upper) / 2;
 }
 
-/** @param {number | null} ms */
+/**
+ * An ISO time for a time that may be missing (null or 0: null). Times that
+ * are always set are written with new Date(ms).toISOString() directly.
+ * @param {number | null} ms
+ */
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
 
 /**
- * 'up' if last heard within `upMs` of `t`, 'stale' within a day, else 'down'.
- * Never heard (lastSeen null): `neverHeard`, which is 'unseen' or 'down'.
- * @param {number | null} lastSeen
+ * A listed site's status at `t` (see SiteStatus): heard within routerUpHours
+ * 'up', within a day 'stale', longer ago 'down'. Never heard (lastHeardAt
+ * null): 'unseen' for unseenGraceDays after it was listed at `listedAt`, then
+ * 'down'.
+ * @param {number | null} lastHeardAt
+ * @param {number} listedAt
  * @param {number} t
- * @param {number} upMs
- * @param {SiteStatus} neverHeard
+ * @param {StatusOptions} opt
  * @returns {SiteStatus}
  */
-export function siteStatus(lastSeen, t, upMs, neverHeard) {
-  if (lastSeen === null) return neverHeard;
-  const age = t - lastSeen;
-  return age <= upMs ? 'up' : age <= DAY ? 'stale' : 'down';
+export function siteStatus(lastHeardAt, listedAt, t, opt) {
+  if (lastHeardAt === null) return t - listedAt <= opt.unseenGraceDays * DAY ? 'unseen' : 'down';
+  const age = t - lastHeardAt;
+  return age <= opt.routerUpHours * HOUR ? 'up' : age <= DAY ? 'stale' : 'down';
 }
 
 /**
- * A site never heard reads 'unseen' for `graceMs` after it was listed, then 'down'.
- * @param {number} listedAt
- * @param {number} t
- * @param {number} graceMs
- * @returns {'unseen' | 'down'}
- */
-export const unseenOrDown = (listedAt, t, graceMs) => (t - listedAt <= graceMs ? 'unseen' : 'down');
-
-/**
- * A listed site's health under the store's thresholds: siteStatus with
- * routerUpHours, and unseenGraceDays for a site never heard (lastSeen null).
- * @param {number | null} lastSeen
+ * A listed site's status (siteStatus) and when it was last heard.
+ * @param {number | null} lastHeardAt
  * @param {number} listedAt
  * @param {number} t
  * @param {StatusOptions} opt
  * @returns {SiteHealth}
  */
-export const siteHealth = (lastSeen, listedAt, t, opt) => ({
-  status: siteStatus(lastSeen, t, opt.routerUpHours * HOUR, unseenOrDown(listedAt, t, opt.unseenGraceDays * DAY)),
-  lastHeard: iso(lastSeen),
-});
+export const siteHealth = (lastHeardAt, listedAt, t, opt) => ({ status: siteStatus(lastHeardAt, listedAt, t, opt), lastHeard: iso(lastHeardAt) });
 
 /**
  * The start of the oldest hour bucket in the last 24 hours: the current hour
@@ -166,19 +159,19 @@ export function activityBlocks(heard, t) {
 
 /**
  * One infrastructure row. `site` is the infrastructure.json entry; `node` the
- * node entry for it, if any; `gatewaySeen` and `feederSeen` the last time
+ * node entry for it, if any; `gatewayHeard` and `feederHeard` the last time
  * gateways and feeders heard it (0 = never); `heard` its activity blocks;
  * `listedAt` when the collector started tracking it; `name` its display
  * name (see label() in buildSnapshot: the configured name, else the node's,
  * else the id).
  * @param {{ site: InfrastructureSite, node: MeshNode | undefined, heard: Set<number>,
- *   gatewaySeen: number, feederSeen: number, listedAt: number, name: string }} facts
+ *   gatewayHeard: number, feederHeard: number, listedAt: number, name: string }} facts
  * @param {number} t
  * @param {StatusOptions} opt
  */
-export function infrastructureRow({ site, node, heard, gatewaySeen, feederSeen, listedAt, name }, t, opt) {
-  const lastSeen = Math.max(gatewaySeen, feederSeen) || null;
-  const { status, lastHeard } = siteHealth(lastSeen, listedAt, t, opt);
+export function infrastructureRow({ site, node, heard, gatewayHeard, feederHeard, listedAt, name }, t, opt) {
+  const lastHeardAt = Math.max(gatewayHeard, feederHeard) || null;
+  const { status, lastHeard } = siteHealth(lastHeardAt, listedAt, t, opt);
   const activity = activityBlocks(heard, t);
   return {
     id: site.id,
@@ -188,7 +181,7 @@ export function infrastructureRow({ site, node, heard, gatewaySeen, feederSeen, 
     status,
     lastHeard,
     /** @type {'feeder' | 'gateway' | null} */
-    lastHeardSource: lastSeen === null ? null : feederSeen > gatewaySeen ? 'feeder' : 'gateway',
+    lastHeardSource: lastHeardAt === null ? null : feederHeard > gatewayHeard ? 'feeder' : 'gateway',
     activity,
     activityPct: Math.round((activity.reduce((a, b) => a + b, 0) / ACTIVITY_BLOCKS) * 100),
     channelUtilization: node?.telemetry && t - node.telemetry.at < DAY ? node.telemetry.channelUtilization : null,
@@ -257,20 +250,20 @@ export function roleCounts(nodes) {
 
 /**
  * The nodes to list: most recently heard first, at most `max`. When that cuts
- * the list, nodes for which `isSite` holds stay on it.
+ * the list, nodes for which `isInfrastructure` holds stay on it.
  * @template {{ id: string, lastHeard: number }} N
  * @param {Iterable<N>} nodes
  * @param {number} max
- * @param {(id: string) => boolean} isSite
+ * @param {(id: string) => boolean} isInfrastructure
  * @returns {N[]}
  */
-export function nodesToList(nodes, max, isSite) {
+export function nodesToList(nodes, max, isInfrastructure) {
   /** @type {(a: N, b: N) => number} */
   const byRecent = (a, b) => b.lastHeard - a.lastHeard;
   const listed = [...nodes].sort(byRecent);
   if (listed.length <= max) return listed;
-  const sites = listed.filter((n) => isSite(n.id));
-  const others = listed.filter((n) => !isSite(n.id)).slice(0, Math.max(0, max - sites.length));
+  const sites = listed.filter((n) => isInfrastructure(n.id));
+  const others = listed.filter((n) => !isInfrastructure(n.id)).slice(0, Math.max(0, max - sites.length));
   return [...sites, ...others].sort(byRecent);
 }
 
@@ -292,24 +285,21 @@ export function buildSnapshot(state, t, opt) {
    */
   const label = (id) => infra.get(id)?.name || nodes.get(id)?.longName || id;
 
-  const infrastructure = [...infra.values()].map((site) => {
-    const n = nodes.get(site.id);
-    return infrastructureRow(
+  const infrastructure = [...infra.values()].map((site) =>
+    infrastructureRow(
       {
         site,
-        node: n,
+        node: nodes.get(site.id),
         heard: state.infraBlocks.get(site.id) ?? new Set(),
-        // A site heard as an ordinary node or gateway before it was listed has no
-        // infraGatewaySeen entry yet, so that evidence counts too.
-        gatewaySeen: Math.max(state.infraGatewaySeen.get(site.id) ?? 0, n?.lastHeard ?? 0, gateways.get(site.id)?.lastUpload ?? 0),
-        feederSeen: state.infraFeederSeen.get(site.id) ?? 0,
+        gatewayHeard: state.infraGatewayHeard.get(site.id) ?? 0,
+        feederHeard: state.infraFeederHeard.get(site.id) ?? 0,
         listedAt: state.infraSince.get(site.id) ?? state.startedAt,
         name: label(site.id),
       },
       t,
       opt,
-    );
-  });
+    ),
+  );
 
   // Listed routers and gateways at their owner-given, rounded location, drawn
   // even when quiet. A node not in site-locations.json is never placed here.
@@ -353,7 +343,7 @@ export function buildSnapshot(state, t, opt) {
   return {
     generatedAt: new Date(t).toISOString(),
     collectorSince: new Date(state.startedAt).toISOString(),
-    lastMessageAt: state.lastMessageAt ? new Date(state.lastMessageAt).toISOString() : null,
+    lastMessageAt: iso(state.lastMessageAt),
     scope:
       'Nodes heard by gateways uploading to the LoCoMesh MQTT server (mqtt.locomesh.cc). Nodes out of range of every gateway do not appear.' +
       (state.lastFeedAt !== null ? ' Infrastructure sites can also be marked heard by LoCoMesh feeders (member nodes that heard them over the air).' : ''),

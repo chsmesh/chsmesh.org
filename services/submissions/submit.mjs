@@ -18,7 +18,13 @@ import { RequestBodyError, clientIp, readJson, sendJson } from './http.mjs';
  * Hand the visitor's rate limit slot back, then answer the request with
  * `status` and `body`. Every refusal after the slot is taken goes through
  * this; the slot is handed back at most once however often it is called.
- * @typedef {(status: number, body: object) => void} RefundAndSend
+ * @typedef {(status: number, body: ErrorBody) => void} RefundAndSend
+ */
+
+/**
+ * The body of every refusal: `error` in one line, and for a 400 the fields
+ * to fix (see badRequest()).
+ * @typedef {{ ok: false, error: string, errors?: string[] }} ErrorBody
  */
 
 // Request body cap for every kind that does not set its own `maxBodyBytes`
@@ -44,24 +50,24 @@ const VERIFICATION_UNAVAILABLE = 'could not reach the verification service, plea
  * `error` alone.
  * @param {string} error
  * @param {string[]} [errors]
+ * @returns {ErrorBody}
  */
 const badRequest = (error, errors = []) => ({ ok: false, error, errors });
 const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
- * Build the submit route handler. `siteOrigin` is readConfig()'s;
- * `canOpenPullRequests` and `canNotifyDiscord` say whether a GITHUB_TOKEN and
- * a DISCORD_WEBHOOK_URL are set, so the handler never holds the secrets
- * themselves (the github and discord clients do).
+ * Build the submit route handler. `siteOrigin` is readConfig()'s. The github
+ * and discord clients hold the secrets and say whether they are configured,
+ * so the handler never sees a token or webhook URL.
  *
- * @param {{ siteOrigin: string, canOpenPullRequests: boolean, canNotifyDiscord: boolean,
+ * @param {{ siteOrigin: string,
  *   github: ReturnType<typeof import('./github.mjs').createGitHub>,
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
  *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<TurnstileOutcome>,
  *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} options
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
-export function createSubmitHandler({ siteOrigin, canOpenPullRequests, canNotifyDiscord, github, discord, verifyTurnstile, log, now }) {
+export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnstile, log, now }) {
   const clientLimiter = createRateLimiter({ ...CLIENT_LIMIT, now });
   const globalLimiter = createRateLimiter({ ...GLOBAL_LIMIT, now });
   const sweeper = setInterval(() => {
@@ -71,7 +77,9 @@ export function createSubmitHandler({ siteOrigin, canOpenPullRequests, canNotify
   sweeper.unref();
 
   // Pull requests being opened right now. They are not in GitHub's list yet, so
-  // simultaneous submissions count each other toward the cap.
+  // simultaneous submissions count each other toward the cap. A submission
+  // leaves this count once openPullRequest() settles, not after the Discord
+  // notice, since by then GitHub lists its pull request.
   let opening = 0;
 
   /**
@@ -86,7 +94,7 @@ export function createSubmitHandler({ siteOrigin, canOpenPullRequests, canNotify
     if (req.method !== 'POST') return [405, { ok: false, error: 'method not allowed' }, { allow: 'POST' }];
     const origin = req.headers.origin;
     if (siteOrigin && origin && origin !== siteOrigin) return [403, { ok: false, error: 'cross-origin submissions are not accepted' }];
-    if (isContactKind(kind) ? !canNotifyDiscord : !canOpenPullRequests) return [503, { ok: false, error: UNAVAILABLE }];
+    if (!(isContactKind(kind) ? discord : github).configured) return [503, { ok: false, error: UNAVAILABLE }];
     return null;
   }
 
@@ -129,28 +137,32 @@ export function createSubmitHandler({ siteOrigin, canOpenPullRequests, canNotify
       refundGlobal();
       refundAndSend(status, body);
     };
+    // The others in flight are read before GitHub's list is asked for, not
+    // after: one that finishes while the list is fetched may be missing from
+    // that list and would then be counted nowhere. Each one counted here is
+    // either still unlisted or counted twice, which errs towards refusing.
+    const othersInFlight = opening;
     opening += 1;
+    let pr;
     try {
-      let pr;
-      try {
-        if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
-          log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
-          return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
-        }
-        pr = await github.openPullRequest(kind, data, { notes, hasContact: canNotifyDiscord });
-      } catch (error) {
-        // Logged for the operator; the visitor gets a generic 502.
-        log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
-        return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
+      if ((await github.countOpenSubmissions()) + othersInFlight >= MAX_OPEN_SUBMISSIONS) {
+        log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
+        return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
-      // The pull request is public now, so the submission counts against
-      // both limits whatever happens next. notifySubmission never rejects.
-      const notified = await discord.notifySubmission({ kind, title: pr.title, email: data.submitterEmail, prUrl: pr.url, labelled: pr.labelled });
-      if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${data.submitterEmail}`);
-      return sendJson(res, 200, { ok: true, pullRequest: pr.url });
+      pr = await github.openPullRequest(kind, data, { notes, discordConfigured: discord.configured });
+    } catch (error) {
+      // Logged for the operator; the visitor gets a generic 502.
+      log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
+      return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
     } finally {
       opening -= 1;
     }
+    // The pull request is public now, so the submission counts against
+    // both limits whatever happens next. notifySubmission never rejects.
+    const email = typeof data.submitterEmail === 'string' ? data.submitterEmail : undefined;
+    const notified = await discord.notifySubmission({ kind, title: pr.title, email, prUrl: pr.url, labelled: pr.labelled });
+    if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${email}`);
+    return sendJson(res, 200, { ok: true, pullRequest: pr.url });
   }
 
   /**
@@ -181,9 +193,14 @@ export function createSubmitHandler({ siteOrigin, canOpenPullRequests, canNotify
     try {
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
-      // readJson rejects with a RequestBodyError, whose status and message
-      // are meant for the client.
-      const { status, message } = error instanceof RequestBodyError ? error : { status: 400, message: 'request body could not be read' };
+      // readJson rejects only with a RequestBodyError, whose status and
+      // message are meant for the client. Anything else is a bug: hand the
+      // slot back and let server.mjs log it and answer 500.
+      if (!(error instanceof RequestBodyError)) {
+        refundClient();
+        throw error;
+      }
+      const { status, message } = error;
       return refundAndSend(status, status === 400 ? badRequest(message) : { ok: false, error: message });
     }
 
