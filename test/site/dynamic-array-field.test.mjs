@@ -22,7 +22,7 @@ function setup() {
   const add = h(document, 'button', { 'data-add-item': 'links' });
   const form = h(document, 'form', {}, list, add);
   document.body.append(form);
-  const fields = initDynamicArrayFields(form, 'resource-form', [{ name: 'title', label: 'T', type: 'text' }, LINKS], document);
+  const fields = initDynamicArrayFields({ document }, form, [{ name: 'title', label: 'T', type: 'text' }, LINKS], 'resource-form');
   return { document, list, add, fields };
 }
 

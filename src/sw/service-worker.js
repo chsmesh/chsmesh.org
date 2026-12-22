@@ -52,7 +52,9 @@ const SAVED_TIMEOUT_MS = 3000;
 // wrong answer on a connection that is merely slow. Wait much longer for it.
 const UNSAVED_TIMEOUT_MS = 10000;
 
-/** @typedef {'saved' | 'offline-page'} Fallback How a navigation was answered from the cache. */
+/** @typedef {import('../utils/offlineContract.ts').WorkerMessage} WorkerMessage What the worker posts to a page. */
+/** @typedef {import('../utils/offlineContract.ts').PageMessage} PageMessage What a page posts to the worker. */
+/** @typedef {import('../utils/offlineContract.ts').ServedFallback} Fallback How a navigation was answered from the cache. */
 
 /** @type {Map<string, Fallback>} Client id -> how its navigation was answered from the cache. */
 const servedFallback = new Map();
@@ -281,7 +283,7 @@ self.addEventListener('activate', (event) => {
       // Lets open pages show their "available offline" indicator
       // (src/client/offlineUi.ts) without a reload.
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const client of clients) client.postMessage({ type: 'offline-ready' });
+      for (const client of clients) client.postMessage(/** @satisfies {WorkerMessage} */ ({ type: 'offline-ready' }));
     })()
   );
 });
@@ -358,11 +360,11 @@ async function servePage(event, url) {
 // Best effort: the browser may stop the worker between the two, and then the
 // page simply shows nothing.
 self.addEventListener('message', (event) => {
-  if (event.data?.type !== 'served-how' || !event.source) return;
+  if (/** @type {PageMessage | undefined} */ (event.data)?.type !== 'served-how' || !event.source) return;
   // Only a page (a Client) sends this. Anything else has no id, and gets null.
   const fallback = servedFallback.get(/** @type {Client} */ (event.source).id) ?? null;
   servedFallback.delete(/** @type {Client} */ (event.source).id);
-  event.source.postMessage({ type: 'served', fallback });
+  event.source.postMessage(/** @satisfies {WorkerMessage} */ ({ type: 'served', fallback }));
 });
 
 /**

@@ -132,14 +132,15 @@ function initMessages(win: FormWindow, errorMessage: HTMLElement, successMessage
   return { clear, error, success };
 }
 
-function initForm(win: FormWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
+// Attaches one form's behaviour; returns nothing, so setUp* rather than init*.
+function setUpForm(win: FormWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
   const doc = win.document;
   const nodes = formNodes(win, config.id);
   if (!nodes) return;
   const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = nodes;
 
   const turnstile = initFormTurnstile(win, form, { siteKey: turnstileSiteKey, action: turnstileAction });
-  const arrays = initDynamicArrayFields(form, config.id, config.fields, doc);
+  const arrays = initDynamicArrayFields(win, form, config.fields, config.id);
   const photoFields = config.fields
     .filter((field) => field.type === 'photos')
     .map((field) => initPhotoField(win, form, field, config.id))
@@ -224,7 +225,7 @@ function initForm(win: FormWindow, { config, submitUrl, turnstileSiteKey, turnst
     syncSubmitState();
     try {
       await send(win, submitUrl, payload);
-      track('form-submit', { form: config.id });
+      track(win, 'form-submit', { form: config.id });
       resetForm();
       messages.success(config.successMessage);
     } catch (error) {
@@ -253,6 +254,6 @@ export function setUpSubmissionForms({ win = window }: { win?: FormWindow } = {}
       console.error('Invalid submission form config', node.getAttribute('data-form-id'), error);
       return;
     }
-    initForm(win, block);
+    setUpForm(win, block);
   });
 }

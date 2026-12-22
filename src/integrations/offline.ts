@@ -164,7 +164,7 @@ export function precacheList(distDir: string): PrecacheList {
 
 /** The text of sw.js: the injected constants, then the worker. */
 export function serviceWorkerSource(
-  { urls, version, revisions = {} }: Pick<PrecacheList, 'urls' | 'version'> & { revisions?: Record<string, string> },
+  { urls, version, revisions }: Pick<PrecacheList, 'urls' | 'version' | 'revisions'>,
   template: string = fs.readFileSync(TEMPLATE, 'utf8')
 ): string {
   return [

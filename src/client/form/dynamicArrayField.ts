@@ -77,9 +77,10 @@ function rowValues(row: Element): Record<string, string> {
 
 /**
  * Wire up every dynamic-array field of `form`, whose config id is `formId`.
- * Rows are built in `doc`, the form's document.
+ * Rows are built in `win`'s document, the form's.
  */
-export function initDynamicArrayFields(form: HTMLFormElement, formId: string, fields: FormField[], doc: Document): DynamicArrayFields {
+export function initDynamicArrayFields(win: Window, form: HTMLFormElement, fields: FormField[], formId: string): DynamicArrayFields {
+  const doc = win.document;
   const arrayFields = fields.filter((field) => field.type === 'dynamic-array');
   let rowCount = 0; // only ever grows, so ids stay unique after a removal
 
