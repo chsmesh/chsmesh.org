@@ -284,10 +284,12 @@ Edge cases:
   `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
   it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and
   the handbook page's link rewriting in `src/client/handbookLinks.ts`) and
-  `formContract.ts` (`SubmissionForm.astro` and `src/client/form/`) are
-  examples.
-- **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
-  is read only by the pages that render a form. A `src/utils/` module that
+  `form/formContract.ts` (`SubmissionForm.astro` and `src/client/form/`)
+  are examples. The form's two modules sit in `src/utils/form/`, mirroring
+  `src/client/form/`; the rest of `src/utils/` stays flat until another
+  theme grows past a few files.
+- **Only pages use it.** Shared still means `src/utils/`:
+  `form/formConfigs.ts` is read only by the pages that render a form. A `src/utils/` module that
   imports a Node built-in or an `astro:*` virtual module (`astro:content`
   runs only while pages render) must never be imported from `src/client/`
   or an Astro `<script>` block, directly or through another module;
@@ -387,10 +389,10 @@ Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
 comment and a test that compares the two copies. The submission forms'
 field names, length limits and fixed select options in
-`src/utils/formConfigs.ts` restate the service's `SPECS`
+`src/utils/form/formConfigs.ts` restate the service's `SPECS`
 (`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
 compares them form by form. Each form's Turnstile action comes from `turnstileAction` in
-`src/utils/formContract.ts`, and `test/site/turnstile-action.test.mjs` runs
+`src/utils/form/formContract.ts`, and `test/site/turnstile-action.test.mjs` runs
 it through the service's own token check.
 
 The guide and resource category and difficulty keys follow the same rule.

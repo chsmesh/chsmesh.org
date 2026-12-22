@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const { applyFieldRules, applyPayloadRules, formValues, rejectionMessage, OFFLINE_MESSAGE } = await import(
   '../../src/client/form/submissionPayload.ts'
 );
-const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/formConfigs.ts');
+const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/form/formConfigs.ts');
 const { readConfig } = await import('../../services/submissions/server.mjs');
 
 /** What one form sends for the given typed values, before the Turnstile token. */

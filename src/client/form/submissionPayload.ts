@@ -1,8 +1,8 @@
 // What SubmissionForm.astro sends: the form's values, reshaped as its field
-// list and payload rules say (src/utils/formConfigs.ts). Pure functions, no DOM, so the
-// reshaping can be tested on its own.
+// list and payload rules say (src/utils/form/formConfigs.ts). Pure functions,
+// no DOM, so the reshaping can be tested on its own.
 
-import type { FormField, PayloadRules } from '../../utils/formContract.ts';
+import type { FormField, PayloadRules } from '../../utils/form/formContract.ts';
 
 type Data = Record<string, unknown>;
 

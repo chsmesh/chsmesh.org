@@ -17,7 +17,7 @@ import {
   UNREACHABLE_MESSAGE,
   VERIFICATION_BLOCKED_MESSAGE,
 } from './submissionPayload.ts';
-import type { FormConfigBlock } from '../../utils/formContract.ts';
+import type { FormConfigBlock } from '../../utils/form/formContract.ts';
 
 // A failure with a message written for the person submitting. `discord`
 // adds a link to the Discord server: for failures that trying again will

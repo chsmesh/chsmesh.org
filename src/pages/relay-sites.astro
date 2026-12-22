@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
 import CtaLink from '../components/CtaLink.astro';
-import { hostFormConfig } from '../utils/formConfigs.ts';
+import { hostFormConfig } from '../utils/form/formConfigs.ts';
 import { getGlobal } from '../utils/global.ts';
 
 const page = await getGlobal('relay-sites');
