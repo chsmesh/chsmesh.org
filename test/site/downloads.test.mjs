@@ -58,13 +58,16 @@ test('should fail when the handbook page was not built', (t) => {
 
 test('should point handbook links at the copy inside the handbook', () => {
   for (const [href, expected] of [
-    ['/glossary/#lora', { id: 'glossary-lora', fragment: 'lora' }],
+    // The term is the entry's id, not a section inside it.
+    ['/glossary/#lora', { id: 'glossary-lora', fragment: '' }],
+    ['/glossary/#lo%72a', { id: 'glossary-lora', fragment: '' }],
     ['/guides/initial-setup/', { id: 'guide-initial-setup', fragment: '' }],
     ['/guides/initial-setup', { id: 'guide-initial-setup', fragment: '' }],
     ['/guides/initial-setup/#step-1', { id: 'guide-initial-setup', fragment: 'step-1' }],
     ['/guides/initial-setup/?a=1#caf%C3%A9', { id: 'guide-initial-setup', fragment: 'caf%C3%A9' }],
     // No counterpart inside the handbook.
     ['/glossary/', null],
+    ['/glossary/#%E0%A4%A', null],
     ['/guides/', null],
     ['/resources/', null],
     ['/downloads/chsmesh-guide-initial-setup.pdf', null],

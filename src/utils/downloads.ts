@@ -9,6 +9,8 @@
  * here with headless Chromium and writes the file into dist/downloads/.
  */
 
+import { decodeFragment } from './href.ts';
+
 /** Folder under dist/ (and URL prefix) that holds every generated PDF. */
 export const DOWNLOADS_DIR = 'downloads';
 
@@ -41,9 +43,10 @@ export const handbookGlossaryId = (slug: string) => `glossary-${slug}`;
  * between two guides, or from a guide to a glossary term, stays inside the
  * document instead of needing the internet. Returns null for every link that
  * has no counterpart; the caller must still check that the id exists, because
- * not every guide is in the handbook. `fragment` is the link's text after
- * `#`, still encoded ('' without one), so the caller can look for the
- * section it names.
+ * not every guide is in the handbook. `fragment` is set only for a guide link:
+ * the text after `#`, still encoded ('' without one), so the caller can look
+ * for the section of the chapter it names. A glossary link's `#term` is the
+ * entry itself, so it becomes the id and leaves no fragment.
  *
  *   /glossary/#lora              -> glossary-lora
  *   /guides/initial-setup/       -> guide-initial-setup
@@ -57,7 +60,9 @@ export function handbookAnchor(href: string | null | undefined): { id: string; f
   const hash = hashAt === -1 ? '' : href.slice(hashAt + 1);
 
   if (/^\/glossary\/?$/.test(pathname)) {
-    return hash ? { id: handbookGlossaryId(hash), fragment: hash } : null;
+    // Decoded like a guide's fragment, so both kinds of link read `#` the same way.
+    const term = hash ? decodeFragment(hash) : null;
+    return term ? { id: handbookGlossaryId(term), fragment: '' } : null;
   }
 
   const guide = /^\/guides\/([^/]+)\/?$/.exec(pathname);
