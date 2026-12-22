@@ -20,10 +20,10 @@ const home = await getGlobal('home');
 const site = await getGlobal('site');
 const siteUrl = Astro.site ?? Astro.url.origin;
 
-// Sort and filter. The next three upcoming meetups are shown. Three more are
-// rendered hidden as spares: the page is only rebuilt on a merge, so
-// src/client/meetupStatus.ts hides a meetup once it has ended and
-// brings the next one in.
+// The next three upcoming meetups are shown. Three more are rendered hidden
+// as spares: the page is only rebuilt on a merge, so
+// src/client/meetupStatus.ts hides a meetup once it has ended and brings the
+// next one in.
 const MEETUP_SLOTS = 3;
 const upcomingMeetups = splitMeetupsByTime(allMeetups).upcoming.slice(0, MEETUP_SLOTS * 2);
 
@@ -35,8 +35,6 @@ const featuredGuides = sortGuides(
 
 // Builds a moderator marked as featured, newest first.
 const featuredBuilds = (await getBuilds()).filter((b) => b.data.featured).slice(0, 3);
-
-const stats = home.stats;
 ---
 
 <Layout title={home.pageTitle} description={home.pageDescription} structuredData={organizationData(site, { siteUrl, logo: appIconHref('icon-512') })}>
@@ -56,12 +54,11 @@ const stats = home.stats;
     </div>
   </Hero>
 
-  <!-- Stats Section -->
-  {stats.length > 0 && (
+  {home.stats.length > 0 && (
     <section class="bg-white border-b border-neutral-200 py-8">
       <div class="container-wide">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
-          {stats.map((stat: (typeof stats)[number]) => (
+          {home.stats.map((stat) => (
             <div class="stat-card">
               <div class="stat-value">{stat.value}</div>
               <div class="stat-label">{stat.label}</div>
@@ -72,7 +69,6 @@ const stats = home.stats;
     </section>
   )}
 
-  <!-- What is Meshtastic Section -->
   <section class="section bg-neutral-50">
     <div class="container-wide">
       <div class="text-center max-w-2xl mx-auto mb-12">
@@ -116,7 +112,6 @@ const stats = home.stats;
     </div>
   </section>
 
-  <!-- Upcoming Meetups Section -->
   {upcomingMeetups.length > 0 && (
     <section class="section" data-meetup-scope data-meetup-section="upcoming">
       <div class="container-wide">
@@ -137,7 +132,6 @@ const stats = home.stats;
     </section>
   )}
 
-  <!-- Getting Started Guides Section -->
   {featuredGuides.length > 0 && (
     <section class="section bg-neutral-50">
       <div class="container-wide">
@@ -158,7 +152,6 @@ const stats = home.stats;
     </section>
   )}
 
-  <!-- Featured Builds Section -->
   {featuredBuilds.length > 0 && (
     <section class="section">
       <div class="container-wide">
@@ -179,7 +172,6 @@ const stats = home.stats;
     </section>
   )}
 
-  <!-- CTA Section -->
   <section class="hero py-16">
     <div class="container-wide text-center">
       <h2 class="text-white mb-4">{home.cta.heading}</h2>

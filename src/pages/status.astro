@@ -84,7 +84,6 @@ const externalMaps = page.externalMaps.links;
         script hides one whose renderer failed, and all of them when there is
         no data to show.
       -->
-      <!-- Infrastructure -->
       <div class="card overflow-hidden" data-live="infrastructure">
         <div class="card-body border-b border-neutral-200">
           <h2 class="text-xl font-semibold">{page.infrastructure.heading}</h2>
@@ -108,7 +107,6 @@ const externalMaps = page.externalMaps.links;
       </div>
 
       <div class="grid lg:grid-cols-3 gap-8" data-live-group>
-        <!-- Activity -->
         <div class="card card-body lg:col-span-2" data-live="hourly">
           <h2 class="text-xl font-semibold">{page.activity.heading}</h2>
           <p class="text-sm text-neutral-500 mb-4">{page.activity.body}</p>
@@ -116,7 +114,6 @@ const externalMaps = page.externalMaps.links;
           <div class="flex justify-between text-xs text-neutral-500 mt-2" data-status="hourly-axis"></div>
         </div>
 
-        <!-- Hops -->
         <div class="card card-body" data-live="hops">
           <h2 class="text-xl font-semibold">{page.hops.heading}</h2>
           <p class="text-sm text-neutral-500 mb-4">{page.hops.body}</p>
@@ -125,7 +122,6 @@ const externalMaps = page.externalMaps.links;
       </div>
 
       <div class="grid lg:grid-cols-3 gap-8" data-live-group>
-        <!-- Map -->
         <div class="card overflow-hidden lg:col-span-2" data-live="map">
           <div
             id="status-map"
@@ -142,14 +138,12 @@ const externalMaps = page.externalMaps.links;
         </div>
 
         <div class="space-y-8">
-          <!-- Gateways -->
           <div class="card card-body" data-live="gateways">
             <h2 class="text-xl font-semibold">{page.gateways.heading}</h2>
             <p class="text-sm text-neutral-500 mb-4">{page.gateways.body}</p>
             <ul class="space-y-2 text-sm" data-status="gateways"></ul>
           </div>
 
-          <!-- External maps -->
           {externalMaps.length > 0 && (
             <div class="card card-body">
               <h2 class="text-xl font-semibold mb-3">{page.externalMaps.heading}</h2>
@@ -165,7 +159,6 @@ const externalMaps = page.externalMaps.links;
         </div>
       </div>
 
-      <!-- Nodes -->
       <div data-live="nodes">
         <h2 class="text-xl font-semibold mb-4">{page.nodes.heading}</h2>
         <div class="card overflow-hidden">

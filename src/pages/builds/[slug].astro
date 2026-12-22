@@ -38,7 +38,6 @@ const otherBuilds = (await getBuilds()).filter((other) => other.id !== build.id)
   ogImageHeight={cover.image.height}
 >
   <article>
-    <!-- Header -->
     <section class="hero hero-pattern py-12">
       <div class="container-narrow">
         <nav class="mb-6">
@@ -82,7 +81,6 @@ const otherBuilds = (await getBuilds()).filter((other) => other.id !== build.id)
       </div>
     </section>
 
-    <!-- Details -->
     {(hardware.length > 0 || area || nodeName || mapLink) && (
       <section class="section-sm bg-neutral-50 border-y border-neutral-200">
         <div class="container-narrow grid gap-8 md:grid-cols-2">
@@ -128,7 +126,6 @@ const otherBuilds = (await getBuilds()).filter((other) => other.id !== build.id)
       </section>
     )}
 
-    <!-- Build notes -->
     {hasBody && (
       <section class="section-sm">
         <div class="container-narrow prose max-w-none">
@@ -137,7 +134,6 @@ const otherBuilds = (await getBuilds()).filter((other) => other.id !== build.id)
       </section>
     )}
 
-    <!-- More builds -->
     {otherBuilds.length > 0 && (
       <section class="section-sm bg-neutral-50 border-t border-neutral-200">
         <div class="container-wide">

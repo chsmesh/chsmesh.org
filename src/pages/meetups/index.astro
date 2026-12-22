@@ -33,7 +33,6 @@ const { upcoming: upcomingMeetups, past: pastMeetups } = splitMeetupsByTime(allM
     {/* The gap, not a margin on each block: a block that is hidden, or the
         last one, then leaves no empty space under it. */}
     <div class="container-wide flex flex-col gap-16" data-meetup-scope>
-      <!-- Upcoming Meetups -->
       {upcomingMeetups.length > 0 && (
         <div data-meetup-section="upcoming">
           <h2 class="mb-8">{meetupsPage.upcomingHeading}</h2>
@@ -56,7 +55,6 @@ const { upcoming: upcomingMeetups, past: pastMeetups } = splitMeetupsByTime(allM
         </div>
       </div>
 
-      <!-- Past Meetups -->
       {allMeetups.length > 0 && (
         <div data-meetup-section="past" hidden={pastMeetups.length === 0}>
           <h2 class="mb-8 text-neutral-500">{meetupsPage.pastHeading}</h2>
@@ -70,7 +68,6 @@ const { upcoming: upcomingMeetups, past: pastMeetups } = splitMeetupsByTime(allM
     </div>
   </section>
 
-  <!-- Host a Meetup -->
   <section class="section-sm bg-neutral-50 border-t border-neutral-200">
     <div class="container-narrow text-center">
       <h2 class="text-2xl font-semibold mb-2">{meetupsPage.host.heading}</h2>
