@@ -43,18 +43,16 @@ test('should add the site name to every other page title', { skip }, () => {
   assert.equal(meta(page('about'), 'og:site_name'), siteTitle);
 });
 
-test('should fall back to the site description from site.md', () => {
-  // Every page passes a description of its own today, so there is no built
-  // page to look at. The fallback must still be the one in site.md, not a
-  // second copy of the text in the layout.
-  const layout = readFileSync(join(root, 'src/layouts/Layout.astro'), 'utf8');
-  assert.match(layout, /description = site\.description,/);
-});
-
 test('should give every page a description', { skip }, () => {
-  for (const path of ['', 'about', 'guides', 'offline']) {
-    assert.ok(meta(page(path), 'description').length > 20, `/${path}`);
-    assert.equal(meta(page(path), 'og:description'), meta(page(path), 'description'));
+  // Layout requires a description, so there is no site-wide fallback: every
+  // built page must carry its own, and the social cards must repeat it. The
+  // CMS admin page is Sveltia's own shell, not a Layout page.
+  const pages = readdirSync(dist, { recursive: true }).filter((path) => path.endsWith('index.html') && !path.startsWith('admin'));
+  assert.ok(pages.length > 10, 'expected the built site in dist/');
+  for (const path of pages) {
+    const html = readFileSync(join(dist, path), 'utf8');
+    assert.ok(meta(html, 'description').length > 20, `/${path}`);
+    assert.equal(meta(html, 'og:description'), meta(html, 'description'), `/${path}`);
   }
 });
 

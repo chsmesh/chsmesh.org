@@ -201,7 +201,7 @@ const builds = defineCollection({
 
 // Plain-language definitions of mesh jargon. One JSON
 // file per term; the file name is the entry's anchor on /glossary/. JSON (not
-// markdown) so src/utils/glossary.ts can read the terms for the auto-linking
+// markdown) so src/build/glossaryTerms.ts can read the terms for the auto-linking
 // rehype plugin without a YAML parser.
 const glossary = defineCollection({
   loader: json('glossary'),
