@@ -128,7 +128,7 @@ test('should run the same health checks in all three compose files', () => {
 
 test('should keep local tool state out of git', () => {
   const ignored = lines('.gitignore');
-  for (const entry of ['.claude/worktrees/', '.playwright-mcp/', 'node_modules', 'dist/', '.astro/', '.env']) {
+  for (const entry of ['.claude/worktrees/', '.playwright-mcp/', 'node_modules', '/dist/', '.astro/', '.env']) {
     assert.ok(ignored.includes(entry), `.gitignore must list ${entry}`);
   }
 });
