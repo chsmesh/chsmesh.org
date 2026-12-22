@@ -47,3 +47,15 @@ for (const [list, schemaKeys, [collection, field]] of copies) {
     assert.deepEqual(cmsOptions(collection, field).sort(), taxonomyKeys(list).sort());
   });
 }
+
+test("the CMS offers exactly the taxonomy's guideCategories for the home page's guides section", () => {
+  const start = cmsConfig.search(/^ {6}- name: home$/m);
+  assert.notEqual(start, -1, 'the CMS config has a home page file');
+  const rest = cmsConfig.slice(start + 1);
+  const home = rest.slice(0, rest.search(/^ {6}- name: /m));
+  const section = /^( *)- name: guidesSection\n((?:\1 {2}.*\n)+)/m.exec(home);
+  assert.ok(section, 'the home page has a guidesSection');
+  const field = /^( *)- name: category\n((?:\1 {2}.*\n)+)/m.exec(section[2]);
+  assert.ok(field, 'the guides section has a category field');
+  assert.deepEqual([...field[2].matchAll(/value:\s*([\w-]+)/g)].map((m) => m[1]).sort(), taxonomyKeys('guideCategories').sort());
+});

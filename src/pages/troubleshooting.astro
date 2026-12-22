@@ -7,7 +7,7 @@ import { getCtaClass } from '../utils/cta.ts';
 import { resolveSiteLink } from '../utils/siteLinks.ts';
 import CtaLink from '../components/CtaLink.astro';
 import SiteLink from '../components/SiteLink.astro';
-import { parseAnchor, stepAnchor } from '../utils/troubleshooting.ts';
+import { stepAnchor, validateFlows } from '../utils/troubleshooting.ts';
 
 const page = await getGlobal('troubleshooting');
 const site = await getGlobal('site');
@@ -15,36 +15,10 @@ const site = await getGlobal('site');
 const flows = (await getCollection('troubleshooting')).sort(
   (a, b) => a.data.order - b.data.order || a.data.title.localeCompare(b.data.title)
 );
-const flowIds = new Set(flows.map((flow) => flow.id));
-
-// A flow's file name is its anchor on the page. Hold it to the same shape as a
-// step id, so it cannot contain the "--" that separates the two or match one
-// of the page's own ids, which all contain an underscore.
-for (const flow of flows) {
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(flow.id)) {
-    throw new Error(
-      `src/content/troubleshooting/${flow.id}.json: rename the file using lower-case letters, numbers and single hyphens, e.g. "no-nodes.json".`
-    );
-  }
-}
-
-// A link such as "#no-nodes" sends the visitor to another problem on this
-// page. The schema cannot see the other files, so check those here.
-for (const flow of flows) {
-  for (const step of flow.data.steps) {
-    if (step.type !== 'fix') continue;
-    for (const link of step.links) {
-      if (!link.href.startsWith('#')) continue;
-      const target = parseAnchor(link.href);
-      if (!target || target.stepId || !flowIds.has(target.flowId)) {
-        throw new Error(
-          `src/content/troubleshooting/${flow.id}.json: step "${step.id}" links to "${link.href}", ` +
-            `which is not a problem on the page. Use "#" and a file name from that folder, e.g. "#${flow.id}".`
-        );
-      }
-    }
-  }
-}
+// File names and links between problems span files, so the schema cannot
+// check them; see validateFlows.
+const flowErrors = validateFlows(flows);
+if (flowErrors.length > 0) throw new Error(flowErrors.join('\n'));
 
 // Shown by the script only, once there is a step to go back to.
 const BACK_LABEL = 'Back one step';

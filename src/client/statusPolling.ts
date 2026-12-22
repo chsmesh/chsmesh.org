@@ -5,10 +5,10 @@
 
 /**
  * Ask the status service for its summary. Rejects when there is no answer
- * within `timeoutMs`, the answer is not 2xx, or it is not a JSON object.
+ * within `timeoutMs`, the answer is not 2xx, or it is not JSON.
  *
- * The answer is unchecked beyond being an object: narrow it with
- * parseSummary (statusSummary.ts) before use.
+ * The answer is unchecked: narrow it with parseSummary (statusSummary.ts)
+ * before use.
  */
 export async function fetchSummary(
   url: string,
@@ -21,9 +21,7 @@ export async function fetchSummary(
   try {
     const res = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const summary: unknown = await res.json();
-    if (!summary || typeof summary !== 'object' || Array.isArray(summary)) throw new Error('not a summary');
-    return summary;
+    return (await res.json()) as unknown;
   } finally {
     clearTimeout(timer);
   }
@@ -52,7 +50,14 @@ export function renderEach<T>(
 }
 
 export interface PollingOptions {
+  /**
+   * Ask and show the answer. It should handle its own failures (statusPage.ts
+   * shows the "unavailable" notice); one it lets through goes to `report`, and
+   * polling carries on.
+   */
   refresh: () => Promise<unknown>;
+  /** Told of an error `refresh` let through. Logs it by default. */
+  report?: (error: unknown) => void;
   intervalMs?: number;
   /** The page: whether it is visible, and the connection events. */
   win?: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'hidden' | 'addEventListener'> };
@@ -69,6 +74,7 @@ export interface PollingOptions {
  */
 export function startPolling({
   refresh,
+  report = (error) => console.error('Status: refresh failed', error),
   intervalMs = 60_000,
   win = window,
   setInterval: setIntervalImpl = globalThis.setInterval,
@@ -84,7 +90,7 @@ export function startPolling({
       lastRun = clock();
       running = Promise.resolve()
         .then(refresh)
-        .catch(() => {})
+        .catch(report)
         .finally(() => {
           running = null;
         });

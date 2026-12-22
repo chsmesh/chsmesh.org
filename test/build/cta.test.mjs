@@ -59,3 +59,14 @@ test('should mark an external CtaLink with the icon and the new-tab note', { ski
   assert.match(link, /<svg\b[^>]*aria-hidden="true"/);
   assert.match(link, /<span class="sr-only">\(opens in a new tab\)<\/span>/);
 });
+
+// Text links in page copy go through SiteLink.astro too, so a link an editor
+// points at `@links.discord` behaves as it does in the header and footer.
+test("should open the about page's community link to Discord in a new tab and say so", { skip }, () => {
+  const html = readFileSync(join(dist, 'about/index.html'), 'utf8');
+  const link = /<a\b[^>]*\bhref="https:\/\/discord[^"]*"[^>]*class="text-primary-700 hover:underline"[^>]*>[\s\S]*?<\/a>/.exec(html)?.[0];
+  assert.ok(link, 'the about page links to Discord from its community section');
+  assert.match(link, /\btarget="_blank"/);
+  assert.match(link, /\brel="noopener noreferrer"/);
+  assert.match(link, /<span class="sr-only">\(opens in a new tab\)<\/span>/);
+});

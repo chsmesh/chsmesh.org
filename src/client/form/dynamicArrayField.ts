@@ -77,7 +77,10 @@ function rowValues(row: Element): Record<string, string> {
 
 /**
  * Wire up every dynamic-array field of `form`, whose config id is `formId`.
- * Rows are built in `win`'s document, the form's.
+ * It takes the form's whole field list and picks the dynamic-array ones
+ * itself, because one handle serves them all (a single row counter keeps ids
+ * unique); initPhotoField, by contrast, sets up one field per call. Rows are
+ * built in `win`'s document, the form's.
  */
 export function initDynamicArrayFields(win: Window, form: HTMLFormElement, fields: FormField[], formId: string): DynamicArrayFields {
   const doc = win.document;

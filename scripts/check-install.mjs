@@ -20,8 +20,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /**
  * Read a JSON file. A missing file is null: there is no lockfile to check
  * against, or nothing was installed. A file that is there but does not parse
- * throws, because staleInstall would read null as "nothing to compare" and
- * let a corrupt package-lock.json pass.
+ * throws, because lockfileMismatches would read null as "nothing to compare"
+ * and let a corrupt package-lock.json pass.
  *
  * @param {string} file
  * @returns {unknown}
@@ -42,15 +42,16 @@ export function readJson(file) {
 }
 
 /**
- * The problems with the install in a checkout at `root`.
+ * The problems with the install in a checkout at `root`: lockfileMismatches
+ * on the two lockfiles read from disk.
  *
  * @param {string} root
  * @returns {string[]}
  */
 export function installProblems(root) {
-  return staleInstall(
-    /** @type {Parameters<typeof staleInstall>[0]} */ (readJson(path.join(root, 'package-lock.json'))),
-    /** @type {Parameters<typeof staleInstall>[1]} */ (readJson(path.join(root, 'node_modules', '.package-lock.json'))),
+  return lockfileMismatches(
+    /** @type {Parameters<typeof lockfileMismatches>[0]} */ (readJson(path.join(root, 'package-lock.json'))),
+    /** @type {Parameters<typeof lockfileMismatches>[1]} */ (readJson(path.join(root, 'node_modules', '.package-lock.json'))),
   );
 }
 
@@ -68,7 +69,7 @@ export function installProblems(root) {
  *   node_modules/.package-lock.json, or null when there is none
  * @returns {string[]} one line per problem; empty when the install is current
  */
-export function staleInstall(locked, installed) {
+export function lockfileMismatches(locked, installed) {
   if (!locked?.packages) return [];
   if (!installed?.packages) return ['node_modules is missing or was not installed by npm'];
 

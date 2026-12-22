@@ -43,6 +43,7 @@ meetupsSection:
     variant: outline
 guidesSection:
   heading: Getting Started
+  category: getting-started
   cta:
     label: All Guides
     href: /guides/

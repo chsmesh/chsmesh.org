@@ -3,9 +3,11 @@
 // Escape, on a click outside the header or on one of its links, and when focus
 // moves out of the header.
 
+import type { PageWindow } from './dom.ts';
+
 const DESKTOP_QUERY = '(min-width: 1024px)'; // Tailwind `lg`, where the menu button disappears
 
-export function setUpMobileMenu({ win = window }: { win?: Window & typeof globalThis } = {}) {
+export function setUpMobileMenu({ win = window }: { win?: PageWindow } = {}) {
   const doc = win.document;
 
   const getMenu = () => {

@@ -1,7 +1,7 @@
 ---
 import { getGlobal } from '../utils/global.ts';
 import { getTaxonomyData } from '../utils/taxonomy.ts';
-import { CONTROL_CLASS, type FormConfig, type FormConfigBlock, type FormField } from '../utils/formContract.ts';
+import { CONTROL_CLASS, turnstileAction as turnstileActionFor, type FormConfig, type FormConfigBlock, type FormField } from '../utils/formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -67,10 +67,8 @@ const submitUrl = `${submitBase}/${kind}`;
 // the Turnstile script on first use and renders a widget whose token the
 // submissions service verifies with TURNSTILE_SECRET. Empty = no widget.
 const turnstileSiteKey = (import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '').trim();
-// Stable action name Cloudflare echoes back from siteverify; the service
-// requires it to match `submit-<kind>` so a token minted for one form (or
-// another site using the same key) cannot be replayed against another.
-const turnstileAction = `submit-${kind}`;
+// The action the service checks the token against; see formContract.ts.
+const turnstileAction = turnstileActionFor(kind);
 
 // The form config is handed to the client through an inert
 // `<script type="application/json">` data block rather than `define:vars`.

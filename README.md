@@ -263,15 +263,17 @@ module, and put it in the folder for that answer:
 | --- | --- | --- |
 | `src/client/` | Code that ships to the browser: modules an Astro `<script>` block imports, and their browser-only helpers. The submission form's modules sit together in `src/client/form/`. | `src/utils/` |
 | `src/build/` | Code that runs only while the site is built and never ships: the rehype plugins (`astro.config.mjs` loads `rehypePlugins.ts`), and the renderers for share images, app icons and QR codes (Satori, resvg, qrcode-generator). | `src/utils/` |
+| `src/integrations/` | Astro integrations, the build hooks `astro.config.mjs` registers (`offline.ts` writes the service worker and its file list). Build-only, like `src/build/`. | `src/utils/`, `src/build/` |
 | `src/utils/` | Everything shared: the content and data helpers that pages and components call while rendering, and any module that more than one runtime imports. | `src/utils/` only |
 
-Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
+Neither `src/client/` nor `src/build/` imports the other, `src/client/` does
+not import `src/integrations/` or the reverse, and `src/utils/`
 imports nothing outside itself (save the one service file described under
 "Code shared with the services"), so a build-only dependency cannot reach the
 browser bundle by way of a shared helper. A schema building block a
 `src/utils/` module needs, such as the CTA variants, lives in `src/utils/`
 and `src/content.config.ts` imports it, not the other way round. An Astro `<script>` block is browser code, so it
-may not import `src/build/` either; `test/site/module-layout.test.mjs` checks
+may not import `src/build/` or `src/integrations/` either; `test/site/module-layout.test.mjs` checks
 all of this. Astro components stay in `src/components/`, and
 `src/integrations/` keeps its name because Astro calls these hooks
 integrations.
@@ -295,6 +297,8 @@ Edge cases:
 - **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
   stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
   `Layout.astro` can link an icon without loading the renderer.
+  `ogImageSize.ts` (the share card size) does the same for
+  `src/build/ogImage.ts`.
   `test/site/offline.test.mjs` fails if `Layout.astro` imports `appIcons` or
   `ogImage`.
 
@@ -377,7 +381,9 @@ comment and a test that compares the two copies. The submission forms'
 field names, length limits and fixed select options in
 `src/utils/formConfigs.ts` restate the service's `SPECS`
 (`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
-compares them form by form.
+compares them form by form. Each form's Turnstile action comes from `turnstileAction` in
+`src/utils/formContract.ts`, and `test/site/turnstile-action.test.mjs` runs
+it through the service's own token check.
 
 The guide and resource category and difficulty keys follow the same rule.
 `src/content/taxonomies/default.md` owns them: it sets each key's label,
@@ -473,7 +479,9 @@ ends the path. An `ask` ends the path with what to put in a Discord post. A link
 of the form `#<file name>` sends the visitor to another problem. The schema runs
 `validateFlow` (`src/utils/troubleshooting.ts`), so `npm run check` and the
 build fail when a step leads to an id that does not exist, a path loops, or a
-step cannot be reached. Without JavaScript the page lists every step in file
+step cannot be reached; `validateFlows` in the same module fails the build
+when a file name is not lower-case words joined by single hyphens or a
+`#<file name>` link names no problem. Without JavaScript the page lists every step in file
 order with the answers as links between them; the script in
 `src/client/troubleshooter.ts` narrows that to one step at a time. The
 labels around the steps are in `src/content/global/troubleshooting.md`.

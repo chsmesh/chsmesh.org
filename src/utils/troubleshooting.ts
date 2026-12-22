@@ -55,6 +55,14 @@ export const TROUBLESHOOTING_PATH = '/troubleshooting/';
 const SEPARATOR = '--';
 
 /**
+ * The shape of a step id and of a flow's file name: lower-case letters and
+ * numbers in single-hyphenated words. So neither can contain the "--" that
+ * joins them in a step's anchor, or match one of the page's own ids, which
+ * all contain an underscore. The content schema checks step ids with it.
+ */
+export const STEP_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
  * The id a step has on the page. Flow and step ids are single-hyphenated
  * slugs, so the double hyphen cannot appear inside either.
  */
@@ -143,6 +151,37 @@ export function validateFlow(flow: Flow): string[] {
 }
 
 /**
+ * Check what no single flow can see on its own: each flow's file name is a
+ * usable anchor, and every "#<flow>" link in a fix names another flow on the
+ * page. `flows` is every flow, `id` being its file name without `.json`.
+ * Returns one message per problem, each naming the file to change.
+ */
+export function validateFlows(flows: { id: string; data: Flow }[]): string[] {
+  const errors: string[] = [];
+  const flowIds = new Set(flows.map((flow) => flow.id));
+  for (const flow of flows) {
+    const file = `src/content/troubleshooting/${flow.id}.json`;
+    if (!STEP_ID_PATTERN.test(flow.id)) {
+      errors.push(`${file}: rename the file using lower-case letters, numbers and single hyphens, e.g. "no-nodes.json".`);
+    }
+    for (const step of flow.data.steps) {
+      if (step.type !== 'fix') continue;
+      for (const link of step.links ?? []) {
+        if (!link.href.startsWith('#')) continue;
+        const target = parseAnchor(link.href);
+        if (!target || target.stepId || !flowIds.has(target.flowId)) {
+          errors.push(
+            `${file}: step "${step.id}" links to "${link.href}", which is not a problem on the page. ` +
+              `Use "#" and a file name from that folder, e.g. "#${flow.id}".`
+          );
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+/**
  * The steps taken so far, after moving to `target`.
  *
  * Going back to a step already on the trail drops everything after it. A step
@@ -182,10 +221,10 @@ export const stepPageTitle = (pageTitle: string, stepTitle: string | null | unde
 
 /**
  * The path to remember after the trail changed: the new trail, unless it is
- * just the start of the remembered one (the visitor went back and may yet go
- * forward again).
+ * just the start of `known`, the remembered one (the visitor went back and may
+ * yet go forward again). Trail first, as in nextTrail.
  */
-export function pathToRemember(known: string[], trail: string[]): string[] {
+export function pathToRemember(trail: string[], known: string[]): string[] {
   const isPrefix = trail.length <= known.length && trail.every((id, index) => known[index] === id);
   return isPrefix ? known : trail;
 }

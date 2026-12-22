@@ -14,9 +14,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import satori, { type SatoriOptions } from 'satori';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
-
-export const OG_IMAGE_WIDTH = 1200;
-export const OG_IMAGE_HEIGHT = 630;
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from '../utils/ogImageSize.ts';
 
 export interface ShareCardDetail {
   icon: 'calendar' | 'pin';

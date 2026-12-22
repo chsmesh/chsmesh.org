@@ -21,7 +21,8 @@ export const CACHE_PREFIX = 'chsmesh-offline-';
 export const LIVE_ONLY_PAGES = ['/status/'];
 
 /** How the worker answered a navigation from the cache, when it had to. */
-export type ServedFallback = 'saved' | 'offline-page';
+export const SERVED_FALLBACKS = ['saved', 'offline-page'] as const;
+export type ServedFallback = (typeof SERVED_FALLBACKS)[number];
 
 /**
  * What the worker posts to a page: `offline-ready` once a new version has
@@ -32,7 +33,7 @@ export type WorkerMessage = { type: 'offline-ready' } | { type: 'served'; fallba
 /** What the page posts to the worker, to ask how it was served. */
 export type PageMessage = { type: 'served-how' };
 
-const FALLBACKS: readonly unknown[] = ['saved', 'offline-page', null] satisfies (ServedFallback | null)[];
+const FALLBACKS: readonly unknown[] = [...SERVED_FALLBACKS, null];
 
 /** Whether `data`, from a `message` event, is one of the worker's messages. */
 export function isWorkerMessage(data: unknown): data is WorkerMessage {

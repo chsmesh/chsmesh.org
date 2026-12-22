@@ -7,7 +7,7 @@ import SubmissionForm from '../../components/SubmissionForm.astro';
 import CtaLink from '../../components/CtaLink.astro';
 import { guideFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
-import { getTaxonomyData } from '../../utils/taxonomy.ts';
+import { getGuideCategoryOrder, getTaxonomyData } from '../../utils/taxonomy.ts';
 import { getGlobal } from '../../utils/global.ts';
 import { getCtaClass } from '../../utils/cta.ts';
 import { sortGuides } from '../../utils/guideOrder.ts';
@@ -18,7 +18,7 @@ const guidesPage = await getGlobal('guides');
 const handbook = await getGlobal('handbook');
 const guideCategoryTaxonomy = (await getTaxonomyData()).guideCategories;
 
-const sortedGuides = sortGuides(allGuides, guideCategoryTaxonomy.map((cat) => cat.key));
+const sortedGuides = sortGuides(allGuides, await getGuideCategoryOrder());
 const activeTabs = guideCategoryTaxonomy
   .map((cat) => [cat.key, { ...cat, guides: sortedGuides.filter((guide) => guide.data.category === cat.key) }] as const)
   .filter(([, cat]) => cat.guides.length > 0);

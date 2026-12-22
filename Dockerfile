@@ -25,7 +25,8 @@ COPY scripts/check-lockfile.mjs scripts/
 # packages it names (scripts/check-lockfile.mjs).
 #
 # Keep devDependencies in this install (no --omit=dev, no NODE_ENV=production):
-# the build below needs them, playwright-core for `npm run build:pdf` among them.
+# `npm run build` first runs scripts/check-install.mjs, which fails when any
+# direct dependency, devDependencies included, is not installed.
 RUN cp package-lock.json /tmp/package-lock.json && \
     NODE_OPTIONS="--max-old-space-size=512" npm install --prefer-offline && \
     node scripts/check-lockfile.mjs /tmp/package-lock.json package-lock.json && \

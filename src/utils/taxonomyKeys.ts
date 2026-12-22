@@ -8,7 +8,8 @@
  * that a test compares with the taxonomy, key for key:
  *
  * - these constants: test/site/taxonomy-keys.test.mjs
- * - the CMS select options in public/admin/config.yml: the same test
+ * - the CMS select options in public/admin/config.yml (the guides and
+ *   resources collections, and the home page's guides section): the same test
  * - SPECS in services/submissions/specs.mjs: test/submissions/taxonomy.test.mjs
  *
  * The schema cannot read the taxonomy collection itself, because Astro loads

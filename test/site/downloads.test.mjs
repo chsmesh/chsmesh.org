@@ -58,10 +58,11 @@ test('should fail when the handbook page was not built', (t) => {
 
 test('should point handbook links at the copy inside the handbook', () => {
   for (const [href, expected] of [
-    ['/glossary/#lora', 'glossary-lora'],
-    ['/guides/initial-setup/', 'guide-initial-setup'],
-    ['/guides/initial-setup', 'guide-initial-setup'],
-    ['/guides/initial-setup/#step-1', 'guide-initial-setup'],
+    ['/glossary/#lora', { id: 'glossary-lora', fragment: 'lora' }],
+    ['/guides/initial-setup/', { id: 'guide-initial-setup', fragment: '' }],
+    ['/guides/initial-setup', { id: 'guide-initial-setup', fragment: '' }],
+    ['/guides/initial-setup/#step-1', { id: 'guide-initial-setup', fragment: 'step-1' }],
+    ['/guides/initial-setup/?a=1#caf%C3%A9', { id: 'guide-initial-setup', fragment: 'caf%C3%A9' }],
     // No counterpart inside the handbook.
     ['/glossary/', null],
     ['/guides/', null],
@@ -72,7 +73,7 @@ test('should point handbook links at the copy inside the handbook', () => {
     ['#overview', null],
     [null, null],
   ]) {
-    assert.equal(handbookAnchor(href), expected, String(href));
+    assert.deepEqual(handbookAnchor(href), expected, String(href));
   }
 });
 

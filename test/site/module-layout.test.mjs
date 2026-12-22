@@ -1,8 +1,10 @@
 // The import rule in README.md "Where code lives": src/client/ and src/build/
-// may import src/utils/ but not each other, and src/utils/ imports only
+// may import src/utils/ but not each other, src/integrations/ (build-only, like
+// src/build/) may not import src/client/ either, and src/utils/ imports only
 // src/utils/ (plus the one service file README "Code shared with the
 // services" allows).
-// An Astro <script> block is browser code too, so it may not import src/build/.
+// An Astro <script> block is browser code too, so it may not import src/build/
+// or src/integrations/.
 // And no browser code, src/client/ or a <script> block, may reach a module
 // that imports a Node built-in or an astro:* virtual module (src/utils/
 // taxonomy.ts reads astro:content, which only exists while pages render),
@@ -17,8 +19,9 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const FORBIDDEN = {
-  'src/client': ['src/build'],
+  'src/client': ['src/build', 'src/integrations'],
   'src/build': ['src/client'],
+  'src/integrations': ['src/client'],
 };
 
 /**
@@ -140,7 +143,7 @@ test('should read the src of a bundled <script> tag, but not of an is:inline one
   assert.deepEqual(scriptImports(astro), ['../client/a.ts']);
 });
 
-test('src/client and src/build import only what the layout allows', () => {
+test('src/client, src/build and src/integrations import only what the layout allows', () => {
   const found = [];
   for (const [dir, banned] of Object.entries(FORBIDDEN)) {
     for (const file of files(dir, /\.(ts|mjs|js)$/)) {
@@ -169,12 +172,12 @@ test('src/utils imports nothing outside src/utils', () => {
   );
 });
 
-test('Astro <script> blocks do not import src/build', () => {
+test('Astro <script> blocks do not import src/build or src/integrations', () => {
   const found = [];
   for (const file of files('src', /\.astro$/)) {
     for (const specifier of scriptImports(readFileSync(join(root, file), 'utf8'))) {
       const target = repoPath(file, specifier);
-      if (target.startsWith('src/build/')) found.push(`${file} <script> imports ${target}`);
+      if (target.startsWith('src/build/') || target.startsWith('src/integrations/')) found.push(`${file} <script> imports ${target}`);
     }
   }
   assert.deepEqual(found, []);

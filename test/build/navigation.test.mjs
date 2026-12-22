@@ -38,7 +38,8 @@ function linksBetween(html, start, end) {
 }
 
 const current = (links) => links.filter((link) => link.tag.includes('aria-current')).map((link) => `${link.text}=${/aria-current="([^"]*)"/.exec(link.tag)[1]}`);
-const desktopNav = (html) => current(linksBetween(html, '<!-- Desktop Navigation -->', '<button'));
+// The header's links up to the menu button: the logo (never current) and the desktop links.
+const desktopNav = (html) => current(linksBetween(html, 'aria-label="Main"', '<button'));
 const mobileNav = (html) => current(linksBetween(html, 'id="mobile-menu"', '</nav>'));
 const footerNav = (html) => current(linksBetween(html, '<footer', '</footer>'));
 

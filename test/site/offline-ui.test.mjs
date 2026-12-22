@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pageKey, readableOffline, setUpOffline } from '../../src/client/offlineUi.ts';
+import { CACHE_PREFIX } from '../../src/utils/offlineContract.ts';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
 
 /** Let the promise chains setUpOffline() starts run to the end. */
@@ -18,7 +19,7 @@ const settle = async () => {
  * `active` says whether a worker controls the site, `saved` lists the page
  * keys in the cache, and `online` is navigator.onLine.
  */
-function browser({ pathname = '/guides/first-node/', online = true, worker = true, active = true, saved = [], registrations = [] } = {}) {
+function browser({ pathname = '/guides/first-node/', online = true, worker = true, active = true, saved = [], registrations = [], cacheNames = [] } = {}) {
   const document = new FakeDocument();
   const banner = h(document, 'div', { 'data-offline-banner': true, hidden: true });
   const badges = [h(document, 'span', { 'data-offline-indicator': true, hidden: true }), h(document, 'span', { 'data-offline-indicator': true, hidden: true })];
@@ -32,18 +33,21 @@ function browser({ pathname = '/guides/first-node/', online = true, worker = tru
   });
   const navigator = { onLine: online, ...(worker ? { serviceWorker } : {}) };
   const asked = [];
+  const deleted = [];
   const caches = {
     match: async (key) => {
       asked.push(key);
       return saved.includes(key) ? {} : undefined;
     },
+    keys: async () => cacheNames,
+    delete: async (name) => deleted.push(name),
   };
   const warnings = [];
   const console = { warn: (...args) => warnings.push(args) };
   const reloads = [];
   const location = { pathname, reload: () => reloads.push(pathname) };
   const window = Object.assign(new FakeEventTarget(), { document, navigator, caches, location, console });
-  return { banner, badges, window, navigator, serviceWorker, asked, saved, warnings, reloads };
+  return { banner, badges, window, navigator, serviceWorker, asked, saved, deleted, warnings, reloads };
 }
 
 test('should save a page under its path with a trailing slash, as the worker does', () => {
@@ -197,11 +201,23 @@ test('should only run the banner in a browser without service workers', async ()
 test('should remove a leftover worker under astro dev instead of registering one', async () => {
   const removed = [];
   const registrations = ['a', 'b'].map((name) => ({ unregister: () => removed.push(name) }));
-  const page = browser({ registrations, saved: ['/guides/first-node/'] });
+  const page = browser({ registrations, saved: ['/guides/first-node/'], cacheNames: [`${CACHE_PREFIX}abc`, 'someone-else'] });
   setUpOffline({ enabled: false, win: page.window });
   await settle();
   assert.deepEqual(removed, ['a', 'b']);
+  assert.deepEqual(page.deleted, [`${CACHE_PREFIX}abc`], 'only the site worker\'s caches');
+  assert.deepEqual(page.warnings, []);
   assert.deepEqual(page.serviceWorker.registered, []);
   assert.deepEqual(page.badges.map((badge) => badge.hidden), [true, true]);
   assert.equal(page.banner.hidden, true, 'the banner still follows the connection');
+});
+
+test('should log a leftover worker it could not remove', async () => {
+  const registrations = [{ unregister: () => Promise.reject(new Error('unregister failed')) }];
+  const page = browser({ registrations });
+  setUpOffline({ enabled: false, win: page.window });
+  await settle();
+  assert.equal(page.warnings.length, 1);
+  assert.match(page.warnings[0][0], /Could not remove the old service worker/);
+  assert.equal(page.warnings[0][1].message, 'unregister failed');
 });

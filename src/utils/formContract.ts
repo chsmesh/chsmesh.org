@@ -9,6 +9,17 @@ type FieldType = 'text' | 'email' | 'textarea' | 'number' | 'select' | 'datetime
 /** Submissions service route and Turnstile action. */
 type FormKind = 'guide' | 'meetup' | 'resource' | 'build' | 'host';
 
+/**
+ * The Turnstile action a form's widget is rendered with. Cloudflare echoes it
+ * back from siteverify, and the submissions service refuses a token whose
+ * action is not `submit-<kind>` for the route it arrived on
+ * (services/submissions/turnstile.mjs), so a token minted for one form, or
+ * for another site using the same key, cannot be replayed against another.
+ * test/site/turnstile-action.test.mjs runs each form's action through the
+ * service's check.
+ */
+export const turnstileAction = (kind: FormKind): string => `submit-${kind}`;
+
 /** How a transform rule turns a typed string into what the service expects. */
 export type TransformType = 'number' | 'splitLines' | 'splitCommas';
 

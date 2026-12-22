@@ -4,21 +4,19 @@ import SiteLink from '../components/SiteLink.astro';
 import '../styles/global.css';
 import { appIconHref } from '../utils/appIconPaths.ts';
 import { getGlobal } from '../utils/global.ts';
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from '../utils/ogImageSize.ts';
 import { ariaCurrentFor as ariaCurrentOn, fullPageTitle } from '../utils/pageNav.ts';
 import { resolveSiteLink } from '../utils/siteLinks.ts';
 import { jsonLdText } from '../utils/structuredData.ts';
 
-// The default public/og-image.png and the per-page cards from
-// src/build/ogImage.ts are this size. A page that shares something else (a
-// build shares its cover photo) passes that image's own type and size. Declared here rather than
-// imported from that module, which would pull the renderer into every page.
-const OG_IMAGE_WIDTH = 1200;
-const OG_IMAGE_HEIGHT = 630;
-
 interface Props {
   title: string;
   description: string;
-  /** Share image path. 1200x630 PNG, like the default, unless the next three say otherwise. */
+  /**
+   * Share image path. A PNG of the share card size (src/utils/ogImageSize.ts),
+   * like the default and the per-page cards, unless the next three say
+   * otherwise: a build shares its cover photo with that image's own type and size.
+   */
   ogImage?: string;
   ogImageAlt?: string;
   ogImageType?: string;
@@ -103,7 +101,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <header class="sticky top-0 z-50 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
       <nav class="container-wide" aria-label="Main">
         <div class="flex items-center justify-between h-16">
-          <!-- Logo -->
           <a href="/" class="flex items-center gap-2 text-primary-700 hover:text-primary-800">
             <svg class="w-8 h-8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="2" />
@@ -112,9 +109,8 @@ const canonicalUrl = new URL(currentPath, Astro.site);
             <span class="font-bold text-xl">CHS Mesh</span>
           </a>
 
-          <!-- Desktop Navigation -->
           <div class="hidden lg:flex items-center gap-1">
-            {navigationLinks.map((link: (typeof navigationLinks)[number]) => (
+            {navigationLinks.map((link) => (
               <SiteLink
                 {...link}
                 class:list={['nav-link', { 'nav-link-active': ariaCurrentFor(link.href, { sections: true }) }]}
@@ -145,7 +141,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
              clipping its last links. -->
         <div id="mobile-menu" class="hidden lg:hidden pb-4 max-h-[calc(100dvh-4rem-1px)] overflow-y-auto overscroll-contain">
           <div class="flex flex-col gap-1">
-            {navigationLinks.map((link: (typeof navigationLinks)[number]) => (
+            {navigationLinks.map((link) => (
               <SiteLink
                 {...link}
                 class:list={['nav-link', { 'nav-link-active': ariaCurrentFor(link.href, { sections: true }) }]}
@@ -174,7 +170,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <footer class="bg-neutral-800 text-neutral-300 py-12">
       <div class="container-wide">
         <div class="grid md:grid-cols-4 gap-8">
-          <!-- About -->
           <div class="md:col-span-2">
             <div class="flex items-center gap-2 text-white mb-4">
               <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -188,7 +183,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
             </p>
           </div>
 
-          <!-- Quick Links -->
           <div>
             <h2 class="text-lg font-semibold text-white mb-4">{footer.quickLinks.heading}</h2>
             <ul class="space-y-2 text-sm">
@@ -200,7 +194,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
             </ul>
           </div>
 
-          <!-- Community -->
           <div>
             <h2 class="text-lg font-semibold text-white mb-4">{footer.community.heading}</h2>
             <ul class="space-y-2 text-sm">

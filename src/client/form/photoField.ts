@@ -8,7 +8,7 @@
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
 import { CONTROL_CLASS, type FormField } from '../../utils/formContract.ts';
-import { element } from '../dom.ts';
+import { element, type PageWindow } from '../dom.ts';
 
 // Longest edge of an uploaded photo, in pixels.
 const MAX_EDGE = 1600;
@@ -21,8 +21,6 @@ const ALT_MAX = 160;
 // The most photos a field takes when its config does not say.
 const DEFAULT_MAX_PHOTOS = 6;
 
-// The window the field runs in: the page's, or a test's fake.
-type PhotoWindow = Window & typeof globalThis;
 
 interface PhotoPayload {
   /** Base64 JPEG, no data: prefix. */
@@ -43,7 +41,7 @@ interface Photo {
   alt: string;
 }
 
-function readAsDataUrl(win: PhotoWindow, blob: Blob): Promise<string> {
+function readAsDataUrl(win: PageWindow, blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new win.FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -60,7 +58,7 @@ interface Decoded {
 }
 
 // Both paths apply the EXIF orientation, so the canvas gets upright pixels.
-async function decode(win: PhotoWindow, file: File): Promise<Decoded> {
+async function decode(win: PageWindow, file: File): Promise<Decoded> {
   if (typeof win.createImageBitmap === 'function') {
     try {
       const bitmap = await win.createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -81,7 +79,7 @@ async function decode(win: PhotoWindow, file: File): Promise<Decoded> {
 class TooLargeError extends Error {}
 
 /** `file` scaled to fit MAX_EDGE and re-encoded as a JPEG data URL under MAX_BYTES. */
-async function downscaleToJpeg(win: PhotoWindow, file: File): Promise<string> {
+async function downscaleToJpeg(win: PageWindow, file: File): Promise<string> {
   const { source, width, height, release } = await decode(win, file);
   try {
     if (!width || !height) throw new Error('empty image');
@@ -107,10 +105,10 @@ async function downscaleToJpeg(win: PhotoWindow, file: File): Promise<string> {
 }
 
 /**
- * Set up the picker `form` renders for the photos field `field`, whose form
- * config id is `idPrefix`. Null, with a warning, when its markup is missing.
+ * Set up the picker `form`, whose config id is `formId`, renders for the
+ * photos field `field`. Null, with a warning, when its markup is missing.
  */
-export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormField, idPrefix: string): PhotoField | null {
+export function initPhotoField(win: PageWindow, form: HTMLFormElement, field: FormField, formId: string): PhotoField | null {
   const { name } = field;
   const doc = win.document;
   const root = form.querySelector<HTMLElement>(`[data-photo-field="${name}"]`);
@@ -118,7 +116,7 @@ export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormF
   const photoList = root?.querySelector<HTMLElement>('[data-photo-list]');
   const statusLine = root?.querySelector<HTMLElement>('[data-photo-status]');
   if (!fileInput || !photoList || !statusLine) {
-    console.warn(`Photo field markup incomplete: ${idPrefix} ${name}`);
+    console.warn(`Photo field markup incomplete: ${formId} ${name}`);
     return null;
   }
 
@@ -148,7 +146,7 @@ export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormF
 
   // The box for what the photo shows: sent as its alt text.
   const description = (photo: Photo, index: number): HTMLElement[] => {
-    const id = `${idPrefix}-${name}-${index}-alt`;
+    const id = `${formId}-${name}-${index}-alt`;
     const label = element(
       'label',
       'block text-xs font-medium text-neutral-700 mb-1',
