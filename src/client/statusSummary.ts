@@ -1,6 +1,6 @@
 // What the status service (services/status) answers at /api/status/summary:
-// store.mjs builds the snapshot and server.mjs adds `collector` to every
-// answer. The status page (src/client/statusPage.ts) reads only the
+// summary.mjs buildSnapshot builds the snapshot from the store's state and
+// server.mjs adds `collector` to every answer. The status page (src/client/statusPage.ts) reads only the
 // fields typed here.
 //
 // Statuses, site kinds and icons are open-ended on purpose: a newer service

@@ -15,7 +15,7 @@
 // Everything arriving over MQTT is self-reported and unauthenticated: any
 // client that can publish to the broker can claim any sender id, gateway id,
 // name or position. So the state is bounded by hard caps (DEFAULTS.max*),
-// listed sites are labelled from infrastructure.json (or by id) rather than the mesh,
+// infrastructure sites are labelled from infrastructure.json (or by id) rather than the mesh,
 // names are cleaned (cleanName) and positions outside the region are dropped.
 
 import { PORTNUM, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
@@ -288,6 +288,23 @@ export function restoreTimes(map, saved, accept = () => true) {
 }
 
 /**
+ * Copy saved [id, block starts] pairs into `map` as sets, keeping the finite
+ * times of those whose id `accept(id)` allows. Malformed input is skipped as
+ * in restoreTimes.
+ * @param {Map<string, Set<number>>} map
+ * @param {unknown} saved
+ * @param {(id: string) => boolean} accept
+ */
+function restoreBlocks(map, saved, accept) {
+  if (!Array.isArray(saved)) return;
+  for (const entry of saved) {
+    if (!Array.isArray(entry)) continue;
+    const [id, blocks] = entry;
+    if (typeof id === 'string' && Array.isArray(blocks) && accept(id)) map.set(id, new Set(blocks.filter(Number.isFinite)));
+  }
+}
+
+/**
  * A node's payload decoded by `decode`, or null when it is malformed: one
  * node's bad payload must not break ingestion. Only the decode is guarded;
  * an error in the store's own code after it is a bug, and reaches the
@@ -321,7 +338,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // Owner-opted-in approximate locations (site-locations.json), already rounded.
   const siteLocations = cleanLocations(locations, { bounds: opt.positionBounds, warn });
   const siteIds = new Set(siteLocations.map((l) => l.id));
-  // Sites on either list keep their node and gateway entries: neither prune()
+  // A listed site is one on either list (infrastructure.json or
+  // site-locations.json); an infrastructure site is one in infrastructure.json
+  // only. Listed sites keep their node and gateway entries: neither prune()
   // nor a full map drops them, so a quiet site reads "down", not "unseen".
   /** @param {string} id */
   const isListedSite = (id) => infra.has(id) || siteIds.has(id);
@@ -337,8 +356,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   const infraBlocks = new Map();
   // infra id -> last time gateway uploads showed it heard: its own packet, its
   // own upload, or a relay credited to it (and, from load(), its restored node
-  // and gateway entries). The one place the summary reads "heard by
-  // gateways" from. Saved as infraLast.
+  // and gateway entries). Where the summary reads "heard by gateways" for an
+  // infrastructure site; a site only in site-locations.json goes by its own
+  // node and gateway entries instead. Saved as infraLast.
   /** @type {Map<string, number>} */
   const infraGatewayHeard = new Map();
   // infra id -> last time a LoCoMesh feeder's node heard it over the air. Kept
@@ -362,8 +382,8 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // "unseen" to "down" ageing (sites also in infrastructure.json use infraSince)
   const siteSince = new Map([...siteIds].map((id) => [id, startedAt]));
 
-  // last id byte -> Set(ids) of every listed site, known node and known
-  // gateway, so a relay byte is resolved without scanning every node
+  // last id byte -> Set(ids) of every infrastructure site, known node and
+  // known gateway, so a relay byte is resolved without scanning every node
   /** @type {Map<number, Set<string>>} */
   const byByte = new Map();
   /** @param {string} id */
@@ -421,26 +441,22 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    */
   function touchNode(id, t) {
     const n = nodes.get(id) ?? { id, longName: null, shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} };
-    n.lastHeard = t;
+    n.lastHeard = t; // a node already known was last heard earlier
     touch(nodes, id, n);
     evict(nodes, opt.maxNodes, id);
     return n;
   }
 
-  // A position is kept only when it is a real coordinate inside the region.
   /**
-   * @param {unknown} lat
-   * @param {unknown} lon
-   */
-  const validPosition = (lat, lon) => inRegion(lat, lon, opt.positionBounds);
-  /**
+   * Keep the position only when it is a real coordinate inside the region.
    * @param {MeshNode} n
    * @param {number | null} lat
    * @param {number | null} lon
    * @param {number} t
    */
   function setPosition(n, lat, lon, t) {
-    if (lat !== null && lon !== null && validPosition(lat, lon)) n.pos = { lat: roundPosition(lat), lon: roundPosition(lon), at: t };
+    // inRegion rejects null itself; the null checks only narrow the type for roundPosition.
+    if (lat !== null && lon !== null && inRegion(lat, lon, opt.positionBounds)) n.pos = { lat: roundPosition(lat), lon: roundPosition(lon), at: t };
   }
   /**
    * @param {MeshNode} n
@@ -475,9 +491,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   }
 
   /**
-   * Mark the listed site `id` heard at `t` in `heard` (infraGatewayHeard or
-   * infraFeederHeard) and in its activity. Returns whether `id` is a listed
-   * site; anything else is left alone.
+   * Mark the infrastructure site `id` heard at `t` in `heard`
+   * (infraGatewayHeard or infraFeederHeard) and in its activity. Returns
+   * whether `id` is an infrastructure site; anything else is left alone.
    * @param {Map<string, number>} heard
    * @param {string} id
    * @param {number} t
@@ -490,7 +506,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   }
 
   // Last byte of each infrastructure node, for crediting relays. Candidates
-  // for a byte are every listed site plus every node heard, or uploading as a
+  // for a byte are every infrastructure site plus every node heard, or uploading as a
   // gateway, in the last activeHours (a node heard once and then gone quiet
   // stops competing once it leaves that window). The uploading gateway and the
   // packet's sender are never candidates: neither can be the last relay into
@@ -531,10 +547,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /**
    * @param {number} byte
    * @param {number} t
-   * @param {string | null} [gw]
-   * @param {string | null} [from]
+   * @param {string | null} gw
+   * @param {string | null} from
    */
-  function relayOwner(byte, t, gw = null, from = null) {
+  function relayOwner(byte, t, gw, from) {
     const windows = { upMs: opt.routerUpHours * HOUR, activeMs: opt.activeHours * HOUR };
     const evidenceOf = gw ? (/** @type {string} */ id) => oneHopEvidence(nodes.get(id)?.heardBy?.[gw], t, windows) : null;
     const owner = pickRelay(relayCandidates(byte, t, gw, from), evidenceOf);
@@ -583,9 +599,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    */
   function recordUpload(gw, t) {
     const g = gateways.get(gw) ?? { lastUpload: t, uploads: {} };
+    g.lastUpload = t; // a gateway already known last uploaded earlier
     touch(gateways, gw, g);
     evict(gateways, opt.maxGateways, gw);
-    g.lastUpload = t;
     const hk = hourStart(t);
     g.uploads[hk] = (g.uploads[hk] ?? 0) + 1;
     markHeard(infraGatewayHeard, gw, t);
@@ -812,15 +828,9 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   }
 
   /** @param {Record<string, unknown>} state */
-  function restoreSiteTimes(state) {
-    if (Array.isArray(state.infraBlocks)) {
-      for (const entry of state.infraBlocks) {
-        if (!Array.isArray(entry)) continue;
-        const [id, blocks] = entry;
-        if (typeof id === 'string' && infra.has(id) && Array.isArray(blocks)) infraBlocks.set(id, new Set(blocks.filter(Number.isFinite)));
-      }
-    }
-    // Live traffic only ever records listed sites in these maps; saved entries
+  function restoreSiteState(state) {
+    restoreBlocks(infraBlocks, state.infraBlocks, (id) => infra.has(id));
+    // Live traffic only ever records infrastructure sites in these maps; saved entries
     // for a site no longer listed (or a damaged id) are left out the same way.
     restoreTimes(infraGatewayHeard, state.infraLast, (id) => infra.has(id));
     // A site heard as an ordinary node or gateway before it was listed has
@@ -851,7 +861,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     restoreNodes(saved.nodes);
     restoreGateways(saved.gateways);
     traffic.restore(saved.hours);
-    restoreSiteTimes(saved);
+    restoreSiteState(saved);
     lastFeedAt = savedNumber(saved.lastFeedAt);
     prune();
     return true;

@@ -1,6 +1,9 @@
 // The public snapshot served at /api/status/summary: its building blocks
 // (time buckets, site status, the rows of each list) and buildSnapshot(),
-// which puts them together from the store's state. Pure: no I/O, no state of
+// which puts them together from the store's state. Two words for one
+// payload: the "snapshot" is what the store builds (store.snapshot()), and
+// the "summary" is that snapshot plus server.mjs's `collector` field, as
+// served and typed for the page (Summary in src/client/statusSummary.ts). Pure: no I/O, no state of
 // its own, the time is always passed in as `t`; tested in
 // test/status/summary.test.mjs and, through store.mjs snapshot(), in the
 // store tests.
@@ -16,9 +19,7 @@ import { HOP_BUCKETS } from './traffic.mjs';
 /** @import { InfrastructureSite, SiteKind, SiteLocation } from './locations.mjs' */
 
 /**
- * How a listed site is doing: heard within routerUpHours ('up'), within a
- * day ('stale'), longer ago ('down'), or never ('unseen' while it is newly
- * listed, then 'down').
+ * How a listed site is doing (the rules are in siteStatus).
  * @typedef {'up' | 'stale' | 'down' | 'unseen'} SiteStatus
  */
 
@@ -34,10 +35,12 @@ import { HOP_BUCKETS } from './traffic.mjs';
 
 /**
  * The store's state, as buildSnapshot() reads it. The site maps are keyed by
- * node id: `infraBlocks` holds the activity blocks each listed site was heard
+ * node id: `infraBlocks` holds the activity blocks each infrastructure site was heard
  * in, `infraGatewayHeard` and `infraFeederHeard` when gateways and feeders last
  * heard it, `infraSince` and `siteSince` when the collector started tracking
- * an infrastructure.json or site-locations.json site.
+ * an infrastructure.json or site-locations.json site. The store seeds both
+ * Since maps for every id on its list, so their `?? startedAt` fallbacks
+ * below only satisfy the type checker.
  * @typedef {object} SnapshotState
  * @property {ReadonlyMap<string, MeshNode>} nodes
  * @property {ReadonlyMap<string, Gateway>} gateways
@@ -77,10 +80,9 @@ export function median(xs) {
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
 
 /**
- * A listed site's status at `t` (see SiteStatus): heard within routerUpHours
- * 'up', within a day 'stale', longer ago 'down'. Never heard (lastHeardAt
- * null): 'unseen' for unseenGraceDays after it was listed at `listedAt`, then
- * 'down'.
+ * A listed site's status at `t`: heard within routerUpHours 'up', within a
+ * day 'stale', longer ago 'down'. Never heard (lastHeardAt null): 'unseen'
+ * for unseenGraceDays after it was listed at `listedAt`, then 'down'.
  * @param {number | null} lastHeardAt
  * @param {number} listedAt
  * @param {number} t
@@ -94,7 +96,6 @@ export function siteStatus(lastHeardAt, listedAt, t, opt) {
 }
 
 /**
- * A listed site's status (siteStatus) and when it was last heard.
  * @param {number | null} lastHeardAt
  * @param {number} listedAt
  * @param {number} t
@@ -290,8 +291,9 @@ export function nodesToList(nodes, max, isInfrastructure) {
 export function buildSnapshot(state, t, opt) {
   const { nodes, gateways, hours, infra, siteLocations } = state;
 
-  // A listed site is always shown under its configured name: the name a node
-  // broadcasts is unauthenticated, so anyone could rename a site on the page.
+  // An infrastructure site is always shown under its configured name: the
+  // name a node broadcasts is unauthenticated, so anyone could rename a site
+  // on the page.
   /**
    * @param {string} id
    * @returns {string}
@@ -339,7 +341,7 @@ export function buildSnapshot(state, t, opt) {
     telemetry && telemetry.channelUtilization !== null && t - telemetry.at <= 2 * HOUR ? [telemetry.channelUtilization] : [],
   );
   // Most recently heard first, at most maxSnapshotNodes. When that cuts the
-  // list, listed sites stay on it; totals.activeNodes still counts everyone.
+  // list, infrastructure sites stay on it; totals.activeNodes still counts everyone.
   const nodeList = nodesToList(active, opt.maxSnapshotNodes, (id) => infra.has(id)).map((n) => ({
     id: n.id,
     name: infra.get(n.id)?.name || n.longName,
