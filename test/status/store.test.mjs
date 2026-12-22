@@ -486,4 +486,17 @@ test('saved nodes and gateways are rebuilt field by field and held to the limits
   unset.load({ version: 1, startedAt: t, lastMessageAt: t, nodes: [{ ...good, hw: 'UNSET' }], gateways: [] });
   assert.equal(unset.serialize().nodes[0].hw, null, 'hardware model 0, saved as "UNSET" by earlier versions, reads as not known');
   assert.equal(store.snapshot().gateways[0].uploads24h, 3, 'a count saved as text does not turn the sum into a string');
+
+  // Each check on its own: a usable time, so only the field under test can fail.
+  const checked = createStore({ root: ROOT, now });
+  const nodes = [
+    { ...good, id: '!00000003', telemetry: { channelUtilization: '50', airUtilTx: Infinity, at: t } },
+    { ...good, id: '!00000004', pos: { lat: 32.7812, lon: -79.9311, at: t } },
+    { ...good, id: '!00000005', pos: { lat: 45, lon: -79.93, at: t } },
+  ];
+  checked.load({ version: 1, startedAt: t, lastMessageAt: t, nodes, gateways: [] });
+  const [badReading, unrounded, outside] = checked.serialize().nodes;
+  assert.deepEqual(badReading.telemetry, { channelUtilization: null, airUtilTx: null, at: t }, 'a reading that is not a finite number is not reported');
+  assert.deepEqual(unrounded.pos, { lat: 32.78, lon: -79.93, at: t }, 'rounded again');
+  assert.equal(outside.pos, null, 'outside the region');
 });
