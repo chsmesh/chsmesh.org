@@ -31,7 +31,8 @@ import { createTraffic } from './traffic.mjs';
 /** @import { Topic } from './sanitize.mjs' */
 /** @import { MeshData, MeshPacket } from './mesh.mjs' */
 /** @import { SavedHour } from './traffic.mjs' */
-/** @import { MeshNode, Gateway, InfrastructureSite, StoreOptions, Telemetry } from './types.mjs' */
+/** @import { MeshNode, Gateway, StoreOptions, Telemetry } from './types.mjs' */
+/** @import { InfrastructureSite } from './locations.mjs' */
 
 /**
  * The saved-state format serialize() writes and load() reads. Bump it when
@@ -316,7 +317,7 @@ function decodeSafely(decode, payload) {
 export function createStore({ infrastructure = [], locations = [], root = 'msh/US/SC/LoCo', now = () => Date.now(), options = {}, warn = () => {} } = {}) {
   const opt = resolveOptions(options);
   /** @type {Map<string, InfrastructureSite>} */
-  const infra = new Map(cleanInfrastructure(infrastructure, warn).map((s) => [s.id, s]));
+  const infra = new Map(cleanInfrastructure(infrastructure, { warn }).map((s) => [s.id, s]));
   // Owner-opted-in approximate locations (site-locations.json), already rounded.
   const siteLocations = cleanLocations(locations, { bounds: opt.positionBounds, warn });
   const siteIds = new Set(siteLocations.map((l) => l.id));

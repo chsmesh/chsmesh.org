@@ -213,9 +213,10 @@ in hourly buckets (`time.mjs` holds the time units, `hourStart` and the
 3-hour activity `blockStart`), and
 `locations.mjs` checks both site lists (`cleanInfrastructure` for
 `infrastructure.json`, `cleanLocations` for `site-locations.json`); the store
-is given both raw and checks them when it is created. `types.mjs` holds the
-shared data types (`MeshNode`, `Gateway`, `InfrastructureSite`,
-`StoreOptions`) for the type check only. `server.mjs` types the summary as the
+is given both raw and checks them when it is created; the site shapes
+(`InfrastructureSite`, `SiteLocation`) are declared there too. `types.mjs`
+holds the other shared data types (`MeshNode`, `Gateway`, `StoreOptions`)
+for the type check only. `server.mjs` types the summary as the
 status page's `Summary` (`src/client/statusSummary.ts`), so `npm run check`
 fails if the two drift apart. A new module must also be added to the `COPY` line in
 `services/status/Dockerfile`. `test/status/fixtures.json` holds real

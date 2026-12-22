@@ -1,18 +1,11 @@
 // The status service's plain data shapes and the store's options, shared by
-// the modules that build them (store.mjs, locations.mjs) and the one that
-// renders them (summary.mjs).
+// the module that builds them (store.mjs) and the one that renders them
+// (summary.mjs). Site shapes live with their checker in locations.mjs.
 // Types only: the other modules reference it through JSDoc `@import`, which
 // Node never loads.
 
 /** @import { HeardBy } from './links.mjs' */
 /** @import { Bounds } from './sanitize.mjs' */
-
-/**
- * A site listed in infrastructure.json, checked by cleanInfrastructure
- * (locations.mjs): `id` is a lower-case node id, `name` and `area` are its
- * public labels, and `role` is shown until the node reports its own.
- * @typedef {{ id: string, name?: string, area?: string, role?: string }} InfrastructureSite
- */
 
 /**
  * A node heard on the mesh. Names are cleaned (cleanName), the position is

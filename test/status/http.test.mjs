@@ -139,7 +139,7 @@ test('settings: trailing slashes, feed topics and limits are tidied, with a warn
 test('the infrastructure list is read from the service folder and holds only node ids', () => {
   const { lines, log } = recorder();
   const raw = loadInfrastructure(log);
-  const sites = cleanInfrastructure(raw, (m) => log.warn(m));
+  const sites = cleanInfrastructure(raw, { warn: (m) => log.warn(m) });
   assert.ok(sites.length > 0);
   assert.equal(sites.length, raw.length, 'every entry is usable');
   for (const site of sites) assert.match(site.id, /^![0-9a-f]{8}$/);
@@ -161,12 +161,17 @@ test('one bad infrastructure entry is skipped, not the whole list', (t) => {
   fs.writeFileSync(file, JSON.stringify({ sites: [{ id: '!0000000a', name: 'A' }, null, 'x', { id: 7 }, { id: 'nope' }, { id: '!0000000B', name: 'B' }] }));
   const { lines, log } = recorder();
   assert.deepEqual(
-    cleanInfrastructure(loadInfrastructure(log, file), (m) => log.warn(m)).map((site) => site.id),
+    cleanInfrastructure(loadInfrastructure(log, file), { warn: (m) => log.warn(m) }).map((site) => site.id),
     ['!0000000a', '!0000000b'],
     'ids are lower-cased once, here'
   );
   assert.equal(lines.filter((line) => line.startsWith('warn: infrastructure.json: ignoring')).length, 4);
   assert.deepEqual(cleanInfrastructure([{ id: ['!0000000c'] }]), [], 'an id that is not a string is not one');
+
+  // A repeated id keeps the first entry, with a warning, as site-locations.json does.
+  const repeats = [];
+  assert.deepEqual(cleanInfrastructure([{ id: '!0000000a', name: 'First' }, { id: '!0000000A', name: 'Second' }], { warn: (m) => repeats.push(m) }), [{ id: '!0000000a', name: 'First' }]);
+  assert.deepEqual(repeats, ['infrastructure.json: !0000000a is listed twice; the first entry is used.']);
 
   for (const [content, why] of [
     [{ sites: { id: '!0000000a' } }, 'a sites value that is not a list'],
@@ -227,7 +232,7 @@ test('infrastructure names, areas and roles are cleaned; a bad one is left out a
     }),
   );
   const { lines, log } = recorder();
-  assert.deepEqual(cleanInfrastructure(loadInfrastructure(log, file), (m) => log.warn(m)), [
+  assert.deepEqual(cleanInfrastructure(loadInfrastructure(log, file), { warn: (m) => log.warn(m) }), [
     { id: '!0000000a', name: 'Tower A', area: 'Downtown', role: 'ROUTER' },
     { id: '!0000000b' },
     { id: '!0000000c' },

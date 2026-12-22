@@ -7,13 +7,13 @@
 
 import { MINUTE, HOUR, DAY, hourStart, BLOCK_HOURS, blockStart } from './time.mjs';
 import { round1 } from './sanitize.mjs';
-import { siteIcon, areaRadiusM } from './locations.mjs';
+import { areaRadiusM } from './locations.mjs';
 import { fewestHops, gatewayCountSince } from './links.mjs';
 import { HOP_BUCKETS } from './traffic.mjs';
 
-/** @import { MeshNode, Gateway, InfrastructureSite, StoreOptions } from './types.mjs' */
+/** @import { MeshNode, Gateway, StoreOptions } from './types.mjs' */
 /** @import { HourBucket } from './traffic.mjs' */
-/** @import { SiteLocation } from './locations.mjs' */
+/** @import { InfrastructureSite, SiteKind, SiteLocation } from './locations.mjs' */
 
 /**
  * How a listed site is doing: heard within routerUpHours ('up'), within a
@@ -187,6 +187,19 @@ export function infrastructureRow({ site, node, heard, gatewayHeard, feederHeard
     channelUtilization: node?.telemetry && t - node.telemetry.at < DAY ? node.telemetry.channelUtilization : null,
     pos: node?.pos ? { lat: node.pos.lat, lon: node.pos.lon } : null,
   };
+}
+
+/**
+ * Which icon the map draws: a router icon for a router (with a gateway badge
+ * when it is listed as both, or is uploading to MQTT itself), a smaller
+ * gateway icon for a gateway.
+ * @param {SiteKind} kind
+ * @param {boolean} [uploading]
+ * @returns {{ icon: 'router' | 'gateway', badge: boolean }}
+ */
+export function siteIcon(kind, uploading = false) {
+  if (kind === 'gateway') return { icon: 'gateway', badge: false };
+  return { icon: 'router', badge: kind === 'both' || Boolean(uploading) };
 }
 
 /**
