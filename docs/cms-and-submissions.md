@@ -229,8 +229,14 @@ sign-in for the CMS. It has no dependencies beyond Node 22 and lives in
 `services/submissions/`: `server.mjs` reads the settings and routes,
 `submit.mjs` and `oauth.mjs` handle the two route families, `github.mjs`,
 `discord.mjs` and `turnstile.mjs` talk to those services, and `specs.mjs`
-(what each form may send) and `validate.mjs` check every payload. The
-tests import each helper from the module that owns it. The status service (`services/status/`) answers
+(what each form may send) and `validate.mjs` check every payload.
+`images.mjs` rebuilds each build photo without its metadata, the trust
+boundary for photos. `content-file.mjs` writes the entry (its slug and
+markdown) and `pull-request.mjs` its pull request (branch, labels, body;
+the branch and labels must stay in step with `public/admin/config.yml`).
+`http.mjs` and `rate-limit.mjs` are the request plumbing, `util.mjs` holds
+small value helpers, and `time-zone.mjs` (the meetup time zone) is shared
+with the site. The tests import each helper from the module that owns it. The status service (`services/status/`) answers
 `/api/status/` for the Network Status page and is covered in
 [status.md](status.md).
 
@@ -256,7 +262,7 @@ Runtime values are read by the submissions service when it starts.
 | `TURNSTILE_SECRET` | Yes, in production | Cloudflare Turnstile secret. Every submission must carry a valid token. Set it together with `PUBLIC_TURNSTILE_SITE_KEY`. When `GITHUB_TOKEN` or `DISCORD_WEBHOOK_URL` is set the service refuses to start without it, so nobody can open pull requests or post to the moderators' channel with a script; the error names the setting that requires it. Only a local setup with neither may leave it empty. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | For the CMS | Credentials of the GitHub OAuth App used for CMS sign-in. Leave empty to disable sign-in. |
 | `GITHUB_OAUTH_SCOPE` | No | Defaults to `public_repo`. |
-| `PORT` | No | Defaults to `3000`. |
+| `PORT` | No | Defaults to `3000`. Like every setting here, a blank value counts as unset. |
 
 `.env.example` documents the same variables with comments.
 
@@ -395,7 +401,7 @@ Submission responses:
 | `413` | The body is over the limit: 64 KB, or 13 MB for a build. |
 | `429` | Rate limited. |
 | `503` | The service has no `GITHUB_TOKEN` (for a host offer: no `DISCORD_WEBHOOK_URL`). |
-| `502` | GitHub or the network failed while opening the pull request (for a host offer: the Discord webhook failed), or Cloudflare's Turnstile check could not be reached (`error` is `could not reach the verification service, please try again later`). |
+| `502` | GitHub or the network failed while opening the pull request (for a host offer: the Discord webhook failed), or Cloudflare's Turnstile check could not be reached or gave no verdict (`error` is `could not reach the verification service, please try again later`). |
 
 ### Troubleshooting
 
@@ -403,9 +409,9 @@ Submission responses:
 | --- | --- |
 | CMS sign-in says `unknown site <host>` | The CMS was opened on a hostname other than `SITE_ORIGIN`'s. Open it at exactly that host. |
 | GitHub says the `redirect_uri` is not associated with this application | The OAuth App's callback URL is not `<SITE_ORIGIN>/api/auth/callback`. Fix it in the app settings; no restart needed. |
-| CMS sign-in window says `Sign-in failed` | The service log has the same reason on a `CMS sign-in failed:` line: GitHub's answer (after a rotated `GITHUB_OAUTH_CLIENT_SECRET`: `The client_id and/or client_secret passed are incorrect.`) or why GitHub could not be reached. |
+| CMS sign-in window says `Sign-in failed` | The service log has the same reason on a `CMS sign-in failed:` line: GitHub's answer (after a rotated `GITHUB_OAUTH_CLIENT_SECRET`: `The client_id and/or client_secret passed are incorrect.`) or why GitHub could not be reached (`token exchange failed: GitHub responded 502` during a GitHub outage). |
 | CMS sign-in returns 503 | `GITHUB_OAUTH_CLIENT_ID` or `GITHUB_OAUTH_CLIENT_SECRET` is empty. |
-| Forms fail and `/api/` returns 502 | Look at the response body. With no JSON body, nginx cannot reach the service: check that the `submissions` container is running and healthy. `could not reach the verification service…` means Cloudflare's siteverify could not be reached (log: `Turnstile: siteverify request failed`). `could not record the submission…` means GitHub failed (log: `Submission failed`, naming the call) or, for a host offer, Discord did. |
+| Forms fail and `/api/` returns 502 | Look at the response body. With no JSON body, nginx cannot reach the service: check that the `submissions` container is running and healthy. `could not reach the verification service…` means Cloudflare's siteverify could not be reached (log: `Turnstile: siteverify request failed`) or answered without a verdict (log: `Turnstile: siteverify answered without a verdict`). `could not record the submission…` means GitHub failed (log: `Submission failed`, naming the call) or, for a host offer, Discord did. |
 | Form says verification failed | Turnstile rejected the token. The service log names the reason. A hostname mismatch means the widget's hostnames do not include this site. |
 | The CI check on a CMS pull request is red | Usually a draft with empty required fields. Finish the entry; it will go green. |
 | A submission pull request exists but is not in the CMS Workflow view | It is missing the `cms/pending_review` label (the Discord notice flags this and the service log says why), or its branch was renamed. Add the label on GitHub; the branch must stay `cms/<collection>/<slug>`. |
