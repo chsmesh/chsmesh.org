@@ -23,7 +23,7 @@ test('status service runs hardened in every compose file', () => {
     assert.match(service, /user:\s*"1000:1000"/, `${file}: non-root user`);
     assert.match(service, /read_only:\s*true/, `${file}: read-only root filesystem`);
     assert.match(service, /cap_drop:\s*\n\s*-\s*ALL/, `${file}: drop all capabilities`);
-    assert.match(service, /no-new-privileges:true/, `${file}: no-new-privileges`);
+    assert.match(service, /no-new-privileges=true/, `${file}: no-new-privileges`);
     assert.match(service, /status-data:\/data/, `${file}: state on a named volume`);
     assert.doesNotMatch(service, /^\s*ports:/m, `${file}: only reachable through nginx`);
     // Least privilege: the collector gets its own variables, never the whole

@@ -77,7 +77,7 @@ test('should enforce non-root and hardened runtime controls in compose files', (
     assert.match(compose, /cap_drop:\s*[\s\S]*-\s*ALL/, `${filePath} must drop all Linux capabilities`);
     assert.match(
       compose,
-      /security_opt:\s*[\s\S]*-\s*no-new-privileges:true/,
+      /security_opt:\s*[\s\S]*-\s*no-new-privileges=true/,
       `${filePath} must set no-new-privileges`
     );
 
@@ -119,7 +119,7 @@ test('should run the hardened submissions service in production', () => {
   assert.match(service, /user:\s*"1000:1000"/);
   assert.match(service, /read_only:\s*true/);
   assert.match(service, /cap_drop:\s*\n\s*-\s*ALL/);
-  assert.match(service, /no-new-privileges:true/);
+  assert.match(service, /no-new-privileges=true/);
   assert.doesNotMatch(service, /^\s*ports:/m, 'the service must only be reachable through nginx');
 });
 
