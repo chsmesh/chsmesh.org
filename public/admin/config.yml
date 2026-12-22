@@ -320,6 +320,7 @@ collections:
                 fields:
                   - { name: label, label: Label, widget: string }
                   - { name: href, label: Link, widget: string }
+                  - { name: external, label: Opens in new tab, widget: boolean, required: false }
               - { name: next, label: "If it did not help, go to", widget: string, required: false, hint: "The ID of the next check. Leave empty if this fix ends the path." }
           - name: ask
             label: Ask in Discord

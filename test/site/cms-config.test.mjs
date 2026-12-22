@@ -21,13 +21,18 @@ const schemaOf = (name) => {
   return typeof schema === 'function' ? schema({ image: () => z.string() }) : schema;
 };
 
-/** The object schema inside optional, default, nullable, preprocess and array wrappers, or null. */
-function objectIn(schema) {
+/**
+ * What a field holds once optional, default, nullable, preprocess and array
+ * wrappers are taken off: an object schema, the options of a union (a CMS
+ * list with `types`), or null for a plain value.
+ */
+function structureOf(schema) {
   const { def } = schema;
-  if (def.type === 'object') return schema;
-  if (def.type === 'array') return objectIn(def.element);
-  if (def.type === 'pipe') return objectIn(def.out);
-  if (def.innerType) return objectIn(def.innerType);
+  if (def.type === 'object') return { object: schema };
+  if (def.type === 'union') return { options: def.options };
+  if (def.type === 'array') return structureOf(def.element);
+  if (def.type === 'pipe') return structureOf(def.out);
+  if (def.innerType) return structureOf(def.innerType);
   return null;
 }
 
@@ -35,11 +40,13 @@ function objectIn(schema) {
  * The differences between the CMS `fields` and an object schema, as
  * "path: problem" lines: names on one side only, and a field the schema needs
  * (it rejects a missing value) that the CMS lets an editor leave out. Nested
- * objects and lists of objects are compared the same way.
+ * objects, lists of objects and typed lists (`types`, one per union option)
+ * are compared the same way. `written` names keys the CMS writes itself,
+ * such as a typed list's `type`.
  */
-function drift(fields, schema, path) {
+function drift(fields, schema, path, written = []) {
   const problems = [];
-  const keys = Object.keys(schema.shape);
+  const keys = Object.keys(schema.shape).filter((key) => !written.includes(key));
   // An entry's own markdown body is not front matter.
   const topLevel = !path.includes('.');
   const names = fields.map((field) => field.name).filter((name) => !(topLevel && name === 'body'));
@@ -50,9 +57,25 @@ function drift(fields, schema, path) {
     if (!value) continue;
     const at = `${path}.${field.name}`;
     if (field.required === false && !value.safeParse(undefined).success) problems.push(`${at}: the schema needs it, but the CMS marks it required: false`);
-    const nested = objectIn(value);
-    if (field.fields && nested) problems.push(...drift(field.fields, nested, at));
-    else if (field.fields || nested) problems.push(`${at}: an object on one side only`);
+    const nested = structureOf(value);
+    if (field.fields && nested?.object) problems.push(...drift(field.fields, nested.object, at));
+    else if (field.types && nested?.options) problems.push(...typedDrift(field, nested.options, at));
+    else if (field.fields || field.types || nested) problems.push(`${at}: the CMS and the schema nest it differently`);
+  }
+  return problems;
+}
+
+/** A typed list's `types` against the union's options, matched by the `type` key the CMS writes. */
+function typedDrift(field, options, path) {
+  const typeKey = field.typeKey ?? 'type';
+  const problems = [];
+  const byType = new Map(options.map((option) => [option.shape[typeKey]?.def.values?.[0], option]));
+  const names = field.types.map((type) => type.name);
+  for (const type of [...byType.keys()].filter((type) => !names.includes(type))) problems.push(`${path}[${type}]: in the schema, not in the CMS`);
+  for (const type of field.types) {
+    const option = byType.get(type.name);
+    if (option) problems.push(...drift(type.fields, option, `${path}[${type.name}]`, [typeKey]));
+    else problems.push(`${path}[${type.name}]: in the CMS, not in the schema`);
   }
   return problems;
 }
