@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HOUR, DAY, hourStart } from '../../services/status/time.mjs';
 import {
   BLOCK_HOURS, ACTIVITY_BLOCKS, blockStart, round1, median, siteStatus, unseenOrDown, lastDayBuckets, hourlySeries, hopHistogram, activityBlocks,
-  infrastructureRow, locationRow, gatewayRows, roleCounts, nodesToList,
+  infrastructureRow, locationRow, siteHealth, gatewayRows, roleCounts, nodesToList,
 } from '../../services/status/summary.mjs';
 import { areaRadiusM } from '../../services/status/locations.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
@@ -64,7 +64,7 @@ test('activity blocks cover the last week, oldest first', () => {
 });
 
 test('an infrastructure row says where the latest evidence came from', () => {
-  const base = { id: '!e20c4c89', site: { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown', role: 'ROUTER' }, heard: new Set([blockStart(T)]), listedAt: T - DAY, name: 'LoCoMT-DT1' };
+  const base = { site: { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown', role: 'ROUTER' }, heard: new Set([blockStart(T)]), listedAt: T - DAY, name: 'LoCoMT-DT1' };
   const node = { role: 'ROUTER_LATE', telemetry: { channelUtilization: 12.5, at: T - HOUR }, pos: { lat: 32.78, lon: -79.93, at: T } };
   const row = infrastructureRow({ ...base, node, gatewaySeen: T - HOUR, feederSeen: T - 2 * HOUR }, T, OPT);
   assert.deepEqual({ ...row, activity: row.activity.length }, {
@@ -84,22 +84,25 @@ test('an infrastructure row says where the latest evidence came from', () => {
   assert.equal(infrastructureRow({ ...base, node: oldTelemetry, gatewaySeen: T, feederSeen: 0 }, T, OPT).channelUtilization, null);
 });
 
-test('a location row takes its status from the infrastructure row, else from its own node and gateway', () => {
+test('a location row shows the health it is given, with the gateway badge for an uploading site', () => {
   const loc = { id: '!aabbcc01', kind: 'router', precision: 1, pos: { lat: 32.8, lon: -79.9 } };
-  const row = { status: 'stale', lastHeard: new Date(T - 8 * HOUR).toISOString() };
-  const listed = locationRow({ loc, row, gateway: undefined, nodeLastHeard: T, listedAt: T, name: 'Site' }, T, OPT);
+  const health = { status: 'stale', lastHeard: new Date(T - 8 * HOUR).toISOString() };
+  const listed = locationRow({ loc, health, gateway: undefined, name: 'Site' }, T);
   assert.deepEqual(listed, {
-    id: '!aabbcc01', name: 'Site', kind: 'router', icon: 'router', badge: false, status: 'stale', lastHeard: row.lastHeard,
+    id: '!aabbcc01', name: 'Site', kind: 'router', icon: 'router', badge: false, status: 'stale', lastHeard: health.lastHeard,
     pos: { lat: 32.8, lon: -79.9 }, approximate: true, precision: 1, radiusM: areaRadiusM(1),
   });
   assert.notEqual(listed.pos, loc.pos, 'the position is copied');
-  const own = locationRow({ loc, gateway: { lastUpload: T - HOUR }, nodeLastHeard: T - 2 * HOUR, listedAt: T, name: '!aabbcc01' }, T, OPT);
-  assert.equal(own.status, 'up');
+  const own = locationRow({ loc, health, gateway: { lastUpload: T - HOUR }, name: '!aabbcc01' }, T);
   assert.equal(own.badge, true, 'uploading in the last day earns the gateway badge');
-  assert.equal(own.lastHeard, new Date(T - HOUR).toISOString());
-  const never = locationRow({ loc, listedAt: T - 8 * DAY, name: '!aabbcc01' }, T, OPT);
-  assert.equal(never.status, 'down');
-  assert.equal(never.lastHeard, null);
+  assert.equal(locationRow({ loc, health, gateway: { lastUpload: T - DAY - 1 }, name: '!aabbcc01' }, T).badge, false);
+});
+
+test('site health: up, stale or down by when it was last heard; never heard is unseen, then down', () => {
+  assert.deepEqual(siteHealth(T - HOUR, T, T, OPT), { status: 'up', lastHeard: new Date(T - HOUR).toISOString() });
+  assert.deepEqual(siteHealth(T - 8 * HOUR, T, T, OPT), { status: 'stale', lastHeard: new Date(T - 8 * HOUR).toISOString() });
+  assert.deepEqual(siteHealth(null, T - DAY, T, OPT), { status: 'unseen', lastHeard: null });
+  assert.deepEqual(siteHealth(null, T - 8 * DAY, T, OPT), { status: 'down', lastHeard: null });
 });
 
 test('gateway rows: last day only, busiest first, uploads counted over 24 hours', () => {

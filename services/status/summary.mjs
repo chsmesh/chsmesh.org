@@ -1,12 +1,16 @@
-// Building blocks of the public snapshot served at /api/status/summary: time
-// buckets, site status, and the rows of each list. Pure: no I/O, no state, the
-// time is always passed in as `t`; tested in test/status/summary.test.mjs.
-// store.mjs snapshot() puts them together.
+// The public snapshot served at /api/status/summary: its building blocks
+// (time buckets, site status, the rows of each list) and buildSnapshot(),
+// which puts them together from the store's state. Pure: no I/O, no state of
+// its own, the time is always passed in as `t`; tested in
+// test/status/summary.test.mjs and, through store.mjs snapshot(), in the
+// store tests.
 
-import { HOUR, DAY, hourStart } from './time.mjs';
+import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
 import { siteIcon, areaRadiusM } from './locations.mjs';
+import { fewestHops, gatewayCountSince } from './links.mjs';
+import { HOP_BUCKETS } from './traffic.mjs';
 
-/** @import { MeshNode, Gateway, InfrastructureSite } from './store.mjs' */
+/** @import { MeshNode, Gateway, InfrastructureSite, StoreOptions } from './types.mjs' */
 /** @import { HourBucket } from './traffic.mjs' */
 /** @import { SiteLocation } from './locations.mjs' */
 
@@ -20,6 +24,33 @@ import { siteIcon, areaRadiusM } from './locations.mjs';
 /**
  * The store options a site's status depends on.
  * @typedef {{ routerUpHours: number, unseenGraceDays: number }} StatusOptions
+ */
+
+/**
+ * A site's status and when it was last heard (ISO time, null: never).
+ * @typedef {{ status: SiteStatus, lastHeard: string | null }} SiteHealth
+ */
+
+/**
+ * The store's state, as buildSnapshot() reads it. The site maps are keyed by
+ * node id: `infraBlocks` holds the activity blocks each listed site was heard
+ * in, `infraGatewaySeen` and `infraFeederSeen` when gateways and feeders last
+ * heard it, `infraSince` and `siteSince` when the collector started tracking
+ * an infrastructure.json or site-locations.json site.
+ * @typedef {object} SnapshotState
+ * @property {ReadonlyMap<string, MeshNode>} nodes
+ * @property {ReadonlyMap<string, Gateway>} gateways
+ * @property {ReadonlyMap<number, HourBucket>} hours
+ * @property {ReadonlyMap<string, InfrastructureSite>} infra
+ * @property {readonly SiteLocation[]} siteLocations
+ * @property {ReadonlyMap<string, Set<number>>} infraBlocks
+ * @property {ReadonlyMap<string, number>} infraGatewaySeen
+ * @property {ReadonlyMap<string, number>} infraFeederSeen
+ * @property {ReadonlyMap<string, number>} infraSince
+ * @property {ReadonlyMap<string, number>} siteSince
+ * @property {number} startedAt
+ * @property {number | null} lastMessageAt
+ * @property {number | null} lastFeedAt
  */
 
 export const BLOCK_HOURS = 3; // infrastructure activity is shown in 3-hour blocks
@@ -38,14 +69,14 @@ export const round1 = (x) => (x === null || x === undefined || Number.isNaN(x) ?
  * @param {number[]} xs
  * @returns {number | null}
  */
-export const median = (xs) => {
+export function median(xs) {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   // s is not empty, so neither read falls off the end.
   const upper = s[m] ?? NaN;
   return s.length % 2 ? upper : ((s[m - 1] ?? NaN) + upper) / 2;
-};
+}
 
 /** @param {number | null} ms */
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
@@ -75,33 +106,43 @@ export function siteStatus(lastSeen, t, upMs, neverHeard) {
 export const unseenOrDown = (listedAt, t, graceMs) => (t - listedAt <= graceMs ? 'unseen' : 'down');
 
 /**
- * A listed site's status under the store's thresholds: siteStatus with
- * routerUpHours, and unseenGraceDays for a site never heard.
+ * A listed site's health under the store's thresholds: siteStatus with
+ * routerUpHours, and unseenGraceDays for a site never heard (lastSeen null).
  * @param {number | null} lastSeen
  * @param {number} listedAt
  * @param {number} t
  * @param {StatusOptions} opt
- * @returns {SiteStatus}
+ * @returns {SiteHealth}
  */
-const statusFor = (lastSeen, listedAt, t, opt) => siteStatus(lastSeen, t, opt.routerUpHours * HOUR, unseenOrDown(listedAt, t, opt.unseenGraceDays * DAY));
+export const siteHealth = (lastSeen, listedAt, t, opt) => ({
+  status: siteStatus(lastSeen, t, opt.routerUpHours * HOUR, unseenOrDown(listedAt, t, opt.unseenGraceDays * DAY)),
+  lastHeard: iso(lastSeen),
+});
 
 /**
- * The hour buckets that fall in the last 24 hours (the current hour and 23 before).
- * @param {Map<number, HourBucket>} hours
+ * The start of the oldest hour bucket in the last 24 hours: the current hour
+ * and the 23 before it.
+ * @param {number} t
+ */
+const dayStart = (t) => hourStart(t) - 23 * HOUR;
+
+/**
+ * The hour buckets that fall in the last 24 hours (see dayStart).
+ * @param {ReadonlyMap<number, HourBucket>} hours
  * @param {number} t
  * @returns {HourBucket[]}
  */
-export const lastDayBuckets = (hours, t) => [...hours.entries()].filter(([k]) => k >= hourStart(t) - 23 * HOUR).map(([, h]) => h);
+export const lastDayBuckets = (hours, t) => [...hours.entries()].filter(([k]) => k >= dayStart(t)).map(([, h]) => h);
 
 /**
  * Packets and text messages for each of the last 24 hours, oldest first.
- * @param {Map<number, HourBucket>} hours
+ * @param {ReadonlyMap<number, HourBucket>} hours
  * @param {number} t
  */
 export function hourlySeries(hours, t) {
   const hourly = [];
-  for (let i = 23; i >= 0; i--) {
-    const k = hourStart(t) - i * HOUR;
+  for (let i = 0; i < 24; i++) {
+    const k = dayStart(t) + i * HOUR;
     const h = hours.get(k);
     hourly.push({ hour: new Date(k).toISOString(), packets: h?.packets ?? 0, text: h?.text ?? 0 });
   }
@@ -109,12 +150,12 @@ export function hourlySeries(hours, t) {
 }
 
 /**
- * Packets by hop count (0..7), summed over the given hour buckets.
+ * Packets by hop count (0..MAX_HOPS), summed over the given hour buckets.
  * @param {HourBucket[]} hourBuckets
  * @returns {number[]}
  */
 export function hopHistogram(hourBuckets) {
-  const hops = [0, 0, 0, 0, 0, 0, 0, 0];
+  const hops = new Array(HOP_BUCKETS).fill(0);
   for (const h of hourBuckets) h.hops.forEach((v, i) => (hops[i] = (hops[i] ?? 0) + v));
   return hops;
 }
@@ -137,23 +178,24 @@ export function activityBlocks(heard, t) {
  * node entry for it, if any; `gatewaySeen` and `feederSeen` the last time
  * gateways and feeders heard it (0 = never); `heard` its activity blocks;
  * `listedAt` when the collector started tracking it; `name` its display
- * name (store.mjs label(): the configured name, else the node's, else the
- * id).
- * @param {{ id: string, site: InfrastructureSite, node: MeshNode | undefined, heard: Set<number>,
+ * name (see label() in buildSnapshot: the configured name, else the node's,
+ * else the id).
+ * @param {{ site: InfrastructureSite, node: MeshNode | undefined, heard: Set<number>,
  *   gatewaySeen: number, feederSeen: number, listedAt: number, name: string }} facts
  * @param {number} t
  * @param {StatusOptions} opt
  */
-export function infrastructureRow({ id, site, node, heard, gatewaySeen, feederSeen, listedAt, name }, t, opt) {
+export function infrastructureRow({ site, node, heard, gatewaySeen, feederSeen, listedAt, name }, t, opt) {
   const lastSeen = Math.max(gatewaySeen, feederSeen) || null;
+  const { status, lastHeard } = siteHealth(lastSeen, listedAt, t, opt);
   const activity = activityBlocks(heard, t);
   return {
-    id,
+    id: site.id,
     name,
     area: site.area ?? null,
     role: node?.role ?? site.role ?? null,
-    status: statusFor(lastSeen, listedAt, t, opt),
-    lastHeard: iso(lastSeen),
+    status,
+    lastHeard,
     /** @type {'feeder' | 'gateway' | null} */
     lastHeardSource: lastSeen === null ? null : feederSeen > gatewaySeen ? 'feeder' : 'gateway',
     activity,
@@ -164,16 +206,13 @@ export function infrastructureRow({ id, site, node, heard, gatewaySeen, feederSe
 }
 
 /**
- * One approximate-location row. `row` is the site's infrastructure row when
- * it is also in infrastructure.json, whose status and last heard it then
- * shows; otherwise `nodeLastHeard` and the gateway entry `gateway` decide.
- * @param {{ loc: SiteLocation, row: InfrastructureRow | undefined, gateway: Gateway | undefined,
- *   nodeLastHeard: number | undefined, listedAt: number, name: string }} facts
+ * One approximate-location row. `health` is the site's status and last
+ * heard; `gateway` its gateway entry, if any, which decides the gateway
+ * badge; `name` its configured name, else the node id.
+ * @param {{ loc: SiteLocation, health: SiteHealth, gateway: Gateway | undefined, name: string }} facts
  * @param {number} t
- * @param {StatusOptions} opt
  */
-export function locationRow({ loc, row, gateway, nodeLastHeard, listedAt, name }, t, opt) {
-  const lastSeen = row ? null : Math.max(nodeLastHeard ?? 0, gateway?.lastUpload ?? 0) || null;
+export function locationRow({ loc, health, gateway, name }, t) {
   return {
     id: loc.id,
     // The configured name, else the node id: the popup says the owner
@@ -181,8 +220,8 @@ export function locationRow({ loc, row, gateway, nodeLastHeard, listedAt, name }
     name,
     kind: loc.kind,
     ...siteIcon(loc.kind, gateway ? t - gateway.lastUpload <= DAY : false),
-    status: row ? row.status : statusFor(lastSeen, listedAt, t, opt),
-    lastHeard: row ? row.lastHeard : iso(lastSeen),
+    status: health.status,
+    lastHeard: health.lastHeard,
     pos: { ...loc.pos },
     approximate: true,
     precision: loc.precision,
@@ -191,13 +230,8 @@ export function locationRow({ loc, row, gateway, nodeLastHeard, listedAt, name }
 }
 
 /**
- * One row of the public infrastructure list.
- * @typedef {ReturnType<typeof infrastructureRow>} InfrastructureRow
- */
-
-/**
  * Gateways that uploaded in the last day, busiest first. `label(id)` names one.
- * @param {Map<string, Gateway>} gateways
+ * @param {ReadonlyMap<string, Gateway>} gateways
  * @param {number} t
  * @param {number} onlineMs
  * @param {(id: string) => string} label
@@ -210,7 +244,7 @@ export function gatewayRows(gateways, t, onlineMs, label) {
       name: label(id),
       online: t - g.lastUpload <= onlineMs,
       lastUpload: new Date(g.lastUpload).toISOString(),
-      uploads24h: Object.entries(g.uploads).filter(([k]) => Number(k) >= hourStart(t) - 23 * HOUR).reduce((a, [, v]) => a + v, 0),
+      uploads24h: Object.entries(g.uploads).filter(([k]) => Number(k) >= dayStart(t)).reduce((a, [, v]) => a + v, 0),
     }))
     .sort((a, b) => b.uploads24h - a.uploads24h);
 }
@@ -247,4 +281,110 @@ export function nodesToList(nodes, max, isSite) {
   const sites = listed.filter((n) => isSite(n.id));
   const others = listed.filter((n) => !isSite(n.id)).slice(0, Math.max(0, max - sites.length));
   return [...sites, ...others].sort(byRecent);
+}
+
+/**
+ * The public JSON served at /api/status/summary (server.mjs adds
+ * `collector`), built from the store's state at `t`.
+ * @param {SnapshotState} state
+ * @param {number} t
+ * @param {StoreOptions} opt
+ */
+export function buildSnapshot(state, t, opt) {
+  const { nodes, gateways, hours, infra, siteLocations } = state;
+
+  // A listed site is always shown under its configured name: the name a node
+  // broadcasts is unauthenticated, so anyone could rename a site on the page.
+  /**
+   * @param {string} id
+   * @returns {string}
+   */
+  const label = (id) => infra.get(id)?.name || nodes.get(id)?.longName || id;
+
+  const infrastructure = [...infra.values()].map((site) => {
+    const n = nodes.get(site.id);
+    return infrastructureRow(
+      {
+        site,
+        node: n,
+        heard: state.infraBlocks.get(site.id) ?? new Set(),
+        // A site heard as an ordinary node or gateway before it was listed has no
+        // infraGatewaySeen entry yet, so that evidence counts too.
+        gatewaySeen: Math.max(state.infraGatewaySeen.get(site.id) ?? 0, n?.lastHeard ?? 0, gateways.get(site.id)?.lastUpload ?? 0),
+        feederSeen: state.infraFeederSeen.get(site.id) ?? 0,
+        listedAt: state.infraSince.get(site.id) ?? state.startedAt,
+        name: label(site.id),
+      },
+      t,
+      opt,
+    );
+  });
+
+  // Listed routers and gateways at their owner-given, rounded location, drawn
+  // even when quiet. A node not in site-locations.json is never placed here.
+  // A site also in infrastructure.json shows that row's status; any other
+  // goes by its own node and gateway entries.
+  const infraById = new Map(infrastructure.map((r) => [r.id, r]));
+  const sites = siteLocations.map((loc) => {
+    const row = infraById.get(loc.id);
+    const gateway = gateways.get(loc.id);
+    const health = row
+      ? { status: row.status, lastHeard: row.lastHeard }
+      : siteHealth(Math.max(nodes.get(loc.id)?.lastHeard ?? 0, gateway?.lastUpload ?? 0) || null, state.siteSince.get(loc.id) ?? state.startedAt, t, opt);
+    return locationRow({ loc, health, gateway, name: infra.get(loc.id)?.name || loc.id }, t);
+  });
+
+  const activeSince = t - opt.activeHours * HOUR;
+  const active = [...nodes.values()].filter((n) => n.lastHeard >= activeSince);
+  const dayBuckets = lastDayBuckets(hours, t);
+  const onlineMs = opt.gatewayOnlineMinutes * MINUTE;
+  const gatewaysOnline = [...gateways.values()].filter((g) => t - g.lastUpload <= onlineMs).length;
+  // A node can report NaN utilization, which round1 stores as null; that is
+  // no reading, so it is left out of the median.
+  const recentUtil = [...nodes.values()].flatMap(({ telemetry }) =>
+    telemetry && telemetry.channelUtilization !== null && t - telemetry.at <= 2 * HOUR ? [telemetry.channelUtilization] : [],
+  );
+  // Most recently heard first, at most maxSnapshotNodes. When that cuts the
+  // list, listed sites stay on it; totals.activeNodes still counts everyone.
+  const nodeList = nodesToList(active, opt.maxSnapshotNodes, (id) => infra.has(id)).map((n) => ({
+    id: n.id,
+    name: infra.get(n.id)?.name || n.longName,
+    shortName: n.shortName,
+    role: n.role,
+    hw: n.hw,
+    lastHeard: new Date(n.lastHeard).toISOString(),
+    hops: fewestHops(n.heardBy, activeSince),
+    gateways: gatewayCountSince(n.heardBy, activeSince),
+    pos: n.pos ? { lat: n.pos.lat, lon: n.pos.lon } : null,
+    infrastructure: infra.has(n.id),
+  }));
+
+  return {
+    generatedAt: new Date(t).toISOString(),
+    collectorSince: new Date(state.startedAt).toISOString(),
+    lastMessageAt: state.lastMessageAt ? new Date(state.lastMessageAt).toISOString() : null,
+    scope:
+      'Nodes heard by gateways uploading to the LoCoMesh MQTT server (mqtt.locomesh.cc). Nodes out of range of every gateway do not appear.' +
+      (state.lastFeedAt !== null ? ' Infrastructure sites can also be marked heard by LoCoMesh feeders (member nodes that heard them over the air).' : ''),
+    totals: {
+      activeNodes: active.length,
+      nodesListed: nodeList.length, // less than activeNodes when the list was cut to maxSnapshotNodes
+      nodesWithPosition: active.filter((n) => n.pos).length,
+      infrastructureUp: infrastructure.filter((r) => r.status === 'up').length,
+      infrastructureTotal: infrastructure.length,
+      infrastructureUnseen: infrastructure.filter((r) => r.status === 'unseen').length,
+      gatewaysOnline,
+      packets24h: dayBuckets.reduce((a, h) => a + h.packets, 0),
+      textMessages24h: dayBuckets.reduce((a, h) => a + h.text, 0),
+      channelUtilizationMedian: round1(median(recentUtil)),
+    },
+    roles: roleCounts(active),
+    hops: hopHistogram(dayBuckets),
+    hourly: hourlySeries(hours, t),
+    blockHours: BLOCK_HOURS,
+    infrastructure,
+    sites,
+    gateways: gatewayRows(gateways, t, onlineMs, label),
+    nodes: nodeList,
+  };
 }

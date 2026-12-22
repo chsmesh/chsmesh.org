@@ -4,7 +4,9 @@
 //
 // A link is { at, hops, hopsAt }: last used at `at`; `hops` is the fewest
 // relays that gateway saw in the active window, `hopsAt` when it saw that
-// count. Saved state is brought to this shape once, by savedLink().
+// count. A saved link is checked once, by savedLink().
+
+import { MAX_HOPS } from './sanitize.mjs';
 
 /**
  * One gateway's link to a node.
@@ -28,18 +30,23 @@
 const isTime = (x) => typeof x === 'number' && Number.isFinite(x);
 
 /**
- * A link as saved, in the current shape, or null when it is not usable.
- * Older versions saved the time alone, as a number, and links saved before
- * `hopsAt` was added lack it; `at` stands in for it then.
+ * @param {unknown} x
+ * @returns {x is number}
+ */
+const isHopCount = (x) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= MAX_HOPS;
+
+/**
+ * A link as saved, rebuilt from what the file holds, or null when it is not
+ * usable (no `at` or `hopsAt` time). A hop count that hopCount() could not
+ * have produced reads as unknown (null).
  * @param {unknown} v
  * @returns {Link | null}
  */
 export function savedLink(v) {
-  if (isTime(v)) return { at: v, hops: null, hopsAt: v };
   if (!v || typeof v !== 'object') return null;
   const { at, hops, hopsAt } = /** @type {{ at?: unknown, hops?: unknown, hopsAt?: unknown }} */ (v);
-  if (!isTime(at)) return null;
-  return { at, hops: isTime(hops) ? hops : null, hopsAt: isTime(hopsAt) ? hopsAt : at };
+  if (!isTime(at) || !isTime(hopsAt)) return null;
+  return { at, hops: isHopCount(hops) ? hops : null, hopsAt };
 }
 
 /**
@@ -131,4 +138,4 @@ export function fewestHops(heardBy, since) {
  * @param {number} since
  * @returns {number}
  */
-export const linksSince = (heardBy, since) => Object.values(heardBy).filter((v) => v.at >= since).length;
+export const gatewayCountSince = (heardBy, since) => Object.values(heardBy).filter((v) => v.at >= since).length;

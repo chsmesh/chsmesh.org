@@ -68,7 +68,10 @@ test('the status service has no dependencies', () => {
   const pkg = JSON.parse(read('services/status/package.json'));
   assert.equal(pkg.dependencies, undefined);
   for (const file of fs.readdirSync(path.join(root, 'services/status')).filter((f) => f.endsWith('.mjs'))) {
-    for (const [, spec] of read(`services/status/${file}`).matchAll(/from '([^']+)'/g)) {
+    // A JSDoc `/** @import ... */` is a type-only reference for the type check
+    // (npm run check); Node never loads it, so it is not a dependency.
+    const code = read(`services/status/${file}`).replace(/\/\*\*\s*@import\s[^*]*\*\//g, '');
+    for (const [, spec] of code.matchAll(/from '([^']+)'/g)) {
       assert.ok(spec.startsWith('node:') || spec.startsWith('./'), `${file} imports ${spec}`);
     }
   }

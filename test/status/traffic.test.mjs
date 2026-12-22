@@ -6,11 +6,11 @@ import { hopHistogram } from '../../services/status/summary.mjs';
 const HOUR = 3_600_000;
 const T0 = Date.parse('2026-05-01T12:00:00Z');
 
-test('each packet is counted once, in its hour, with its hop count capped at 7', () => {
+test('each packet is counted once, in its hour, with its hop count', () => {
   const traffic = createTraffic({ maxSeen: 100, dedupeMs: 600_000 });
   assert.equal(traffic.countPacket('!a:1', 2, T0), true);
   assert.equal(traffic.countPacket('!a:1', 2, T0 + 1000), false, 'a second gateway uploading the same packet');
-  assert.equal(traffic.countPacket('!a:2', 12, T0 + 2000), true);
+  assert.equal(traffic.countPacket('!a:2', 7, T0 + 2000), true, 'hopCount() caps hop counts at 7');
   assert.equal(traffic.countPacket('!a:3', null, T0 + HOUR), true, 'an unknown hop count still counts the packet');
   traffic.countText(T0 + 3000);
   assert.deepEqual(traffic.serialize(), [
@@ -42,19 +42,20 @@ test('prune forgets keys past the de-duplication window and hours before the cut
   assert.equal(traffic.countPacket('old', 0, T0 + HOUR), true);
 });
 
-test('restore takes saved hours, dropping old channel counts and damaged entries', () => {
+test('restore rebuilds saved hours from their counts, dropping anything else and damaged entries', () => {
   const traffic = createTraffic({ maxSeen: 100, dedupeMs: 600_000 });
   traffic.restore([
     [String(T0), { packets: 3, text: 1, hops: [3, 0, 0, 0, 0, 0, 0, 0], channels: { LongFast: 3 } }],
     [T0 + HOUR, null],
   ]);
   traffic.restore(undefined);
+  traffic.restore(new Map([[T0 + 2 * HOUR, { packets: 1, text: 0, hops: [] }]]));
   assert.deepEqual(traffic.serialize(), [[T0, { packets: 3, text: 1, hops: [3, 0, 0, 0, 0, 0, 0, 0] }]]);
 });
 
 test('a restored hour with fewer hop buckets still counts a high-hop packet as a number', () => {
   const traffic = createTraffic({ maxSeen: 100, dedupeMs: 600_000 });
-  // Damaged or older saved state: only two hop buckets.
+  // Damaged saved state: only two hop buckets.
   traffic.restore([[T0, { packets: 3, text: 0, hops: [1, 2] }]]);
   traffic.countPacket('!a:1', 5, T0 + 1000);
   assert.equal(traffic.hours.get(T0).hops[5], 1, 'not NaN');

@@ -89,7 +89,9 @@ The service limits what forged traffic can do:
   recently heard entry is dropped to make room; listed sites are never
   dropped. Each node keeps at most 32 gateway links, and at most 20,000 packet
   IDs are remembered for de-duplication. Saved state is cut to the same limits
-  when it is loaded. A flood of forged node IDs can therefore push real,
+  when it is loaded, and every saved node and gateway is checked again field
+  by field (names, positions, roles, hardware, telemetry, links and upload
+  counts), with anything unusable dropped. A flood of forged node IDs can therefore push real,
   quiet nodes off the list until they are heard again, but it cannot grow
   memory, the state file or the response without limit.
 - **Broker packets are capped.** A packet declaring more than
@@ -130,6 +132,12 @@ and redeploys. Losing it empties the charts until new uploads arrive, and
 resets every site that is not currently heard to "Not yet seen" for 7 days
 before it shows as down again.
 
+The state file carries a format version (`SAVED_STATE_VERSION` in
+`store.mjs`). A file of any other version is not loaded: the service logs
+that it is starting fresh, and the next save replaces the file. Whoever
+changes the saved shape bumps the version and converts the older version in
+`load()`, so the formats still accepted are listed in one place.
+
 ### Adding or renaming infrastructure
 
 Edit `services/status/infrastructure.json`: `id` is the Meshtastic node ID
@@ -167,7 +175,11 @@ Rebuild and redeploy the status image. Removing the entry removes the spot.
 | Path | |
 | --- | --- |
 | `GET /api/status/summary` | Public JSON snapshot (built and serialized once per 15 s in the service, `max-age=30` for browsers) |
-| `GET /healthz` | `{ ok, mqtt: connected \| connecting \| disabled, messages, decodeErrors, oversized }` (not exposed through nginx) |
+| `GET /healthz` | `{ ok, mqtt: connected \| connecting \| disabled, messages, decodeErrors, oversized, feeds: { enabled, topics, messages, errors } }` (not exposed through nginx) |
+
+Either route answers `500 {"error":"internal error"}` if building the answer
+throws (a bug in the service); the error is logged at most once a minute and
+the service keeps running.
 
 ## Development
 
@@ -188,12 +200,20 @@ set `STATUS_MQTT_PASSWORD` in `.env` to connect.
 The service has no dependencies: `services/status/mqtt.mjs` is a minimal MQTT
 3.1.1 subscriber and `services/status/mesh.mjs` decodes just the Meshtastic
 protobuf messages it needs, with `hardware.mjs` mapping Meshtastic hardware
-model numbers to names. `store.mjs` keeps the rolling state and builds
-the snapshot from pure helpers: `sanitize.mjs` checks ids, names, positions
-and topics, `links.mjs` holds the gateway-link and relay-credit rules,
-`traffic.mjs` counts each packet once however many gateways upload it, in
-hourly buckets (`time.mjs` holds the time units and `hourStart`), `summary.mjs` builds the rows of the snapshot and
-`locations.mjs` checks the entries of `site-locations.json`. A new module must also be added to the `COPY` line in
+model numbers to names. `store.mjs` keeps the rolling state (ingest, relay
+credit, retention, saving and loading). `summary.mjs` builds the public
+snapshot from that state (`buildSnapshot`), with the rows of each list and
+the site status rules. Pure helpers: `sanitize.mjs` checks ids, names,
+positions and topics, `links.mjs` holds the gateway-link and relay-credit
+rules, `traffic.mjs` counts each packet once however many gateways upload it,
+in hourly buckets (`time.mjs` holds the time units and `hourStart`), and
+`locations.mjs` checks both site lists (`cleanInfrastructure` for
+`infrastructure.json`, `cleanLocations` for `site-locations.json`); the store
+is given both raw and checks them when it is created. `types.mjs` holds the
+shared data types (`MeshNode`, `Gateway`, `InfrastructureSite`,
+`StoreOptions`) for the type check only. `server.mjs` types the summary as the
+status page's `Summary` (`src/client/statusSummary.ts`), so `npm run check`
+fails if the two drift apart. A new module must also be added to the `COPY` line in
 `services/status/Dockerfile`. `test/status/fixtures.json` holds real
 ServiceEnvelopes generated with `@meshtastic/protobufs` 2.8.0, and
 `test/status/tls/` a self-signed certificate for `localhost`, made only for
