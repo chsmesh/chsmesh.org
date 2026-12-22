@@ -64,17 +64,12 @@ import { isPlainObject } from './util.mjs';
  */
 
 /**
- * @param {number} [max]
+ * A string field of at most `max` characters: a one-line value or a long text.
+ * @param {number} max
  * @param {FieldOptions} [extra]
  * @returns {StringField}
  */
-const string = (max = 200, extra = {}) => ({ type: 'string', max, ...extra });
-/**
- * @param {number} [max]
- * @param {FieldOptions} [extra]
- * @returns {StringField}
- */
-const text = (max = 20000, extra = {}) => ({ type: 'string', max, ...extra });
+const string = (max, extra = {}) => ({ type: 'string', max, ...extra });
 /**
  * @param {number} min
  * @param {number} max
@@ -103,8 +98,8 @@ export const SPECS = {
     collection: 'guides',
     fields: {
       title: string(120, { required: true }),
-      description: text(500, { required: true }),
-      content: text(60000, { required: true }),
+      description: string(500, { required: true }),
+      content: string(60000, { required: true }),
       category: oneOf(['getting-started', 'preparedness', 'hardware', 'software', 'network', 'troubleshooting'], { required: true }),
       difficulty: oneOf(['beginner', 'intermediate', 'advanced'], { required: true }),
       author: string(80),
@@ -117,8 +112,8 @@ export const SPECS = {
     collection: 'meetups',
     fields: {
       title: string(120, { required: true }),
-      description: text(1000, { required: true }),
-      content: text(20000),
+      description: string(1000, { required: true }),
+      content: string(20000),
       date: { type: 'datetime', timeZone: SITE_TIME_ZONE, required: true },
       endDate: { type: 'datetime', timeZone: SITE_TIME_ZONE },
       location: string(160, { required: true }),
@@ -134,8 +129,8 @@ export const SPECS = {
     collection: 'resources',
     fields: {
       title: string(120, { required: true }),
-      description: text(1000, { required: true }),
-      content: text(20000),
+      description: string(1000, { required: true }),
+      content: string(20000),
       category: oneOf(['devices', 'accessories', 'software', 'firmware', 'community'], { required: true }),
       priceRange: string(40),
       links: { type: 'links', maxItems: 10 },
@@ -157,8 +152,8 @@ export const SPECS = {
     fields: {
       title: string(120, { required: true }),
       builder: string(80, { required: true }),
-      description: text(500, { required: true }),
-      content: text(20000),
+      description: string(500, { required: true }),
+      content: string(20000),
       photos: { type: 'photos', minItems: 1, maxItems: 6, maxBytes: 1.5 * 1024 * 1024, maxDimension: 4096, maxAlt: 160, required: true },
       hardware: stringList(20, 120),
       area: string(120),
@@ -183,7 +178,7 @@ export const SPECS = {
       power: oneOf(['outlet', 'none', 'unsure']),
       // Capped so it fits one Discord embed field (1024) even after escaping
       // a little markdown; Discord is the only copy of an offer.
-      notes: text(1000),
+      notes: string(1000),
       phone: string(40),
       submitterEmail: { type: 'email', required: true },
     },

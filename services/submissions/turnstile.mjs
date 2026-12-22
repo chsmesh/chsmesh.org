@@ -41,7 +41,8 @@ export function turnstileVerdict(result, { hostname, action }) {
 /**
  * Server-side Turnstile check. The returned `verify(token, ip, kind)`
  * resolves 'ok' when the token is valid (or Turnstile is not configured,
- * which server.mjs allows only without a GITHUB_TOKEN), 'rejected' when it is
+ * which server.mjs allows only with neither a GITHUB_TOKEN nor a
+ * DISCORD_WEBHOOK_URL), 'rejected' when it is
  * missing or refused, and 'unavailable' when siteverify could not be reached
  * or did not answer with a verdict. It never rejects, and the reason is
  * logged, never sent to the client. `kind` must match the `submit-<kind>`
