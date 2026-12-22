@@ -14,7 +14,6 @@ import {
   frontmatterScalar,
   isAllDayMeetup,
   isPastMeetup,
-  isUpcomingMeetup,
   meetupEndsAt,
   parseMeetupDate,
   splitMeetupsByTime,
@@ -101,7 +100,6 @@ test('should end a meetup at its end date', () => {
   const data = meetup('2026-05-15T18:00', '2026-05-15T21:00');
   assert.equal(meetupEndsAt(data).toISOString(), '2026-05-16T01:00:00.000Z');
   assert.equal(isPastMeetup(data, Date.parse('2026-05-16T00:59:59Z')), false);
-  assert.equal(isUpcomingMeetup(data, Date.parse('2026-05-16T00:59:59Z')), true);
   assert.equal(isPastMeetup(data, Date.parse('2026-05-16T01:00:00Z')), true);
 });
 

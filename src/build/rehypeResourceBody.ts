@@ -18,12 +18,10 @@ import { fileStem, isInCollection, markdownFilePath, type MarkdownFile } from '.
  * plugins here, this walks the tree by hand rather than depend on
  * `unist-util-visit`, which is only a transitive dependency.
  */
-export function rehypeResourceBody(options: { include?: (filePath: string) => boolean } = {}) {
-  const { include = isResourceFile } = options;
-
+export function rehypeResourceBody() {
   return (tree: Root, file?: MarkdownFile) => {
     const filePath = markdownFilePath(file);
-    if (!include(filePath)) return;
+    if (!isResourceFile(filePath)) return;
 
     const prefix = slugify(fileStem(filePath)) || 'resource';
     /** Ids already given out in this document. */

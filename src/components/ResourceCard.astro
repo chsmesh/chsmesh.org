@@ -1,5 +1,6 @@
 ---
 import { render, type CollectionEntry } from 'astro:content';
+import { resourceAnchorId } from '../utils/builds.ts';
 import { getTaxonomyLabels } from '../utils/taxonomy.ts';
 import CtaLink from './CtaLink.astro';
 
@@ -21,7 +22,7 @@ const { Content } = hasBody ? await render(resource) : { Content: null };
 ---
 
 <!-- The id is the anchor that hardware lists on /builds/<slug>/ link to. -->
-<article id={`resource-${resource.id}`} class:list={['card scroll-mt-24', featured && 'border-accent-300 border-2']}>
+<article id={resourceAnchorId(resource.id)} class:list={['card scroll-mt-24', featured && 'border-accent-300 border-2']}>
   {featured && (
     <div class="bg-accent-500 text-neutral-900 text-xs font-semibold px-3 py-1 text-center">
       Recommended
