@@ -27,11 +27,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseRequestTarget, sendJson, sendText } from './http.mjs';
-import { createGitHub } from './github.mjs';
+import { createGitHubClient } from './github.mjs';
 import { createDiscordNotifier } from './discord.mjs';
 import { createTurnstileVerifier } from './turnstile.mjs';
 import { createSubmitHandler } from './submit.mjs';
+import { CONTENT_KINDS } from './specs.mjs';
 import { CALLBACK_JS, createOAuthHandlers } from './oauth.mjs';
+import { errorStack } from './util.mjs';
 
 /**
  * The service's settings, read from the environment (or any object like it).
@@ -67,7 +69,7 @@ export function readConfig(source = process.env) {
 export function configWarnings(config) {
   const warnings = [];
   if (!config.siteOrigin) warnings.push('SITE_ORIGIN is unset; cross-origin submissions will not be rejected and OAuth is disabled.');
-  if (!config.githubToken) warnings.push('GITHUB_TOKEN is unset; submissions will be rejected with 503.');
+  if (!config.githubToken) warnings.push(`GITHUB_TOKEN is unset; ${CONTENT_KINDS.join(', ')} submissions will be rejected with 503.`);
   if (!config.discordWebhookUrl) warnings.push('DISCORD_WEBHOOK_URL is unset; relay host offers will be rejected with 503.');
   return warnings;
 }
@@ -92,8 +94,9 @@ function isOrigin(value) {
  * DISCORD_WEBHOOK_URL lets it post relay host offers to the moderators'
  * channel, so with either set it must not run without the protections in
  * front of them: Turnstile (else anyone can open pull requests or flood the
- * channel with a script) and the origin check. With neither (local
- * development) nothing else is required.
+ * channel with a script) and the origin check (else another site's form
+ * can post here; it does not stop a script, which sends no Origin). With
+ * neither (local development) nothing else is required.
  * @param {{ githubToken?: string | null, discordWebhookUrl?: string | null, turnstileSecret?: string | null, siteOrigin?: string | null }} config
  * @returns {string[]}
  */
@@ -130,7 +133,7 @@ export function createServer(config = readConfig(), deps = {}) {
   const log = deps.log ?? globalThis.console;
   const now = deps.now ?? Date.now;
 
-  const github = createGitHub({
+  const github = createGitHubClient({
     token: config.githubToken,
     repo: config.githubRepo,
     baseBranch: config.githubBaseBranch,
@@ -150,9 +153,9 @@ export function createServer(config = readConfig(), deps = {}) {
   });
   const oauth = createOAuthHandlers({
     siteOrigin: config.siteOrigin,
-    oauthClientId: config.oauthClientId,
-    oauthClientSecret: config.oauthClientSecret,
-    oauthScope: config.oauthScope,
+    clientId: config.oauthClientId,
+    clientSecret: config.oauthClientSecret,
+    scope: config.oauthScope,
     fetch,
     log,
   });
@@ -174,7 +177,7 @@ export function createServer(config = readConfig(), deps = {}) {
     } catch (error) {
       // Last resort for a handler bug: logged for the operator, and the
       // client still gets an answer.
-      log.error(`Unhandled error for ${req.method} ${path}: ${error instanceof Error ? error.stack || error.message : String(error)}`);
+      log.error(`Unhandled error for ${req.method} ${path}: ${errorStack(error)}`);
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'internal error' });
     }
   });
@@ -198,7 +201,7 @@ function start() {
   // Last line of defence: log and keep serving rather than exit on a promise
   // nobody awaited. Every handler above already catches its own errors.
   process.on('unhandledRejection', (reason) => {
-    console.error(`Unhandled rejection: ${reason instanceof Error ? reason.stack || reason.message : String(reason)}`);
+    console.error(`Unhandled rejection: ${errorStack(reason)}`);
   });
 
   for (const signal of ['SIGINT', 'SIGTERM']) {
