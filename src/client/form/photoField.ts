@@ -24,7 +24,7 @@ const DEFAULT_MAX_PHOTOS = 6;
 // The window the field runs in: the page's, or a test's fake.
 type PhotoWindow = Window & typeof globalThis;
 
-export interface PhotoPayload {
+interface PhotoPayload {
   /** Base64 JPEG, no data: prefix. */
   data: string;
   alt?: string;
