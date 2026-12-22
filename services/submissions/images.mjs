@@ -27,11 +27,12 @@ const fail = (message) => {
 };
 
 /**
+ * Does `buf` hold the bytes of `ascii` at `offset`?
  * @param {Buffer} buf
  * @param {number} offset
  * @param {string} ascii
  */
-const startsWith = (buf, offset, ascii) =>
+const hasAsciiAt = (buf, offset, ascii) =>
   buf.length >= offset + ascii.length && buf.toString('latin1', offset, offset + ascii.length) === ascii;
 
 // ---------------------------------------------------------------------------
@@ -45,7 +46,7 @@ const startsWith = (buf, offset, ascii) =>
  */
 function exifOrientation(payload) {
   try {
-    if (!startsWith(payload, 0, 'Exif\0\0')) return 1;
+    if (!hasAsciiAt(payload, 0, 'Exif\0\0')) return 1;
     const tiff = payload.subarray(6);
     const order = tiff.toString('latin1', 0, 2);
     if (order !== 'II' && order !== 'MM') return 1;
@@ -93,9 +94,9 @@ function keepJpegSegment(marker, payload) {
   if (marker === 0xfe) return false; // COM
   if (marker < 0xe0 || marker > 0xef) return true; // tables, frame and scan headers
   // APPn: keep only what changes how the pixels decode.
-  if (marker === 0xe0) return startsWith(payload, 0, 'JFIF\0') && payload.length === 14; // no thumbnail
-  if (marker === 0xe2) return startsWith(payload, 0, 'ICC_PROFILE\0');
-  if (marker === 0xee) return startsWith(payload, 0, 'Adobe');
+  if (marker === 0xe0) return hasAsciiAt(payload, 0, 'JFIF\0') && payload.length === 14; // no thumbnail
+  if (marker === 0xe2) return hasAsciiAt(payload, 0, 'ICC_PROFILE\0');
+  if (marker === 0xee) return hasAsciiAt(payload, 0, 'Adobe');
   return false;
 }
 
@@ -321,6 +322,6 @@ function sanitizeWebp(buf) {
 export function sanitizeImage(buf) {
   if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return sanitizeJpeg(buf);
   if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIGNATURE)) return sanitizePng(buf);
-  if (startsWith(buf, 0, 'RIFF') && startsWith(buf, 8, 'WEBP')) return sanitizeWebp(buf);
+  if (hasAsciiAt(buf, 0, 'RIFF') && hasAsciiAt(buf, 8, 'WEBP')) return sanitizeWebp(buf);
   return fail('must be a JPEG, PNG or WebP image');
 }

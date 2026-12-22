@@ -50,11 +50,15 @@ export function createRateLimiter({ windowMs, max, maxKeys = 50_000, now = Date.
   function record(key, at) {
     if (!buckets.has(key) && buckets.size >= maxKeys) {
       sweep();
-      // Still full of live keys: drop the oldest rather than grow.
+      // Still full of live keys: drop the least recently used rather than grow.
       const [oldest] = buckets.keys();
       if (buckets.size >= maxKeys && oldest !== undefined) buckets.delete(oldest);
     }
-    buckets.set(key, [...live(key), at]);
+    // Re-inserted, so the map stays in order of last use: Map.set on a key
+    // it already holds would keep the key's first position.
+    const hits = [...live(key), at];
+    buckets.delete(key);
+    buckets.set(key, hits);
   }
   return {
     /**

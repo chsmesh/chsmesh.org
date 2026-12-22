@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 import * as util from '../../services/submissions/util.mjs';
@@ -75,6 +76,17 @@ test('util: truncate cuts to the limit with an ellipsis, never through a surroga
   assert.equal(util.truncate('abcd', 3), 'ab…');
   assert.equal(util.truncate('a😀b', 3), 'a…', 'half an emoji is dropped, not kept');
   assert.equal(util.truncate('a😀bc', 4), 'a😀…');
+});
+
+test('validate: isPhoto accepts only a photo with every field it promises', () => {
+  const photo = { type: 'png', ext: 'png', bytes: Buffer.from('x'), width: 1, height: 1 };
+  assert.equal(validation.isPhoto(photo), true);
+  assert.equal(validation.isPhoto({ ...photo, alt: 'A roof' }), true);
+  for (const missing of ['type', 'ext', 'bytes', 'width', 'height']) {
+    const { [missing]: _, ...rest } = photo;
+    assert.equal(validation.isPhoto(rest), false, `a photo without ${missing}`);
+  }
+  for (const value of [null, [], 'x', { bytes: 'not a buffer' }]) assert.equal(validation.isPhoto(value), false);
 });
 
 test('validate: the named length limits sit exactly where they did', () => {
@@ -165,7 +177,7 @@ test('github: requests carry the token and API version, and a failure names the 
     return answer();
   };
   const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
-  assert.deepEqual(Object.keys(gh).sort(), ['countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
+  assert.deepEqual(Object.keys(gh).sort(), ['configured', 'countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
 
   assert.equal(await gh.countOpenSubmissions(), 0);
   assert.equal(calls[0].url, `${GITHUB_API}/repos/o/r/pulls?state=open&base=main&per_page=100`);
@@ -203,7 +215,7 @@ test('github: a request with a body sends it as JSON, and only a GET treats 404 
   const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
   // Every probe is a GET answered 404, so the slug is free; creating the
   // branch is a POST answered 404, which must fail rather than read as null.
-  const error = await gh.openPullRequest('guide', { title: 'T' }, { hasContact: false }).catch((caught) => caught);
+  const error = await gh.openPullRequest('guide', { title: 'T' }, { discordConfigured: false }).catch((caught) => caught);
   assert.equal(error.name, 'GitHubError');
   assert.equal(error.status, 404);
   assert.match(error.message, /^GitHub POST \/repos\/o\/r\/git\/refs responded 404/);
@@ -253,9 +265,22 @@ test('turnstile: no secret lets everything through; a bad token is rejected and 
   assert.equal(await good('token', '1.2.3.4', 'guide'), 'rejected', 'a token for another form is refused');
 });
 
+test('turnstile: a siteverify answer without a verdict is unavailable, not the visitor\'s fault', async () => {
+  for (const body of [null, {}, [], 'ok', { success: 'true' }]) {
+    const { lines, log } = quietLog();
+    const verify = turnstile.createTurnstileVerifier({ secret: 's', siteOrigin: 'https://e.example', fetch: async () => json(body), log });
+    assert.equal(await verify('token', '1.2.3.4', 'guide'), 'unavailable', JSON.stringify(body));
+    assert.ok(lines.includes('error: Turnstile: siteverify answered without a verdict'), lines.join('\n'));
+  }
+  const refused = turnstile.createTurnstileVerifier({ secret: 's', siteOrigin: 'https://e.example', fetch: async () => json({ success: false, 'error-codes': ['invalid-input-response'] }), log: quietLog().log });
+  assert.equal(await refused('token', '1.2.3.4', 'guide'), 'rejected', 'a verdict of false is still a refusal');
+});
+
 test('discord: no webhook means no notice; a refused contact offer throws', async () => {
   const none = discord.createDiscordNotifier({ webhookUrl: '', fetch: noFetch, log: quietLog().log });
+  assert.equal(none.configured, false);
   assert.equal(await none.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
+  await assert.rejects(none.notifyContact({ kind: 'host', data: { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' } }), /Discord webhook is not configured/);
 
   const { lines, log } = quietLog();
   const posts = [];
@@ -267,6 +292,7 @@ test('discord: no webhook means no notice; a refused contact offer throws', asyn
     },
     log,
   });
+  assert.equal(refusing.configured, true);
   assert.equal(await refusing.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
   assert.ok(lines.includes('error: Discord webhook responded 429'));
   await assert.rejects(refusing.notifyContact({ kind: 'host', data: { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' } }), /Discord webhook responded 429/);
@@ -290,11 +316,52 @@ test('discord: a network error or timeout on a submission notice resolves false,
   }
 });
 
-test('oauth: cookies parse leniently and the callback script is self-contained', () => {
+test('oauth: cookies parse leniently', () => {
   assert.deepEqual(parseCookies('a=1; chsmesh_oauth_state=abc=def; bad=%E0%A4%A; =x; empty='), { a: '1', chsmesh_oauth_state: 'abc=def', bad: '%E0%A4%A' });
   assert.deepEqual(parseCookies(), {});
-  assert.match(CALLBACK_JS, /event\.origin !== origin/);
-  assert.doesNotMatch(CALLBACK_JS, /postMessage\([^)]*'\*'\)/, 'the token is never posted to any origin');
+});
+
+/**
+ * Run CALLBACK_JS in a sandbox shaped like the callback page: its script tag's
+ * data-* attributes, and a window whose opener records what it is sent.
+ * Returns the recorded posts, a way to deliver a message event, and the body.
+ */
+function runCallbackScript({ opener = true } = {}) {
+  const posts = [];
+  const listeners = new Set();
+  const body = { textContent: '' };
+  const window = {
+    opener: opener ? { postMessage: (data, targetOrigin) => posts.push([data, targetOrigin]) } : null,
+    addEventListener: (type, listener) => type === 'message' && listeners.add(listener),
+    removeEventListener: (type, listener) => type === 'message' && listeners.delete(listener),
+  };
+  const dataset = { origin: 'https://e.example', provider: 'github', status: 'success', payload: '{"provider":"github","token":"gho_abc"}' };
+  vm.runInNewContext(CALLBACK_JS, { window, document: { currentScript: { dataset }, body } });
+  const deliver = (origin, data) => [...listeners].forEach((listener) => listener({ origin, data }));
+  return { posts, deliver, body, listeners };
+}
+
+test('oauth: the callback script hands the token only to the CMS window, once', () => {
+  const { posts, deliver, listeners } = runCallbackScript();
+  assert.deepEqual(posts, [['authorizing:github', 'https://e.example']], 'it announces itself to the configured origin only');
+
+  deliver('https://evil.example', 'authorizing:github');
+  deliver('https://e.example', 'authorizing:gitlab');
+  deliver('https://e.example', 'something else');
+  assert.equal(posts.length, 1, 'a foreign origin or the wrong handshake gets nothing');
+
+  deliver('https://e.example', 'authorizing:github');
+  assert.deepEqual(posts[1], ['authorization:github:success:{"provider":"github","token":"gho_abc"}', 'https://e.example']);
+  assert.equal(listeners.size, 0, 'it stops listening after its one reply');
+  deliver('https://e.example', 'authorizing:github');
+  assert.equal(posts.length, 2, 'a second handshake gets no second reply');
+});
+
+test('oauth: the callback script opened on its own posts nothing and says why', () => {
+  const { posts, body, listeners } = runCallbackScript({ opener: false });
+  assert.deepEqual(posts, []);
+  assert.equal(listeners.size, 0);
+  assert.equal(body.textContent, 'Open this page from the CMS.');
 });
 
 test('oauth: sign-in stays off until it is configured, and starts at GitHub when it is', () => {
@@ -315,9 +382,10 @@ test('oauth: sign-in stays off until it is configured, and starts at GitHub when
 });
 
 test('submit: requests that cannot be a submission are answered before any slot, body or upstream call', async () => {
-  const config = { siteOrigin: 'https://e.example', canOpenPullRequests: true, canNotifyDiscord: false };
   const unused = new Proxy({}, { get: (_, name) => () => assert.fail(`unexpected call to ${String(name)}`) });
-  const submit = createSubmitHandler({ ...config, github: unused, discord: unused, verifyTurnstile: unused, log: quietLog().log, now: Date.now });
+  // GitHub is configured and Discord is not; neither client is ever called.
+  const client = (configured) => new Proxy({ configured }, { get: (target, name) => (name in target ? target[name] : unused[name]) });
+  const submit = createSubmitHandler({ siteOrigin: 'https://e.example', github: client(true), discord: client(false), verifyTurnstile: unused, log: quietLog().log, now: Date.now });
   try {
     const answer = async (req, kind) => {
       const res = fakeResponse();

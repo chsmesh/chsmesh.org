@@ -4,9 +4,10 @@
 
 import { zonedDateTime, inTimeZone } from './time-zone.mjs';
 import { sanitizeImage } from './images.mjs';
-import { SPECS, isKind } from './specs.mjs';
+import { SPECS } from './specs.mjs';
 import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
 
+/** @import { Kind } from './specs.mjs' */
 /**
  * @import { FieldSpec, StringField, NumberField, EnumField, DatetimeField, CoordsField,
  *   StringListField, LinksField, PhotosField } from './specs.mjs'
@@ -27,6 +28,21 @@ import { errorMessage, formatBytes, isPlainObject } from './util.mjs';
  * One photo of a `photos` field: the rebuilt image and its description.
  * @typedef {SanitizedImage & { alt?: string }} Photo
  */
+
+/**
+ * Is `value` a checked photo, with every field a Photo has? For code that
+ * reads a `photos` field out of SubmissionData, where every field is a
+ * FieldValue.
+ * @param {unknown} value
+ * @returns {value is Photo}
+ */
+export const isPhoto = (value) =>
+  isPlainObject(value) &&
+  Buffer.isBuffer(value.bytes) &&
+  typeof value.type === 'string' &&
+  typeof value.ext === 'string' &&
+  typeof value.width === 'number' &&
+  typeof value.height === 'number';
 
 /**
  * A checked field's value. Its spec's type decides which: string, url,
@@ -71,7 +87,7 @@ const hasRawHtml = (markdown) => HTML_RE.test(markdown.replace(CODE_RE, ''));
 // state between calls.
 const UNSAFE_CHAR_TEST_RE = new RegExp(UNSAFE_CHARS_GLOBAL_RE.source);
 /** @param {string} value */
-const webUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_TEST_RE.test(value);
+const isWebUrl = (value) => URL_RE.test(value) && !UNSAFE_CHAR_TEST_RE.test(value);
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 // Longest email address SMTP can carry (RFC 5321 path limit) and the longest
@@ -149,7 +165,7 @@ function checkEmail(name, raw, errors) {
  * @returns {string | undefined}
  */
 function checkUrl(name, raw, errors) {
-  if (typeof raw !== 'string' || raw.length > URL_MAX_LENGTH || !webUrl(raw.trim())) return void errors.push(`${name} must be an http(s) URL`);
+  if (typeof raw !== 'string' || raw.length > URL_MAX_LENGTH || !isWebUrl(raw.trim())) return void errors.push(`${name} must be an http(s) URL`);
   return raw.trim();
 }
 
@@ -233,7 +249,7 @@ function checkLinks(name, spec, raw, errors) {
     const label = typeof item.label === 'string' ? cleanText(item.label).trim() : '';
     const url = typeof item.url === 'string' ? item.url.trim() : '';
     if (!label || label.length > LINK_LABEL_MAX_LENGTH) errors.push(`${name}[${index}].label is required (max ${LINK_LABEL_MAX_LENGTH} characters)`);
-    if (!webUrl(url) || url.length > URL_MAX_LENGTH) errors.push(`${name}[${index}].url must be an http(s) URL`);
+    if (!isWebUrl(url) || url.length > URL_MAX_LENGTH) errors.push(`${name}[${index}].url must be an http(s) URL`);
     /** @type {LinkEntry} */
     const link = { label, url };
     if (item.type !== undefined && item.type !== '') {
@@ -341,13 +357,12 @@ function checkField(name, spec, raw, errors, notes) {
  * Validate a raw JSON payload for `kind`. Returns `{ ok, errors, notes, data }`
  * where `data` contains only the recognised, normalised fields and `notes`
  * lists adjustments a reviewer should know about (DST edge cases).
- * @param {string} kind
+ * @param {Kind} kind
  * @param {unknown} payload
  * @returns {Validation}
  */
 export function validate(kind, payload) {
-  const spec = isKind(kind) ? SPECS[kind] : undefined;
-  if (!spec) return { ok: false, errors: [`unknown submission kind: ${kind}`], notes: [], data: null };
+  const spec = SPECS[kind];
   if (!isPlainObject(payload)) return { ok: false, errors: ['body must be a JSON object'], notes: [], data: null };
   /** @type {string[]} */
   const errors = [];

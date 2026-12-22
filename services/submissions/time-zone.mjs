@@ -97,13 +97,23 @@ function formatOffset(minutes) {
 }
 
 /**
+ * The calendar date of wall clock fields, YYYY-MM-DD.
+ * @param {WallFields} f
+ */
+const formatDate = (f) => `${pad(f.year, 4)}-${pad(f.month)}-${pad(f.day)}`;
+
+/**
+ * Zone fields as ISO 8601 date-time with their offset.
+ * @param {WallFields & { offset: number }} f
+ */
+const formatFields = (f) => `${formatDate(f)}T${pad(f.hour)}:${pad(f.minute)}:${pad(f.second)}${formatOffset(f.offset)}`;
+
+/**
  * @param {number} epochMs
  * @param {string} timeZone
  */
 function formatZoned(epochMs, timeZone) {
-  const f = zoneFields(epochMs, timeZone);
-  const date = `${pad(f.year, 4)}-${pad(f.month)}-${pad(f.day)}`;
-  return `${date}T${pad(f.hour)}:${pad(f.minute)}:${pad(f.second)}${formatOffset(f.offset)}`;
+  return formatFields(zoneFields(epochMs, timeZone));
 }
 
 /**
@@ -115,8 +125,7 @@ function formatZoned(epochMs, timeZone) {
  * @returns {string}
  */
 export function zonedDate(epochMs = Date.now(), timeZone = SITE_TIME_ZONE) {
-  const f = zoneFields(epochMs, timeZone);
-  return `${pad(f.year, 4)}-${pad(f.month)}-${pad(f.day)}`;
+  return formatDate(zoneFields(epochMs, timeZone));
 }
 
 /**
@@ -200,7 +209,8 @@ export function inTimeZone(input, timeZone = SITE_TIME_ZONE) {
   if (Number(minutes ?? 0) > 59) return null;
   const sent = sign ? (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0;
   if (Math.abs(sent) > 18 * 60) return null;
-  const value = formatZoned(wall - sent * 60000, timeZone);
-  if (zoneOffsetMinutes(wall - sent * 60000, timeZone) === sent) return { value, note: null };
+  const fields = zoneFields(wall - sent * 60000, timeZone);
+  const value = formatFields(fields);
+  if (fields.offset === sent) return { value, note: null };
   return { value, note: `${input} was sent with a different UTC offset from ${timeZone}; stored the same moment as ${value}` };
 }

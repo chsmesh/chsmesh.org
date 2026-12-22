@@ -4,7 +4,8 @@
 
 import { SITE_TIME_ZONE } from './time-zone.mjs';
 import { CONTENT_KINDS, SPECS } from './specs.mjs';
-import { formatBytes, isPhoto, isPlainObject, truncate } from './util.mjs';
+import { formatBytes, isPlainObject, truncate } from './util.mjs';
+import { isPhoto } from './validate.mjs';
 
 /** @import { ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
@@ -102,12 +103,15 @@ export function summaryRows(data) {
 }
 
 /**
+ * The pull request body. `discordConfigured` says whether a Discord webhook
+ * is set; the notice is sent after the pull request opens and may still
+ * fail, so the body does not claim it arrived.
  * @param {ContentKind} kind
  * @param {SubmissionData} data
- * @param {{ path: string, hasContact: boolean, notes?: string[] }} context
+ * @param {{ path: string, discordConfigured: boolean, notes?: string[] }} context
  * @returns {string}
  */
-export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
+export function pullRequestBody(kind, data, { path, discordConfigured, notes = [] }) {
   const rows = summaryRows(data)
     .map(([key, value]) => `| ${key} | ${value} |`)
     .join('\n');
@@ -128,9 +132,9 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
     '- [ ] Content is accurate, appropriate, and not a duplicate',
     '- [ ] Links resolve and point where they claim to',
     '- [ ] The body has no raw HTML beyond plain formatting',
-    kind === 'meetup'
-      ? `- [ ] Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`
-      : null,
+    ...(kind === 'meetup'
+      ? [`- [ ] Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`]
+      : []),
     ...(kind === 'build'
       ? [
           "- [ ] Photos are the submitter's own and show the build",
@@ -141,12 +145,10 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
       : []),
     '- [ ] `npm run check` passes on this branch (CI runs it)',
     '',
-    hasContact
-      ? "Submitter contact details were posted to the moderators' channel and are deliberately not recorded here."
+    discordConfigured
+      ? "Submitter contact details go to the moderators' channel and are deliberately not recorded here; if no Discord notice arrived, check the service logs."
       : 'Submitter contact details were not forwarded (no DISCORD_WEBHOOK_URL configured); check the service logs.',
     '',
     '🤖 Opened automatically by the chsmesh.org submissions service.',
-  ]
-    .filter((line) => line !== null)
-    .join('\n');
+  ].join('\n');
 }

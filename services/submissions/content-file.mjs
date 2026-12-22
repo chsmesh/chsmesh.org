@@ -2,7 +2,8 @@
 // with YAML front matter the Astro content collections expect. Pure, no I/O.
 
 import { SPECS } from './specs.mjs';
-import { isPhoto, isPlainObject } from './util.mjs';
+import { isPlainObject } from './util.mjs';
+import { isPhoto } from './validate.mjs';
 
 /** @import { ContentKind } from './specs.mjs' */
 /** @import { FieldValue, SubmissionData } from './validate.mjs' */
