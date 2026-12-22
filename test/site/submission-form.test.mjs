@@ -3,6 +3,7 @@
 // when it works, when they are offline and when the service says no.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
 const { setUpSubmissionForms, SUBMIT_TIMEOUT_MS } = await import('../../src/client/form/submissionForm.ts');
@@ -229,4 +230,14 @@ test('a service that never answers times out with the retry message, and the for
 
   await submit();
   assert.equal(requests.length, 2, 'a retry is sent');
+});
+
+test('the form waits longer than nginx gives the submissions service', () => {
+  // A shorter wait would report a failure for a submission that then goes
+  // through, and a retry would open a duplicate pull request.
+  const conf = readFileSync(new URL('../../nginx.conf', import.meta.url), 'utf8');
+  // Each /api/submit/ location, up to the proxy_read_timeout it sets.
+  const submitTimeouts = [...conf.matchAll(/^\s*location [^{\n]*\/api\/submit\/[^{\n]*\{[^]*?proxy_read_timeout (\d+)s;/gm)].map(([, seconds]) => Number(seconds));
+  assert.ok(submitTimeouts.length >= 2, 'found the /api/submit/ locations');
+  assert.ok(SUBMIT_TIMEOUT_MS >= 2 * Math.max(...submitTimeouts) * 1000, 'with room for the upload');
 });

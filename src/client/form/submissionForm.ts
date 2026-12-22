@@ -34,10 +34,15 @@ class SubmissionError extends Error {
 // through it, never through globals, so a test can hand in a fake one.
 type FormWindow = Window & typeof globalThis;
 
-// How long to wait for the service to answer before treating it as
-// unreachable. The service gives up on GitHub after 15s, so this leaves it
-// room to answer with its own error first.
-export const SUBMIT_TIMEOUT_MS = 30_000;
+// How long to wait for an answer before treating the service as unreachable:
+// a backstop for a connection that stalls outright. It must outlast every
+// answer that does come, or the visitor is told it failed while the service
+// still opens the pull request, and a retry opens a duplicate. nginx gives
+// the service up to 60s for /api/submit/build (30s elsewhere) and then
+// answers 504 itself; the service makes several GitHub calls in a row, each
+// allowed 15s; and the timer also runs while a build's photos, up to 13 MB,
+// upload. Keep it well above nginx.conf's longest proxy_read_timeout.
+export const SUBMIT_TIMEOUT_MS = 120_000;
 
 async function send(win: FormWindow, url: string, payload: Record<string, unknown>): Promise<void> {
   let response: Response;
