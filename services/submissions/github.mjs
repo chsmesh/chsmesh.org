@@ -234,10 +234,10 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
    * would reserve the slug and could collide with an editor's draft.
    * @param {ContentKind} kind
    * @param {SubmissionData} data
-   * @param {{ notes: string[], discordConfigured: boolean }} review
+   * @param {{ title: string, notes: string[], discordConfigured: boolean }} review
    * @param {{ file: ContentFile, branch: string, baseSha: string, slug: string }} target
    */
-  async function commitAndOpen(kind, data, { notes, discordConfigured }, { file, branch, baseSha, slug }) {
+  async function commitAndOpen(kind, data, { title, notes, discordConfigured }, { file, branch, baseSha, slug }) {
     try {
       const message = `content(${SPECS[kind].collection}): add ${slug} from public submission`;
       if (file.attachments.length) {
@@ -251,7 +251,7 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
       return await request(`${repoPath}/pulls`, {
         method: 'POST',
         body: {
-          title: pullRequestTitle(kind, file.title),
+          title: pullRequestTitle(kind, title),
           head: branch,
           base: baseBranch,
           body: pullRequestBody(kind, data, { path: file.path, discordConfigured, notes }),
@@ -286,26 +286,32 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
   }
 
   /**
-   * Open the pull request for a validated content submission. `notes` are
-   * what the reviewer should look at; `discordConfigured` says whether a
-   * Discord webhook is set, so the submitter's details will be sent there
-   * (after the pull request opens), which the pull request body mentions.
+   * Open the pull request for a validated content submission. `title` is the
+   * entry's title (data.title, read as text); `notes` are what the reviewer
+   * should look at; `discordConfigured` says whether a Discord webhook is
+   * set, so the submitter's details will be sent there (after the pull
+   * request opens), which the pull request body mentions.
+   *
+   * Resolves once the pull request is open. `url` and `number` are null when
+   * GitHub's answer left them out: the pull request exists all the same.
+   * `labelled` says whether the CMS status labels were added.
    * @param {ContentKind} kind
    * @param {SubmissionData} data
-   * @param {{ notes?: string[], discordConfigured: boolean }} review
+   * @param {{ title: string, notes?: string[], discordConfigured: boolean }} review
+   * @returns {Promise<{ url: string | null, number: number | null, labelled: boolean }>}
    */
-  async function openPullRequest(kind, data, { notes = [], discordConfigured }) {
+  async function openPullRequest(kind, data, { title, notes = [], discordConfigured }) {
     const today = zonedDate(now());
-    const wanted = slugify(data.title);
+    const wanted = slugify(title);
     const suffixed = `${wanted}-${crypto.randomBytes(3).toString('hex')}`;
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
     const slug = await createWorkflowBranch(kind, { wanted, suffixed, taken }, baseSha);
     const file = buildFile(kind, data, { slug, today });
-    const pr = openedPull(await commitAndOpen(kind, data, { notes, discordConfigured }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
+    const pr = openedPull(await commitAndOpen(kind, data, { title, notes, discordConfigured }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
     // Without a number there is nothing to label; the Discord notice then
     // asks the moderators to add the label by hand.
     const labelled = pr.number !== null && (await labelPullRequest(kind, pr.number));
-    return { url: pr.url, number: pr.number, title: file.title, labelled };
+    return { url: pr.url, number: pr.number, labelled };
   }
 
   return { configured: Boolean(token), countOpenSubmissions, openPullRequest };

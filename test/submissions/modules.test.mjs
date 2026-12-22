@@ -215,7 +215,7 @@ test('github: a request with a body sends it as JSON, and only a GET treats 404 
   const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
   // Every probe is a GET answered 404, so the slug is free; creating the
   // branch is a POST answered 404, which must fail rather than read as null.
-  const error = await gh.openPullRequest('guide', { title: 'T' }, { discordConfigured: false }).catch((caught) => caught);
+  const error = await gh.openPullRequest('guide', { title: 'T' }, { title: 'T', discordConfigured: false }).catch((caught) => caught);
   assert.equal(error.name, 'GitHubError');
   assert.equal(error.status, 404);
   assert.match(error.message, /^GitHub POST \/repos\/o\/r\/git\/refs responded 404/);

@@ -31,7 +31,7 @@ const SUBMISSION_TITLE_RE = new RegExp(`^(${CONTENT_KINDS.map((kind) => SPECS[ki
  * The title of a submission's pull request, `<Label> submission: <title>`.
  * isSubmissionTitle() recognises it.
  * @param {ContentKind} kind
- * @param {string | undefined} title the entry's title
+ * @param {string} title the entry's title
  * @returns {string}
  */
 export const pullRequestTitle = (kind, title) => truncate(`${SPECS[kind].label} submission: ${title}`, PR_TITLE_MAX);

@@ -301,11 +301,22 @@ test('a pull request GitHub opened without its URL is still announced, in a noti
   // Discord refuses an embed whose url or field value is null, which would
   // lose the only notice the moderators get.
   const svc = await service(t, { routes: { [`POST ${API}/pulls`]: () => json({ number: 7 }, 201) } });
-  assert.equal((await svc.submit('guide', GUIDE)).status, 200);
+  const res = await svc.submit('guide', GUIDE);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.json, { ok: true }, 'no pullRequest rather than a null one');
   const [embed] = svc.made('POST', DISCORD)[0].body.embeds;
   assert.equal('url' in embed, false, 'no url rather than a null one');
   for (const field of embed.fields) assert.ok(typeof field.value === 'string' && field.value !== '', `${field.name} has text`);
   assert.match(embed.fields.find((field) => field.name === 'Pull request').value, /did not return/);
+});
+
+test('without a Discord notice or a pull request URL, the log still says where to look, never "#null"', async (t) => {
+  const unlisted = await service(t, { env: { DISCORD_WEBHOOK_URL: '' }, routes: { [`POST ${API}/pulls`]: () => json({}, 201) } });
+  const res = await unlisted.submit('guide', GUIDE);
+  assert.deepEqual(res.json, { ok: true });
+  const line = unlisted.logs.find((entry) => entry.startsWith('log: Submission (guide)'));
+  assert.match(line, /from jordan@example\.com: GitHub sent no pull request URL/);
+  assert.doesNotMatch(line, /null|undefined/);
 });
 
 test('a GitHub call that times out or answers garbage is answered 502 and logged with the call that failed', async (t) => {
@@ -443,7 +454,7 @@ test('each kind needs its own secret: 503 without a GitHub token or a Discord we
   assert.equal((await noWebhook.submit('host', HOST)).status, 503);
   const res = await noWebhook.submit('guide', GUIDE);
   assert.equal(res.status, 200, 'a guide only needs GitHub');
-  assert.ok(noWebhook.logs.some((line) => /log: Submission PR #7 \(guide\) from jordan@example\.com/.test(line)), 'with no Discord the contact goes to the log');
+  assert.ok(noWebhook.logs.some((line) => line === 'log: Submission (guide) from jordan@example.com: https://github.com/owner/site/pull/7'), 'with no Discord the contact goes to the log');
 });
 
 test('a body over the limit is answered 413 before it is read to the end', async (t) => {

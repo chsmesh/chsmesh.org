@@ -11,8 +11,8 @@ import { isPhoto } from './validate.mjs';
 /**
  * A file a submission adds to the repository: the entry at `path`, and the
  * binary files committed next to it as `attachments` (a build's photos; empty
- * for every other kind). `title` is the entry's title, for the pull request.
- * @typedef {{ path: string, title: string | undefined, content: string, attachments: Attachment[] }} ContentFile
+ * for every other kind).
+ * @typedef {{ path: string, content: string, attachments: Attachment[] }} ContentFile
  */
 
 /**
@@ -215,7 +215,6 @@ export function buildFile(kind, data, { slug, today }) {
   const { frontmatter, body, attachments = [] } = entryFor(kind, data, { slug, today });
   return {
     path: `src/content/${SPECS[kind].collection}/${slug}.md`,
-    title: textOf(data.title),
     content: renderMarkdown(frontmatter, body),
     attachments,
   };

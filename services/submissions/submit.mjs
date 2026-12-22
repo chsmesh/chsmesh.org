@@ -123,6 +123,14 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
    * @param {{ refundAndSend: RefundAndSend }} options
    */
   async function openSubmission(res, kind, { data, notes }, { refundAndSend }) {
+    // Every content kind's spec requires both (helpers.test.mjs holds SPECS
+    // to it), so validate() has already checked them; read them once here
+    // and pass them on typed.
+    const { title, submitterEmail: email } = data;
+    if (typeof title !== 'string' || typeof email !== 'string') {
+      log.error(`Refused ${kind} submission: its spec lets title or submitterEmail be left out`);
+      return refundAndSend(500, { ok: false, error: 'internal error' });
+    }
     const refundGlobal = globalLimiter.take('pr');
     if (!refundGlobal) {
       log.warn(`Refused ${kind} submission: ${GLOBAL_LIMIT.max} pull requests already opened this hour`);
@@ -149,7 +157,7 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
         log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
         return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
-      pr = await github.openPullRequest(kind, data, { notes, discordConfigured: discord.configured });
+      pr = await github.openPullRequest(kind, data, { title, notes, discordConfigured: discord.configured });
     } catch (error) {
       // Logged for the operator; the visitor gets a generic 502.
       log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
@@ -159,10 +167,10 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     }
     // The pull request is public now, so the submission counts against
     // both limits whatever happens next. notifySubmission never rejects.
-    const email = typeof data.submitterEmail === 'string' ? data.submitterEmail : undefined;
-    const notified = await discord.notifySubmission({ kind, title: pr.title, email, prUrl: pr.url, labelled: pr.labelled });
-    if (!notified) log.log(`Submission PR #${pr.number} (${kind}) from ${email}`);
-    return sendJson(res, 200, { ok: true, pullRequest: pr.url });
+    const notified = await discord.notifySubmission({ kind, title, email, prUrl: pr.url, labelled: pr.labelled });
+    if (!notified) log.log(`Submission (${kind}) from ${email}: ${pr.url ?? 'GitHub sent no pull request URL; look among the open pull requests'}`);
+    // `pullRequest` is left out, not sent as null, when GitHub's answer had no URL.
+    return sendJson(res, 200, { ok: true, ...(pr.url ? { pullRequest: pr.url } : {}) });
   }
 
   /**

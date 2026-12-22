@@ -329,6 +329,15 @@ test('relay host offers are contact-only and never become repository content', (
   for (const kind of CONTACT_KINDS) assert.equal(SPECS[kind].fields[SPECS[kind].contactTitle]?.required, true, kind);
 });
 
+test('every content kind requires a title and a submitter email, which submit.mjs reads as text', () => {
+  // The pull request title, the slug and the Discord notice are built from
+  // these; a spec that let one be left out would name a submission "undefined".
+  for (const kind of CONTENT_KINDS) {
+    assert.deepEqual(SPECS[kind].fields.title, { ...SPECS[kind].fields.title, type: 'string', required: true }, kind);
+    assert.deepEqual(SPECS[kind].fields.submitterEmail, { type: 'email', required: true }, kind);
+  }
+});
+
 test('the pull request body does not claim the Discord notice arrived', () => {
   const sent = pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: true });
   assert.ok(sent.includes("Submitter contact details go to the moderators' channel and are deliberately not recorded here; if no Discord notice arrived, check the service logs."));
