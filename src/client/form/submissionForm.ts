@@ -6,10 +6,10 @@ import { track } from '../analytics.ts';
 import { element, type PageWindow } from '../dom.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
 import { initFormTurnstile, TOKEN_FIELD } from './turnstileWidget.ts';
-import { initPhotoField, type PhotoField } from './photoField.ts';
+import { initPhotoField } from './photoField.ts';
 import {
+  applyFieldRules,
   applyPayloadRules,
-  applyTransformRules,
   formValues,
   OFFLINE_MESSAGE,
   rejectionMessage,
@@ -199,7 +199,7 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
       if (!token) throw new SubmissionError('Please wait for the verification check to finish, then try again.');
     }
 
-    const data = applyTransformRules({ ...formValues(formData.entries(), config.fields), ...arrays.collect() }, config.transformRules);
+    const data = applyFieldRules({ ...formValues(formData.entries(), config.fields), ...arrays.collect() }, config.fields);
 
     const photoProblem = photoFields.map((field) => field.problem()).find(Boolean);
     if (photoProblem) throw new SubmissionError(photoProblem);

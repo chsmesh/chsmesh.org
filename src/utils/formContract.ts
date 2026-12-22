@@ -20,9 +20,6 @@ type FormKind = 'guide' | 'meetup' | 'resource' | 'build' | 'host';
  */
 export const turnstileAction = (kind: FormKind): string => `submit-${kind}`;
 
-/** How a transform rule turns a typed string into what the service expects. */
-export type TransformType = 'number' | 'splitLines' | 'splitCommas';
-
 interface SelectOption {
   value: string;
   label: string;
@@ -56,27 +53,19 @@ export interface FormField {
   gridCol?: 1 | 2; // 2 = half width from the `sm` breakpoint up, beside its neighbours
   className?: string; // Extra classes for the control itself
   autocomplete?: string; // Autofill hint; email fields default to "email"
-  subFields?: FormField[]; // For dynamic-array fields
+  // For dynamic-array fields. An entry is sent only when its required
+  // subfields are filled (or, with none required, any one of them).
+  subFields?: FormField[];
   // Sent as a list: the text split into lines or at commas, blanks dropped.
-  // formConfigs.ts turns this, and a number field's type, into transformRules.
+  // applyFieldRules (submissionPayload.ts) reads this, and a number field's
+  // type, straight from the field list.
   split?: 'lines' | 'commas';
-}
-
-// Derived from fields[] by formConfigs.ts (a number field, or one with
-// `split`), so a rule cannot name a field the form does not have.
-export interface TransformRule {
-  field: string;
-  type: TransformType;
-  optional?: boolean; // Drop the field when it is empty
 }
 
 // Fields the site sets itself (order, featured) are not sent: the submissions
 // service sets them when it writes the file and drops anything not in its spec.
 export interface PayloadRules {
   nest?: { sourceFields: string[]; targetField: string }[]; // Fields to nest into one object
-  // Array fields to drop empty entries from: a link needs both label and url,
-  // any other object one non-empty property.
-  filterArrayFields?: string[];
 }
 
 export interface FormConfig {
@@ -85,7 +74,6 @@ export interface FormConfig {
   title: string;
   description: string;
   fields: FormField[];
-  transformRules?: TransformRule[];
   payloadRules?: PayloadRules;
   successMessage: string;
   disclaimerText: string;
