@@ -2,20 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../services/status/store.mjs';
 import { subscribePacket, topicMatches, isValidTopicFilter, splitPackets } from '../../services/status/mqtt.mjs';
+import { ROOT, clockAt } from './helpers.mjs';
 
-const ROOT = 'msh/US/SC/LoCo';
 const INFRA = [
   { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown' },
   { id: '!f196051c', name: 'LoWatt 5900', area: 'West Ashley' },
 ];
 const FEED = (member, kind) => `locomesh/feed/${member}/${kind}`;
 
-function clockAt(iso) {
-  let t = Date.parse(iso);
-  const now = () => t;
-  now.advance = (ms) => (t += ms);
-  return now;
-}
 
 const TS = (iso) => Date.parse(iso) / 1000;
 const NOON = TS('2026-11-28T12:00:00Z');

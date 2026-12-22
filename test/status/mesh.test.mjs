@@ -3,35 +3,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { decodeServiceEnvelope, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, decryptPacket, readFields, roleName, nodeId, PORTNUM } from '../../services/status/mesh.mjs';
+import { env, uintField, bytesField, stringField, fixed32, floatField, sfixed32Field } from './helpers.mjs';
 
-const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
-const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
 
-// Protobuf encoding, just enough to build test messages.
-const varint = (n) => {
-  const out = [];
-  let v = BigInt.asUintN(64, BigInt(n));
-  do {
-    let byte = Number(v & 0x7fn);
-    v >>= 7n;
-    if (v > 0n) byte |= 0x80;
-    out.push(byte);
-  } while (v > 0n);
-  return Buffer.from(out);
-};
-const key = (field, wire) => varint((field << 3) | wire);
-const uintField = (field, n) => Buffer.concat([key(field, 0), varint(n)]);
-const bytesField = (field, bytes) => Buffer.concat([key(field, 2), varint(bytes.length), bytes]);
-const stringField = (field, s) => bytesField(field, Buffer.from(s));
-const fixed32 = (field, write) => {
-  const b = Buffer.alloc(4);
-  write(b);
-  return Buffer.concat([key(field, 5), b]);
-};
-const floatField = (field, x) => fixed32(field, (b) => b.writeFloatLE(x, 0));
-const sfixed32Field = (field, n) => fixed32(field, (b) => b.writeInt32LE(n, 0));
 
 test('protobuf reader handles varints, negative int32 and length-delimited fields', () => {
   // field 1 varint 150, field 12 int32 -97 (sign-extended to 10 bytes), field 2 bytes "hi"

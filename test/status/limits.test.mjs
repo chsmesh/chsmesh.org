@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { PORTNUM } from '../../services/status/mesh.mjs';
 import { createStore, DEFAULTS } from '../../services/status/store.mjs';
 import { cleanName, parseBounds, NAME_MAX } from '../../services/status/sanitize.mjs';
+import { ROOT, clockAt, topic, stringField, sfixed32Field } from './helpers.mjs';
 
-const ROOT = 'msh/US/SC/LoCo';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const INFRA = [
@@ -17,31 +17,12 @@ const INFRA = [
 ];
 const DT1 = 0xe20c4c89;
 
-function clockAt(iso) {
-  let t = Date.parse(iso);
-  const now = () => t;
-  now.advance = (ms) => (t += ms);
-  return now;
-}
 
 const hex = (n) => `!${(n >>> 0).toString(16).padStart(8, '0')}`;
-const topic = (gw = '!3d506c26', channel = 'LongFast') => `${ROOT}/2/e/${channel}/${gw}`;
 
-// Just enough protobuf encoding for User and Position payloads.
-const str = (field, s) => {
-  const b = Buffer.from(s, 'utf8');
-  assert.ok(b.length < 128);
-  return Buffer.concat([Buffer.from([(field << 3) | 2, b.length]), b]);
-};
-const sfixed32 = (field, n) => {
-  const b = Buffer.alloc(5);
-  b[0] = (field << 3) | 5;
-  b.writeInt32LE(n, 1);
-  return b;
-};
-const user = (longName, shortName = '') => Buffer.concat([str(2, longName), ...(shortName ? [str(3, shortName)] : [])]);
-const position = (lat, lon) => Buffer.concat([sfixed32(1, Math.round(lat * 1e7)), sfixed32(2, Math.round(lon * 1e7))]);
-const mapReport = (longName, lat, lon) => Buffer.concat([str(1, longName), sfixed32(9, Math.round(lat * 1e7)), sfixed32(10, Math.round(lon * 1e7))]);
+const user = (longName, shortName = '') => Buffer.concat([stringField(2, longName), ...(shortName ? [stringField(3, shortName)] : [])]);
+const position = (lat, lon) => Buffer.concat([sfixed32Field(1, Math.round(lat * 1e7)), sfixed32Field(2, Math.round(lon * 1e7))]);
+const mapReport = (longName, lat, lon) => Buffer.concat([stringField(1, longName), sfixed32Field(9, Math.round(lat * 1e7)), sfixed32Field(10, Math.round(lon * 1e7))]);
 
 let nextId = 1;
 /** A decoded envelope as mesh.mjs would hand it to the store. */
@@ -87,10 +68,10 @@ test('a node heard again is kept ahead of nodes heard only earlier', () => {
 test('forged gateway ids cannot grow the gateway table past its cap', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now, options: { maxGateways: 10 } });
-  store.ingest(topic('!e20c4c89'), packet(7)); // a listed site uploading as a gateway
+  store.ingest(topic('LongFast', '!e20c4c89'), packet(7)); // a listed site uploading as a gateway
   for (let i = 0; i < 200; i++) {
     now.advance(1000);
-    store.ingest(topic(hex(0x20000000 + i)), packet(7));
+    store.ingest(topic('LongFast', hex(0x20000000 + i)), packet(7));
   }
   assert.equal(store.size.gateways, 10);
   const ids = store.serialize().gateways.map(([id]) => id);
@@ -105,7 +86,7 @@ test('gateway links per node are capped and dropped once they leave the active w
   const store = createStore({ root: ROOT, now, options: { maxHeardBy: 4 } });
   for (let i = 0; i < 40; i++) {
     now.advance(1000);
-    store.ingest(topic(hex(0x20000000 + i)), packet(7));
+    store.ingest(topic('LongFast', hex(0x20000000 + i)), packet(7));
   }
   const links = () => Object.keys(store.serialize().nodes.find((n) => n.id === '!00000007').heardBy);
   assert.deepEqual(links(), [36, 37, 38, 39].map((i) => hex(0x20000000 + i)), 'the most recently used links are kept');
@@ -113,7 +94,7 @@ test('gateway links per node are capped and dropped once they leave the active w
 
   // Kept alive by one gateway only: the other links age out on prune.
   now.advance(25 * HOUR);
-  store.ingest(topic(hex(0x20000000 + 39)), packet(7));
+  store.ingest(topic('LongFast', hex(0x20000000 + 39)), packet(7));
   store.prune();
   assert.deepEqual(links(), [hex(0x20000000 + 39)]);
 });
@@ -126,7 +107,7 @@ test('the de-duplication table is capped', () => {
   assert.equal(store.snapshot().totals.packets24h, 1000);
   // A recent packet uploaded by a second gateway is still counted once.
   const again = packet(7, { id: nextId - 1 });
-  assert.equal(store.ingest(topic('!7b91d1d4'), again).first, false);
+  assert.equal(store.ingest(topic('LongFast', '!7b91d1d4'), again).first, false);
 });
 
 test('the snapshot lists at most maxSnapshotNodes, most recent first, and still counts everyone', () => {
@@ -162,7 +143,7 @@ test('caps have defaults sized for a metro mesh and unusable values fall back to
   );
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ root: ROOT, now, options: { maxNodes: 0, maxGateways: -5, maxSeen: NaN, maxSnapshotNodes: undefined, maxHeardBy: 'lots', positionBounds: { south: 5 } } });
-  for (let i = 0; i < 20; i++) store.ingest(topic(hex(0x20000000 + i)), packet(0x10000000 + i));
+  for (let i = 0; i < 20; i++) store.ingest(topic('LongFast', hex(0x20000000 + i)), packet(0x10000000 + i));
   assert.deepEqual(store.size, { nodes: 20, gateways: 20, hours: 1, seen: 20 });
   // The default region still applies.
   store.ingest(topic(), packet(1, { portnum: PORTNUM.POSITION_APP, payload: position(48.85, 2.35) }));
@@ -203,9 +184,9 @@ test('relay credit looks only at ids sharing the byte, and forgets evicted and p
 test('a gateway that is also a candidate keeps competing for its byte after its node entry is evicted', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now, options: { maxNodes: 2 } });
-  store.ingest(topic('!33333389'), packet(0x61)); // !33333389 uploads as a gateway and shares DT1's byte
-  for (const from of [0x62, 0x63, 0x64]) store.ingest(topic('!3d506c26'), packet(from));
-  store.ingest(topic('!3d506c26'), packet(0x42, { hopStart: 3, hopLimit: 2, relayNode: 0x89 }));
+  store.ingest(topic('LongFast', '!33333389'), packet(0x61)); // !33333389 uploads as a gateway and shares DT1's byte
+  for (const from of [0x62, 0x63, 0x64]) store.ingest(topic('LongFast', '!3d506c26'), packet(from));
+  store.ingest(topic('LongFast', '!3d506c26'), packet(0x42, { hopStart: 3, hopLimit: 2, relayNode: 0x89 }));
   assert.equal(store.snapshot().infrastructure.find((r) => r.id === '!e20c4c89').lastHeard, null, 'still ambiguous');
 });
 
@@ -276,7 +257,7 @@ test('a listed site keeps its configured name whatever the mesh claims', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });
   // Forged NODEINFO and map report from the site's id, and the site uploading as a gateway.
-  store.ingest(topic('!e20c4c89'), packet(DT1, { portnum: PORTNUM.NODEINFO_APP, payload: user('Totally Down - call 555', 'BAD') }));
+  store.ingest(topic('LongFast', '!e20c4c89'), packet(DT1, { portnum: PORTNUM.NODEINFO_APP, payload: user('Totally Down - call 555', 'BAD') }));
   store.ingest(`${ROOT}/2/map/`, packet(0xfb5105a5, { portnum: PORTNUM.MAP_REPORT_APP, payload: mapReport('Renamed', 32.8, -79.86) }));
   const s = store.snapshot();
   assert.equal(s.infrastructure.find((r) => r.id === '!e20c4c89').name, 'LoCoMT-DT1');
@@ -289,8 +270,8 @@ test('a listed site keeps its configured name whatever the mesh claims', () => {
   // An unlisted node is still shown under its own name, and a site without a
   // configured name falls back to the mesh name.
   const loose = createStore({ infrastructure: [{ id: '!e20c4c89' }], root: ROOT, now });
-  loose.ingest(topic('!00000005'), packet(5, { portnum: PORTNUM.NODEINFO_APP, payload: user('Member Node') }));
-  loose.ingest(topic('!e20c4c89'), packet(DT1, { portnum: PORTNUM.NODEINFO_APP, payload: user('DT1 on air') }));
+  loose.ingest(topic('LongFast', '!00000005'), packet(5, { portnum: PORTNUM.NODEINFO_APP, payload: user('Member Node') }));
+  loose.ingest(topic('LongFast', '!e20c4c89'), packet(DT1, { portnum: PORTNUM.NODEINFO_APP, payload: user('DT1 on air') }));
   const l = loose.snapshot();
   assert.equal(l.nodes.find((n) => n.id === '!00000005').name, 'Member Node');
   assert.equal(l.gateways.find((g) => g.id === '!00000005').name, 'Member Node');
