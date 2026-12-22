@@ -98,6 +98,15 @@ const LINK_LABEL_MAX_LENGTH = 80;
 /** @type {readonly string[]} */
 const LINK_TYPES = ['purchase', 'docs', 'download', 'community'];
 
+/**
+ * A number sent as a JSON number or as numeric text ("32.7765"). Anything
+ * else is NaN, which every caller refuses: Number() alone would read null,
+ * false, '' and [] as 0 and true as 1, and pin a meetup at 0,0.
+ * @param {unknown} raw
+ * @returns {number}
+ */
+const toNumber = (raw) => (typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+
 // One checker per field type. Each gets a value that is present (not
 // undefined, null or ''), returns the normalised value, or pushes an error
 // and returns undefined to leave the field out.
@@ -128,7 +137,7 @@ function checkString(name, spec, raw, errors) {
  * @returns {number | undefined}
  */
 function checkNumber(name, spec, raw, errors) {
-  const value = typeof raw === 'number' ? raw : Number(raw);
+  const value = toNumber(raw);
   if (!Number.isFinite(value)) return void errors.push(`${name} must be a number`);
   if (spec.integer && !Number.isInteger(value)) return void errors.push(`${name} must be a whole number`);
   if (value < spec.min || value > spec.max) return void errors.push(`${name} must be between ${spec.min} and ${spec.max}`);
@@ -201,13 +210,13 @@ function checkCoords(name, spec, raw, errors) {
     if (spec.required) errors.push(`${name} is required`);
     return undefined;
   }
-  const lat = Number(raw.lat);
-  const lng = Number(raw.lng);
+  const lat = toNumber(raw.lat);
+  const lng = toNumber(raw.lng);
   // Both are checked, so a visitor hears about both at once.
   const latOk = Number.isFinite(lat) && lat >= -90 && lat <= 90;
   const lngOk = Number.isFinite(lng) && lng >= -180 && lng <= 180;
-  if (!latOk) errors.push(`${name}.lat must be between -90 and 90`);
-  if (!lngOk) errors.push(`${name}.lng must be between -180 and 180`);
+  if (!latOk) errors.push(`${name}.lat must be a number between -90 and 90`);
+  if (!lngOk) errors.push(`${name}.lng must be a number between -180 and 180`);
   return latOk && lngOk ? { lat, lng } : undefined;
 }
 

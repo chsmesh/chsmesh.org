@@ -107,6 +107,35 @@ test('validate rejects missing, malformed and out-of-range values', () => {
   assert.equal(validate('guide', 'string').ok, false);
 });
 
+test('validate takes numbers and numeric text, never null, booleans, blanks, lists or objects as numbers', () => {
+  const base = { title: 'T', description: 'D', date: '2026-09-12T10:00', location: 'Park', submitterEmail: 'a@b.example' };
+  // Number() reads null, false, '' and [] as 0 and true as 1: a meetup pinned
+  // at 0,0 off the coast of Africa, or a capacity of one.
+  for (const bad of [null, true, false, '', '   ', [], [7], {}]) {
+    const label = JSON.stringify(bad);
+    const coords = validate('meetup', { ...base, coordinates: { lat: bad, lng: bad } });
+    assert.equal(coords.ok, false, `coordinates ${label}`);
+    assert.deepEqual(coords.errors, ['coordinates.lat must be a number between -90 and 90', 'coordinates.lng must be a number between -180 and 180'], label);
+    assert.equal(validate('meetup', { ...base, coordinates: { lat: bad, lng: -80 } }).ok, false, `lat ${label} beside a good lng`);
+  }
+  for (const bad of [true, false, '   ', [], [7], {}]) {
+    const label = JSON.stringify(bad);
+    assert.deepEqual(validate('meetup', { ...base, maxAttendees: bad }).errors, ['maxAttendees must be a number'], label);
+  }
+  // A top-level null or '' is a field left out, as for every field type.
+  assert.equal(validate('meetup', { ...base, maxAttendees: null }).ok, true);
+  assert.equal(validate('meetup', { ...base, maxAttendees: '' }).ok, true);
+
+  // Numbers, and numeric text from a client that sends strings, still pass.
+  assert.deepEqual(validate('meetup', { ...base, coordinates: { lat: ' 32.7765 ', lng: '-80.0298' }, maxAttendees: '25' }).data, {
+    ...validate('meetup', base).data,
+    coordinates: { lat: 32.7765, lng: -80.0298 },
+    maxAttendees: 25,
+  });
+  assert.deepEqual(validate('meetup', { ...base, coordinates: { lat: 0, lng: 0 } }).data?.coordinates, { lat: 0, lng: 0 }, 'a real 0,0 is a number');
+  assert.equal(validate('meetup', { ...base, coordinates: {} }).ok, true, 'an empty object is coordinates left out');
+});
+
 test('guide files carry front matter the guides collection schema accepts', () => {
   const { data } = validate('guide', {
     title: 'Antenna Basics',
