@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, DAY, hourStart } from '../../services/status/time.mjs';
+import { HOUR, DAY, hourStart, BLOCK_HOURS, blockStart } from '../../services/status/time.mjs';
+import { round1 } from '../../services/status/sanitize.mjs';
 import {
-  BLOCK_HOURS, ACTIVITY_BLOCKS, blockStart, round1, median, siteStatus, unseenOrDown, lastDayBuckets, hourlySeries, hopHistogram, activityBlocks,
+  ACTIVITY_BLOCKS, median, siteStatus, unseenOrDown, lastDayBuckets, hourlySeries, hopHistogram, activityBlocks,
   infrastructureRow, locationRow, siteHealth, gatewayRows, roleCounts, nodesToList,
 } from '../../services/status/summary.mjs';
 import { areaRadiusM } from '../../services/status/locations.mjs';

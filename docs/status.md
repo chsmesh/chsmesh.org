@@ -206,7 +206,8 @@ snapshot from that state (`buildSnapshot`), with the rows of each list and
 the site status rules. Pure helpers: `sanitize.mjs` checks ids, names,
 positions and topics, `links.mjs` holds the gateway-link and relay-credit
 rules, `traffic.mjs` counts each packet once however many gateways upload it,
-in hourly buckets (`time.mjs` holds the time units and `hourStart`), and
+in hourly buckets (`time.mjs` holds the time units, `hourStart` and the
+3-hour activity `blockStart`), and
 `locations.mjs` checks both site lists (`cleanInfrastructure` for
 `infrastructure.json`, `cleanLocations` for `site-locations.json`); the store
 is given both raw and checks them when it is created. `types.mjs` holds the

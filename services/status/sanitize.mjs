@@ -1,6 +1,6 @@
 // Checks applied to self-reported, unauthenticated mesh input before the store
-// keeps any of it: node and gateway ids, names, coordinates, upload topics and
-// feeder report fields. Pure: no I/O, no state; tested in
+// keeps any of it: node and gateway ids, names, coordinates, metrics, upload
+// topics and feeder report fields. Pure: no I/O, no state; tested in
 // test/status/sanitize.test.mjs.
 
 import { nodeId } from './mesh.mjs';
@@ -72,6 +72,14 @@ export function cleanName(s, max) {
 export function roundPosition(x, d = POSITION_DECIMALS) {
   return x === null || x === undefined ? null : Math.round(x * 10 ** d) / 10 ** d;
 }
+
+/**
+ * A reported metric (telemetry percent) to one decimal place; null when it is
+ * missing or NaN.
+ * @param {number | null | undefined} x
+ * @returns {number | null}
+ */
+export const round1 = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 10) / 10);
 
 /**
  * A real coordinate: finite, latitude -90..90, longitude -180..180.
