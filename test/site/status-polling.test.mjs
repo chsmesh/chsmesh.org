@@ -19,11 +19,11 @@ test('should return the summary the service answers with', async () => {
   assert.deepEqual(seen, [['/api/status/summary', 'application/json']]);
 });
 
-test('should reject an error answer and an answer that is not a summary', async () => {
+test('should reject an error answer and an answer that is not JSON', async () => {
   await assert.rejects(fetchSummary('/x', { fetch: async () => json({}, 502) }), /HTTP 502/);
-  await assert.rejects(fetchSummary('/x', { fetch: async () => json(null) }), /not a summary/);
-  await assert.rejects(fetchSummary('/x', { fetch: async () => json([]) }), /not a summary/);
   await assert.rejects(fetchSummary('/x', { fetch: async () => new Response('<html>', { status: 200 }) }));
+  // Its shape is parseSummary's to check (status-page.test.mjs).
+  assert.deepEqual(await fetchSummary('/x', { fetch: async () => json([]) }), []);
 });
 
 test('should give up on a request that gets no answer in time', async () => {
@@ -130,11 +130,13 @@ test('should run one refresh at a time and survive one that throws', async () =>
   let release;
   let calls = 0;
   const listeners = {};
+  const reported = [];
   const poller = startPolling({
     refresh: () => {
       calls++;
       return new Promise((resolve, reject) => (release = calls === 1 ? reject : resolve));
     },
+    report: (error) => reported.push(error.message),
     win: {
       addEventListener: (type, listener) => void (listeners[type] = listener),
       document: { hidden: false, addEventListener: () => {} },
@@ -149,6 +151,7 @@ test('should run one refresh at a time and survive one that throws', async () =>
 
   release(new Error('service down'));
   await second;
+  assert.deepEqual(reported, ['service down'], 'the failure is reported, not swallowed');
 
   const third = poller.refreshNow();
   await new Promise((resolve) => setImmediate(resolve));

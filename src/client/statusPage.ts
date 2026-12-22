@@ -6,6 +6,7 @@
 import type * as Leaflet from 'leaflet';
 import { element } from './dom.ts';
 import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
+import type { StatusStatKey } from '../utils/statusStats.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
 
 const SUMMARY_URL = '/api/status/summary';
@@ -35,6 +36,8 @@ export const STATUS_PARTS = [
   'gateways',
   'nodes',
 ] as const;
+
+type StatusPart = (typeof STATUS_PARTS)[number];
 
 /** The element setUpStatusPage draws the map in, also always rendered. */
 export const STATUS_MAP_SELECTOR = '#status-map';
@@ -170,6 +173,114 @@ function createStatusMap(L: typeof Leaflet, mapEl: HTMLElement, el: MakeElement)
   return { render: renderMap, invalidateSize: () => map.invalidateSize() };
 }
 
+/** The text of each stats tile, by its `data-stat` key. */
+function statValues(s: Summary): Record<StatusStatKey, string> {
+  return {
+    activeNodes: String(s.totals.activeNodes),
+    // Sites not yet seen are not counted against the network.
+    infrastructure: `${s.totals.infrastructureUp} / ${s.totals.infrastructureTotal - (s.totals.infrastructureUnseen ?? 0)}`,
+    gatewaysOnline: String(s.totals.gatewaysOnline),
+    packets24h: s.totals.packets24h.toLocaleString(),
+    channelUtilization: s.totals.channelUtilizationMedian === null ? '–' : `${s.totals.channelUtilizationMedian}%`,
+  };
+}
+
+function renderStats(s: Summary, tiles: Iterable<HTMLElement>) {
+  // A tile for a key this page does not know shows a dash.
+  const values: Partial<Record<string, string>> = statValues(s);
+  for (const tile of tiles) tile.textContent = values[tile.dataset.stat ?? ''] ?? '–';
+}
+
+function renderInfrastructure(s: Summary, body: HTMLElement, el: MakeElement) {
+  body.replaceChildren(
+    ...s.infrastructure.map((r) => {
+      const tr = el('tr', 'hover:bg-neutral-50');
+      const name = el('td', 'px-4 py-3 font-medium', r.name);
+      const area = el('td', 'px-4 py-3 text-neutral-600', r.area ?? '–');
+      const status = el('td', 'px-4 py-3');
+      status.append(el('span', `inline-block px-2 py-0.5 rounded-full text-xs font-medium ${statusBadge(r.status)}`, statusLabel(r.status)));
+      const heard = el('td', 'px-4 py-3 text-neutral-500', formatTimeAgo(r.lastHeard) + (r.lastHeardSource === 'feeder' ? ' · heard by a feeder' : ''));
+      const util = el('td', 'px-4 py-3 text-neutral-600', r.channelUtilization === null ? '–' : `${r.channelUtilization}%`);
+      const bars = el('td', 'px-4 py-3');
+      const strip = el('div', 'flex gap-px');
+      strip.title = `Heard in ${r.activityPct}% of ${s.blockHours}-hour blocks`;
+      r.activity.forEach((v) => strip.append(el('span', `inline-block w-1.5 h-4 rounded-sm ${v ? 'bg-primary-500' : 'bg-neutral-200'}`)));
+      bars.append(strip);
+      tr.append(name, area, status, heard, util, bars);
+      return tr;
+    })
+  );
+}
+
+const hourLabel = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric' });
+
+function renderHourly(s: Summary, chart: HTMLElement, axis: HTMLElement, el: MakeElement) {
+  const max = Math.max(1, ...s.hourly.map((h) => h.packets));
+  chart.replaceChildren(
+    ...s.hourly.map((h) => {
+      const bar = el('div', 'flex-1 bg-primary-500 rounded-t');
+      bar.style.height = `${Math.max(2, (h.packets / max) * 100)}%`;
+      bar.title = `${hourLabel(h.hour)}: ${h.packets} packets`;
+      return bar;
+    })
+  );
+  const tick = (h: { hour: string } | undefined) => el('span', '', h ? hourLabel(h.hour) : '');
+  axis.replaceChildren(tick(s.hourly[0]), tick(s.hourly[Math.floor(s.hourly.length / 2)]), el('span', '', 'now'));
+}
+
+function renderHops(s: Summary, list: HTMLElement, el: MakeElement) {
+  const total = s.hops.reduce((a, b) => a + b, 0) || 1;
+  list.replaceChildren(
+    ...s.hops.map((n, i) => {
+      const li = el('li', 'flex items-center gap-2');
+      li.append(el('span', 'w-20 text-neutral-600', i === 0 ? 'Direct' : `${i} hop${i > 1 ? 's' : ''}`));
+      const track = el('span', 'flex-1 h-3 bg-neutral-100 rounded');
+      const fill = el('span', 'block h-3 bg-primary-500 rounded');
+      fill.style.width = `${(n / total) * 100}%`;
+      track.append(fill);
+      li.append(track, el('span', 'w-12 text-right text-neutral-500', `${Math.round((n / total) * 100)}%`));
+      return li;
+    })
+  );
+}
+
+function renderGateways(s: Summary, list: HTMLElement, el: MakeElement) {
+  if (!s.gateways.length) {
+    list.replaceChildren(el('li', 'text-neutral-500', 'No gateways have uploaded in the last 24 hours.'));
+    return;
+  }
+  list.replaceChildren(
+    ...s.gateways.map((g) => {
+      const li = el('li', 'flex items-center justify-between gap-2');
+      const left = el('span', 'flex items-center gap-2');
+      left.append(el('span', `inline-block w-2 h-2 rounded-full ${g.online ? 'bg-green-500' : 'bg-neutral-300'}`), el('span', '', g.name));
+      li.append(left, el('span', 'text-neutral-500', `${g.uploads24h.toLocaleString()} uploads`));
+      li.title = `Last upload ${formatTimeAgo(g.lastUpload)}`;
+      return li;
+    })
+  );
+}
+
+function renderNodes(s: Summary, body: HTMLElement, el: MakeElement) {
+  body.replaceChildren(
+    ...s.nodes.map((n) => {
+      const tr = el('tr', 'hover:bg-neutral-50');
+      const name = el('td', 'px-4 py-3');
+      name.append(el('span', 'font-medium', n.name ?? n.id));
+      if (n.name) name.append(el('span', 'ml-2 text-xs text-neutral-400', n.id));
+      tr.append(
+        name,
+        el('td', 'px-4 py-3 text-neutral-600', n.role ? n.role.replaceAll('_', ' ').toLowerCase() : '–'),
+        el('td', 'px-4 py-3 text-neutral-600', n.hw ?? '–'),
+        el('td', 'px-4 py-3 text-neutral-600', n.hops === null ? '–' : String(n.hops)),
+        el('td', 'px-4 py-3 text-neutral-600', String(n.gateways)),
+        el('td', 'px-4 py-3 text-neutral-500', formatTimeAgo(n.lastHeard))
+      );
+      return tr;
+    })
+  );
+}
+
 interface Options {
   L: typeof Leaflet;
   win?: Window;
@@ -178,7 +289,10 @@ interface Options {
   startPolling?: typeof startPolling;
 }
 
-/** Set up the status page and start asking the service. Throws if the page lacks a block it always renders. */
+/**
+ * Set up the status page and start asking the service. Throws if the page
+ * lacks a block it always renders. Returns `refresh`, which asks again now.
+ */
 export function setUpStatusPage({
   L,
   win = window,
@@ -192,146 +306,30 @@ export function setUpStatusPage({
     if (!found) throw new Error(`Status page: no element matches ${selector}`);
     return found;
   };
-  const part = (name: (typeof STATUS_PARTS)[number]) => required(`[data-status="${name}"]`);
+  const part = (name: StatusPart) => required(`[data-status="${name}"]`);
 
   const el: MakeElement = (tag, className = '', text = '') => element(tag, className, text, doc);
 
-  const updated = part('updated');
-  const band = part('band');
-  const main = part('main');
-  const statsGrid = part('stats');
-  const notice = part('notice');
-  const unavailable = part('unavailable');
-  const offlineNote = part('offline');
-  const retry = part('retry');
-  const paused = part('paused');
-  const infrastructureBody = part('infrastructure');
-  const hourlyChart = part('hourly');
-  const hourlyAxis = part('hourly-axis');
-  const hopsList = part('hops');
-  const gatewaysList = part('gateways');
-  const nodesBody = part('nodes');
+  const parts = Object.fromEntries(STATUS_PARTS.map((name) => [name, part(name)])) as Record<StatusPart, HTMLElement>;
+  const { updated, band, main, stats: statsGrid, notice, unavailable, offline: offlineNote, retry, paused } = parts;
   const mapEl = required(STATUS_MAP_SELECTOR);
   // Only rendered when the page has other maps to list.
   const elsewhere = doc.querySelector<HTMLElement>('[data-status="elsewhere"]');
 
   const statTiles = () => doc.querySelectorAll<HTMLElement>('[data-stat]');
   const liveBlocks = () => doc.querySelectorAll<HTMLElement>('[data-live], [data-live-group]');
-  const hourLabel = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric' });
-
-  function renderStats(s: Summary) {
-    const values: Record<string, string> = {
-      activeNodes: String(s.totals.activeNodes),
-      // Sites not yet seen are not counted against the network.
-      infrastructure: `${s.totals.infrastructureUp} / ${s.totals.infrastructureTotal - (s.totals.infrastructureUnseen ?? 0)}`,
-      gatewaysOnline: String(s.totals.gatewaysOnline),
-      packets24h: s.totals.packets24h.toLocaleString(),
-      channelUtilization: s.totals.channelUtilizationMedian === null ? '–' : `${s.totals.channelUtilizationMedian}%`,
-    };
-    statTiles().forEach((node) => {
-      node.textContent = values[node.dataset.stat ?? ''] ?? '–';
-    });
-  }
-
-  function renderInfrastructure(s: Summary) {
-    infrastructureBody.replaceChildren(
-      ...s.infrastructure.map((r) => {
-        const tr = el('tr', 'hover:bg-neutral-50');
-        const name = el('td', 'px-4 py-3 font-medium', r.name);
-        const area = el('td', 'px-4 py-3 text-neutral-600', r.area ?? '–');
-        const status = el('td', 'px-4 py-3');
-        status.append(el('span', `inline-block px-2 py-0.5 rounded-full text-xs font-medium ${statusBadge(r.status)}`, statusLabel(r.status)));
-        const heard = el('td', 'px-4 py-3 text-neutral-500', formatTimeAgo(r.lastHeard) + (r.lastHeardSource === 'feeder' ? ' · heard by a feeder' : ''));
-        const util = el('td', 'px-4 py-3 text-neutral-600', r.channelUtilization === null ? '–' : `${r.channelUtilization}%`);
-        const bars = el('td', 'px-4 py-3');
-        const strip = el('div', 'flex gap-px');
-        strip.title = `Heard in ${r.activityPct}% of ${s.blockHours}-hour blocks`;
-        r.activity.forEach((v) => strip.append(el('span', `inline-block w-1.5 h-4 rounded-sm ${v ? 'bg-primary-500' : 'bg-neutral-200'}`)));
-        bars.append(strip);
-        tr.append(name, area, status, heard, util, bars);
-        return tr;
-      })
-    );
-  }
-
-  function renderHourly(s: Summary) {
-    const max = Math.max(1, ...s.hourly.map((h) => h.packets));
-    hourlyChart.replaceChildren(
-      ...s.hourly.map((h) => {
-        const bar = el('div', 'flex-1 bg-primary-500 rounded-t');
-        bar.style.height = `${Math.max(2, (h.packets / max) * 100)}%`;
-        bar.title = `${hourLabel(h.hour)}: ${h.packets} packets`;
-        return bar;
-      })
-    );
-    const tick = (h: { hour: string } | undefined) => el('span', '', h ? hourLabel(h.hour) : '');
-    hourlyAxis.replaceChildren(tick(s.hourly[0]), tick(s.hourly[Math.floor(s.hourly.length / 2)]), el('span', '', 'now'));
-  }
-
-  function renderHops(s: Summary) {
-    const total = s.hops.reduce((a, b) => a + b, 0) || 1;
-    hopsList.replaceChildren(
-      ...s.hops.map((n, i) => {
-        const li = el('li', 'flex items-center gap-2');
-        li.append(el('span', 'w-20 text-neutral-600', i === 0 ? 'Direct' : `${i} hop${i > 1 ? 's' : ''}`));
-        const track = el('span', 'flex-1 h-3 bg-neutral-100 rounded');
-        const fill = el('span', 'block h-3 bg-primary-500 rounded');
-        fill.style.width = `${(n / total) * 100}%`;
-        track.append(fill);
-        li.append(track, el('span', 'w-12 text-right text-neutral-500', `${Math.round((n / total) * 100)}%`));
-        return li;
-      })
-    );
-  }
-
-  function renderGateways(s: Summary) {
-    if (!s.gateways.length) {
-      gatewaysList.replaceChildren(el('li', 'text-neutral-500', 'No gateways have uploaded in the last 24 hours.'));
-      return;
-    }
-    gatewaysList.replaceChildren(
-      ...s.gateways.map((g) => {
-        const li = el('li', 'flex items-center justify-between gap-2');
-        const left = el('span', 'flex items-center gap-2');
-        left.append(el('span', `inline-block w-2 h-2 rounded-full ${g.online ? 'bg-green-500' : 'bg-neutral-300'}`), el('span', '', g.name));
-        li.append(left, el('span', 'text-neutral-500', `${g.uploads24h.toLocaleString()} uploads`));
-        li.title = `Last upload ${formatTimeAgo(g.lastUpload)}`;
-        return li;
-      })
-    );
-  }
-
-  function renderNodes(s: Summary) {
-    nodesBody.replaceChildren(
-      ...s.nodes.map((n) => {
-        const tr = el('tr', 'hover:bg-neutral-50');
-        const name = el('td', 'px-4 py-3');
-        name.append(el('span', 'font-medium', n.name ?? n.id));
-        if (n.name) name.append(el('span', 'ml-2 text-xs text-neutral-400', n.id));
-        tr.append(
-          name,
-          el('td', 'px-4 py-3 text-neutral-600', n.role ? n.role.replaceAll('_', ' ').toLowerCase() : '–'),
-          el('td', 'px-4 py-3 text-neutral-600', n.hw ?? '–'),
-          el('td', 'px-4 py-3 text-neutral-600', n.hops === null ? '–' : String(n.hops)),
-          el('td', 'px-4 py-3 text-neutral-600', String(n.gateways)),
-          el('td', 'px-4 py-3 text-neutral-500', formatTimeAgo(n.lastHeard))
-        );
-        return tr;
-      })
-    );
-  }
 
   const statusMap = createStatusMap(L, mapEl, el);
 
   // --- Data and failure views ----------------------------------------------
 
   const renderers: Record<(typeof RENDERER_NAMES)[number], (s: Summary) => void> = {
-    stats: renderStats,
-    infrastructure: renderInfrastructure,
-    hourly: renderHourly,
-    hops: renderHops,
-    gateways: renderGateways,
-    nodes: renderNodes,
+    stats: (s) => renderStats(s, statTiles()),
+    infrastructure: (s) => renderInfrastructure(s, parts.infrastructure, el),
+    hourly: (s) => renderHourly(s, parts.hourly, parts['hourly-axis'], el),
+    hops: (s) => renderHops(s, parts.hops, el),
+    gateways: (s) => renderGateways(s, parts.gateways, el),
+    nodes: (s) => renderNodes(s, parts.nodes, el),
     map: statusMap.render,
   };
 
