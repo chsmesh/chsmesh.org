@@ -10,14 +10,13 @@ import { getGlobal } from '../utils/global.ts';
 import { HANDBOOK_PATH } from '../utils/downloads.ts';
 import { TROUBLESHOOTING_PATH } from '../utils/troubleshooting.ts';
 import { sortGuides } from '../utils/guideOrder.ts';
-import { getTaxonomyData } from '../utils/taxonomy.ts';
+import { getGuideCategoryOrder } from '../utils/taxonomy.ts';
 
 const offline = await getGlobal('offline');
 const handbook = await getGlobal('handbook');
 const glossary = await getGlobal('glossary');
 const troubleshooting = await getGlobal('troubleshooting');
-const categoryOrder = (await getTaxonomyData()).guideCategories.map((category) => category.key);
-const guides = sortGuides(await getCollection('guides'), categoryOrder);
+const guides = sortGuides(await getCollection('guides'), await getGuideCategoryOrder());
 ---
 
 <Layout title={offline.pageTitle} description={offline.pageDescription} noIndex>

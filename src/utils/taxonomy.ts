@@ -18,6 +18,14 @@ export async function getTaxonomyData(): Promise<TaxonomyData> {
   return entry.data;
 }
 
+/**
+ * The guide category keys in the order the taxonomy lists them: the
+ * `categoryOrder` every sortGuides call (src/utils/guideOrder.ts) takes.
+ */
+export async function getGuideCategoryOrder(): Promise<string[]> {
+  return (await getTaxonomyData()).guideCategories.map((category) => category.key);
+}
+
 export function createLabelMap(items: TaxonomyItem[]): LabelMap {
   return items.reduce<LabelMap>((acc, item) => {
     acc[item.key] = item.label;

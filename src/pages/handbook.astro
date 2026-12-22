@@ -10,7 +10,7 @@ import MeshSettings from '../components/MeshSettings.astro';
 import GlossaryTooltips from '../components/GlossaryTooltips.astro';
 import { getCollection, render } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
-import { getTaxonomyData } from '../utils/taxonomy.ts';
+import { getGuideCategoryOrder } from '../utils/taxonomy.ts';
 import { glossaryParagraphs, sortGlossaryEntries } from '../utils/glossary.ts';
 import { sortGuides } from '../utils/guideOrder.ts';
 import { MEETUP_TIME_ZONE } from '../utils/meetupDates.ts';
@@ -20,8 +20,7 @@ const handbook = await getGlobal('handbook');
 const guidesDetail = await getGlobal('guides-detail');
 const glossaryPage = await getGlobal('glossary');
 
-const categoryOrder = (await getTaxonomyData()).guideCategories.map((category) => category.key);
-const guides = sortGuides(await getCollection('guides', ({ data }) => data.handbook), categoryOrder);
+const guides = sortGuides(await getCollection('guides', ({ data }) => data.handbook), await getGuideCategoryOrder());
 const chapters = await Promise.all(
   guides.map(async (guide) => ({ guide, Content: (await render(guide)).Content }))
 );

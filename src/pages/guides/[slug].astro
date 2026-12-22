@@ -5,7 +5,7 @@ import MeshSettings from '../../components/MeshSettings.astro';
 import GlossaryTooltips from '../../components/GlossaryTooltips.astro';
 import CtaLink from '../../components/CtaLink.astro';
 import { getCollection, render } from 'astro:content';
-import { getTaxonomyData, getTaxonomyLabels } from '../../utils/taxonomy.ts';
+import { getGuideCategoryOrder, getTaxonomyLabels } from '../../utils/taxonomy.ts';
 import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../utils/guideOrder.ts';
 import { getGlobal } from '../../utils/global.ts';
 import { guideShareCard } from '../../build/shareCards.ts';
@@ -38,8 +38,7 @@ const difficultyColors = {
 // The guides in reading order, the same order the guides index and the
 // handbook show. Previous and next follow it, across categories, so the five
 // "Step n of 5" guides lead from one to the next and then into the rest.
-const categoryOrder = (await getTaxonomyData()).guideCategories.map((item) => item.key);
-const orderedGuides = sortGuides(await getCollection('guides'), categoryOrder);
+const orderedGuides = sortGuides(await getCollection('guides'), await getGuideCategoryOrder());
 const { previous, next } = guideNeighbours(orderedGuides, guide.id);
 // Others in this category, not counting the two linked as previous and next.
 const relatedGuides = relatedTo(orderedGuides, guide.id);

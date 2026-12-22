@@ -27,9 +27,9 @@ const siteUrl = Astro.site ?? Astro.url.origin;
 const MEETUP_SLOTS = 3;
 const upcomingMeetups = splitMeetupsByTime(allMeetups).upcoming.slice(0, MEETUP_SLOTS * 2);
 
-// One category, so no category order is needed.
+// The one category home.md names, so no category order is needed.
 const featuredGuides = sortGuides(
-  allGuides.filter((g) => g.data.category === 'getting-started'),
+  allGuides.filter((g) => g.data.category === home.guidesSection.category),
   []
 );
 

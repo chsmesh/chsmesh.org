@@ -386,6 +386,8 @@ const global = defineCollection({
       }),
       guidesSection: z.object({
         heading: z.string(),
+        // The guide category the section lists.
+        category: z.enum(GUIDE_CATEGORIES),
         cta: ctaSchema,
       }),
       // Featured builds from the gallery; hidden while none is featured.

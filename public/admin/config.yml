@@ -537,6 +537,17 @@ collections:
             widget: object
             fields:
               - { name: heading, label: Heading, widget: string }
+              - name: category
+                label: Guide category
+                widget: select
+                hint: "The section lists the guides in this category"
+                options:
+                  - { label: Getting Started, value: getting-started }
+                  - { label: Preparedness, value: preparedness }
+                  - { label: Hardware, value: hardware }
+                  - { label: Software, value: software }
+                  - { label: Network, value: network }
+                  - { label: Troubleshooting, value: troubleshooting }
               - name: cta
                 label: Button
                 widget: object
