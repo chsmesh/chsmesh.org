@@ -52,10 +52,12 @@ const SAVED_STATE_VERSION = 1;
  * @property {[string, Gateway][]} gateways
  * @property {SavedHour[]} hours
  * @property {[string, number[]][]} infraBlocks
- * @property {[string, number][]} infraLast
+ * @property {[string, number][]} infraLast the infraGatewayHeard map (saved
+ *   under its older name: renaming the key needs a SAVED_STATE_VERSION bump)
  * @property {[string, number][]} infraSince
  * @property {[string, number][]} siteSince
- * @property {[string, number][]} infraFeed
+ * @property {[string, number][]} infraFeed the infraFeederHeard map (saved
+ *   under its older name, as infraLast is)
  * @property {number | null} lastFeedAt
  */
 
@@ -283,6 +285,24 @@ export function restoreTimes(map, saved, accept = () => true) {
 }
 
 /**
+ * A node's payload decoded by `decode`, or null when it is malformed: one
+ * node's bad payload must not break ingestion. Only the decode is guarded;
+ * an error in the store's own code after it is a bug, and reaches the
+ * caller (server.mjs logs it as one).
+ * @template T
+ * @param {(payload: Buffer) => T} decode
+ * @param {Buffer} payload
+ * @returns {T | null}
+ */
+function decodeSafely(decode, payload) {
+  try {
+    return decode(payload);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The status store. `infrastructure` is the raw infrastructure.json `sites`
  * list and `locations` the raw site-locations.json `locations` list, both
  * checked here (locations.mjs); `root` is the MQTT topic root uploads arrive
@@ -301,7 +321,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   // Sites on either list keep their node and gateway entries: neither prune()
   // nor a full map drops them, so a quiet site reads "down", not "unseen".
   /** @param {string} id */
-  const kept = (id) => infra.has(id) || siteIds.has(id);
+  const isListedSite = (id) => infra.has(id) || siteIds.has(id);
 
   /** @type {Map<string, MeshNode>} */
   const nodes = new Map();
@@ -313,14 +333,16 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @type {Map<string, Set<number>>} */
   const infraBlocks = new Map();
   // infra id -> last time gateway uploads showed it heard: its own packet, its
-  // own upload, or a relay credited to it. Saved as infraLast.
+  // own upload, or a relay credited to it (and, from load(), its restored node
+  // and gateway entries). The one place the summary reads "heard by
+  // gateways" from. Saved as infraLast.
   /** @type {Map<string, number>} */
-  const infraGatewaySeen = new Map();
+  const infraGatewayHeard = new Map();
   // infra id -> last time a LoCoMesh feeder's node heard it over the air. Kept
-  // apart from infraGatewaySeen so the page can say where the evidence came from.
+  // apart from infraGatewayHeard so the page can say where the evidence came from.
   // Saved as infraFeed.
   /** @type {Map<string, number>} */
-  const infraFeederSeen = new Map();
+  const infraFeederHeard = new Map();
   /** @type {number | null} */
   let lastFeedAt = null;
   /** @type {number | null} */
@@ -370,12 +392,12 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /**
    * @param {Map<string, unknown>} map
    * @param {number} max
-   * @param {string} keep
+   * @param {string} justTouched the entry just added or heard, never the one evicted
    */
-  function evict(map, max, keep) {
+  function evict(map, max, justTouched) {
     if (map.size <= max) return;
     for (const id of map.keys()) {
-      if (kept(id) || id === keep) continue;
+      if (isListedSite(id) || id === justTouched) continue;
       map.delete(id);
       indexDrop(id);
       if (map.size <= max) return;
@@ -383,14 +405,16 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   }
 
   /**
-   * The node `id`, created if new, moved to the most recently heard end of
-   * `nodes`; a full map evicts the least recently heard node to make room.
+   * The node `id`, created if new, heard at `t`: its lastHeard set and moved
+   * to the most recently heard end of `nodes`; a full map evicts the least
+   * recently heard node to make room.
    * @param {string} id
    * @param {number} t
    * @returns {MeshNode}
    */
   function touchNode(id, t) {
     const n = nodes.get(id) ?? { id, longName: null, shortName: null, role: null, hw: null, firstHeard: t, lastHeard: t, pos: null, telemetry: null, heardBy: {} };
+    n.lastHeard = t;
     touch(nodes, id, n);
     evict(nodes, opt.maxNodes, id);
     return n;
@@ -444,22 +468,16 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   }
 
   /**
+   * Mark the listed site `id` heard at `t` in `heard` (infraGatewayHeard or
+   * infraFeederHeard) and in its activity. Returns whether `id` is a listed
+   * site; anything else is left alone.
+   * @param {Map<string, number>} heard
    * @param {string} id
    * @param {number} t
    */
-  function markHeardByGateway(id, t) {
-    if (!infra.has(id)) return;
-    infraGatewaySeen.set(id, Math.max(infraGatewaySeen.get(id) ?? 0, t));
-    markBlock(id, t);
-  }
-
-  /**
-   * @param {string} id
-   * @param {number} t
-   */
-  function markHeardByFeeder(id, t) {
+  function markHeard(heard, id, t) {
     if (!infra.has(id)) return false;
-    infraFeederSeen.set(id, Math.max(infraFeederSeen.get(id) ?? 0, t));
+    heard.set(id, Math.max(heard.get(id) ?? 0, t));
     markBlock(id, t);
     return true;
   }
@@ -522,21 +540,18 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    * @param {number} t
    */
   function applyData(n, data, t) {
-    try {
-      if (data.portnum === PORTNUM.NODEINFO_APP) {
-        setIdentity(n, decodeUser(data.payload));
-      } else if (data.portnum === PORTNUM.POSITION_APP) {
-        const p = decodePosition(data.payload);
-        setPosition(n, p.lat, p.lon, t);
-      } else if (data.portnum === PORTNUM.TELEMETRY_APP) {
-        const tm = decodeTelemetry(data.payload);
-        const m = tm.device ?? tm.local;
-        if (m && m.channelUtilization !== null) {
-          n.telemetry = { channelUtilization: round1(m.channelUtilization), airUtilTx: round1(m.airUtilTx), at: t };
-        }
+    if (data.portnum === PORTNUM.NODEINFO_APP) {
+      const u = decodeSafely(decodeUser, data.payload);
+      if (u) setIdentity(n, u);
+    } else if (data.portnum === PORTNUM.POSITION_APP) {
+      const p = decodeSafely(decodePosition, data.payload);
+      if (p) setPosition(n, p.lat, p.lon, t);
+    } else if (data.portnum === PORTNUM.TELEMETRY_APP) {
+      const tm = decodeSafely(decodeTelemetry, data.payload);
+      const m = tm && (tm.device ?? tm.local);
+      if (m && m.channelUtilization !== null) {
+        n.telemetry = { channelUtilization: round1(m.channelUtilization), airUtilTx: round1(m.airUtilTx), at: t };
       }
-    } catch {
-      // A malformed payload from one node must not break ingestion.
     }
   }
 
@@ -547,14 +562,11 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    */
   function applyMapReport(n, data, t) {
     if (data?.portnum !== PORTNUM.MAP_REPORT_APP) return;
-    try {
-      const r = decodeMapReport(data.payload);
-      setIdentity(n, r);
-      setPosition(n, r.lat, r.lon, t);
-    } catch {
-      // A malformed map report from one node must not break ingestion; the
-      // upload still counts as hearing the node.
-    }
+    // A malformed map report still counts as hearing the node.
+    const r = decodeSafely(decodeMapReport, data.payload);
+    if (!r) return;
+    setIdentity(n, r);
+    setPosition(n, r.lat, r.lon, t);
   }
 
   /**
@@ -569,7 +581,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     g.lastUpload = t;
     const hk = hourStart(t);
     g.uploads[hk] = (g.uploads[hk] ?? 0) + 1;
-    markHeardByGateway(gw, t);
+    markHeard(infraGatewayHeard, gw, t);
   }
 
   /**
@@ -597,7 +609,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   function creditRelay(p, hops, t, gw, from) {
     if (p.relayNode === undefined || !hops) return;
     const owner = relayOwner(p.relayNode & 0xff, t, gw, from);
-    if (owner) markHeardByGateway(owner, t);
+    if (owner) markHeard(infraGatewayHeard, owner, t);
   }
 
   /**
@@ -617,8 +629,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
 
     if (gw) recordUpload(gw, t);
     const n = touchNode(from, t);
-    n.lastHeard = t;
-    markHeardByGateway(from, t);
+    markHeard(infraGatewayHeard, from, t);
 
     if (where.kind === 'map') {
       applyMapReport(n, p.decoded, t);
@@ -654,7 +665,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const heard = feedTime(msg.ts, t, retentionMs());
     if (heard === null) return { ignored: true, reason: 'no usable timestamp' };
     lastFeedAt = t;
-    return { from, credited: markHeardByFeeder(from, heard) };
+    return { from, credited: markHeard(infraFeederHeard, from, heard) };
   }
 
   /**
@@ -671,7 +682,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       if (!id || !infra.has(id)) continue;
       const heard = feedTime(n.last_heard, t, retentionMs());
       if (heard === null) continue;
-      markHeardByFeeder(id, heard);
+      markHeard(infraFeederHeard, id, heard);
       credited.push(id);
     }
     lastFeedAt = t;
@@ -706,7 +717,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
    */
   function pruneNodes(cutoff, linkCutoff) {
     for (const [id, n] of nodes) {
-      if (n.lastHeard < cutoff && !kept(id)) {
+      if (n.lastHeard < cutoff && !isListedSite(id)) {
         nodes.delete(id);
         indexDrop(id);
         continue;
@@ -718,7 +729,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** @param {number} cutoff */
   function pruneGateways(cutoff) {
     for (const [id, g] of gateways) {
-      if (g.lastUpload < cutoff && !kept(id)) {
+      if (g.lastUpload < cutoff && !isListedSite(id)) {
         gateways.delete(id);
         indexDrop(id);
       } else for (const k of Object.keys(g.uploads)) if (Number(k) < cutoff) delete g.uploads[k];
@@ -739,7 +750,7 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
   /** The public JSON served at /api/status/summary (summary.mjs buildSnapshot). */
   function snapshot() {
     return buildSnapshot(
-      { nodes, gateways, hours: traffic.hours, infra, siteLocations, infraBlocks, infraGatewaySeen, infraFeederSeen, infraSince, siteSince, startedAt, lastMessageAt, lastFeedAt },
+      { nodes, gateways, hours: traffic.hours, infra, siteLocations, infraBlocks, infraGatewayHeard, infraFeederHeard, infraSince, siteSince, startedAt, lastMessageAt, lastFeedAt },
       now(),
       opt,
     );
@@ -758,10 +769,10 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       gateways: [...gateways.entries()],
       hours: traffic.serialize(),
       infraBlocks: [...infraBlocks.entries()].map(([id, set]) => [id, [...set]]),
-      infraLast: [...infraGatewaySeen.entries()],
+      infraLast: [...infraGatewayHeard.entries()],
       infraSince: [...infraSince.entries()],
       siteSince: [...siteSince.entries()],
-      infraFeed: [...infraFeederSeen.entries()],
+      infraFeed: [...infraFeederHeard.entries()],
       lastFeedAt,
     };
   }
@@ -794,15 +805,24 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
       for (const entry of state.infraBlocks) {
         if (!Array.isArray(entry)) continue;
         const [id, blocks] = entry;
-        if (typeof id === 'string' && Array.isArray(blocks)) infraBlocks.set(id, new Set(blocks.filter(Number.isFinite)));
+        if (typeof id === 'string' && infra.has(id) && Array.isArray(blocks)) infraBlocks.set(id, new Set(blocks.filter(Number.isFinite)));
       }
     }
-    restoreTimes(infraGatewaySeen, state.infraLast);
+    // Live traffic only ever records listed sites in these maps; saved entries
+    // for a site no longer listed (or a damaged id) are left out the same way.
+    restoreTimes(infraGatewayHeard, state.infraLast, (id) => infra.has(id));
+    // A site heard as an ordinary node or gateway before it was listed has
+    // that evidence in its node or gateway entry; carry it over, so that
+    // infraGatewayHeard alone says when gateways last heard each site.
+    for (const id of infra.keys()) {
+      const heard = Math.max(infraGatewayHeard.get(id) ?? 0, nodes.get(id)?.lastHeard ?? 0, gateways.get(id)?.lastUpload ?? 0);
+      if (heard) infraGatewayHeard.set(id, heard);
+    }
     // A site missing from the saved lists was just added, and keeps the time
     // set when the store was created.
     restoreTimes(infraSince, state.infraSince, (id) => infra.has(id));
     restoreTimes(siteSince, state.siteSince, (id) => siteIds.has(id));
-    restoreTimes(infraFeederSeen, state.infraFeed, (id) => infra.has(id));
+    restoreTimes(infraFeederHeard, state.infraFeed, (id) => infra.has(id));
   }
 
   /**
