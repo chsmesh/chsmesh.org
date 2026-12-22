@@ -78,7 +78,7 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
 
   // Pull requests being opened right now. They are not in GitHub's list yet, so
   // simultaneous submissions count each other toward the cap. A submission
-  // leaves this count once openPullRequest() resolves, not after the Discord
+  // leaves this count once openPullRequest() settles, not after the Discord
   // notice, since by then GitHub lists its pull request.
   let opening = 0;
 
@@ -137,10 +137,15 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
       refundGlobal();
       refundAndSend(status, body);
     };
+    // The others in flight are read before GitHub's list is asked for, not
+    // after: one that finishes while the list is fetched may be missing from
+    // that list and would then be counted nowhere. Each one counted here is
+    // either still unlisted or counted twice, which errs towards refusing.
+    const othersInFlight = opening;
     opening += 1;
     let pr;
     try {
-      if ((await github.countOpenSubmissions()) + opening - 1 >= MAX_OPEN_SUBMISSIONS) {
+      if ((await github.countOpenSubmissions()) + othersInFlight >= MAX_OPEN_SUBMISSIONS) {
         log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
         return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }

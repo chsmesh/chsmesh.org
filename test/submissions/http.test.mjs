@@ -608,6 +608,47 @@ test('a submission waiting on its Discord notice is not counted twice toward the
   assert.equal((await first).status, 200);
 });
 
+test('a submission that finishes while another reads the queue is still counted', async (t) => {
+  // 24 waiting, so one place. The second submission asks for the list while
+  // the first is opening its pull request, and GitHub answers with the list
+  // as it was then (without the first) only after the first has finished.
+  let opened = 0;
+  let gets = 0;
+  let secondAsked;
+  const secondHasAsked = new Promise((resolve) => (secondAsked = resolve));
+  let firstFinished;
+  const firstDone = new Promise((resolve) => (firstFinished = resolve));
+  let firstAtPulls;
+  const firstOpening = new Promise((resolve) => (firstAtPulls = resolve));
+  const svc = await service(t, {
+    routes: {
+      [`GET ${API}/pulls?`]: async () => {
+        const listed = Array.from({ length: 24 + opened }, (_, i) => ({ title: `Guide submission: ${i}` }));
+        if (++gets === 2) {
+          secondAsked();
+          await firstDone;
+        }
+        return json(listed);
+      },
+      [`POST ${API}/pulls`]: async () => {
+        firstAtPulls();
+        await secondHasAsked;
+        opened += 1;
+        return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
+      },
+    },
+  });
+  const first = svc.submit('guide', { ...GUIDE, title: 'Guide 1' }, { 'x-real-ip': '203.0.113.1' }).then((res) => {
+    firstFinished();
+    return res;
+  });
+  await firstOpening;
+  const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
+  assert.equal((await first).status, 200);
+  assert.equal(second.status, 503, 'the first took the last place');
+  assert.equal(svc.made('POST', '/pulls').length, 1);
+});
+
 test('a refusal after the hourly slot is taken hands it back, and the visitor their slot', async (t) => {
   // If a refused submission kept its share of the hourly ceiling, twenty
   // refusals would block every content submission for an hour.
