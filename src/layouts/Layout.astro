@@ -17,7 +17,7 @@ const OG_IMAGE_HEIGHT = 630;
 
 interface Props {
   title: string;
-  description?: string;
+  description: string;
   /** Share image path. 1200x630 PNG, like the default, unless the next three say otherwise. */
   ogImage?: string;
   ogImageAlt?: string;
@@ -35,7 +35,7 @@ const navigation = await getGlobal('navigation');
 const site = await getGlobal('site');
 const footer = await getGlobal('footer');
 
-const { title, description = site.description, ogImage = '/og-image.png', ogImageAlt = 'CHS Mesh - Charleston Mesh Radio Community', ogImageType = 'image/png', ogImageWidth = OG_IMAGE_WIDTH, ogImageHeight = OG_IMAGE_HEIGHT, ogType = 'website', noIndex = false, structuredData } = Astro.props;
+const { title, description, ogImage = '/og-image.png', ogImageAlt = 'CHS Mesh - Charleston Mesh Radio Community', ogImageType = 'image/png', ogImageWidth = OG_IMAGE_WIDTH, ogImageHeight = OG_IMAGE_HEIGHT, ogType = 'website', noIndex = false, structuredData } = Astro.props;
 
 const offline = await getGlobal('offline');
 // Header and footer links go through one resolver: `@links.*` tokens, the
