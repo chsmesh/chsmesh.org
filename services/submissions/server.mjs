@@ -140,8 +140,6 @@ export function createServer(config = readConfig(), deps = {}) {
   const verifyTurnstile = createTurnstileVerifier({ secret: config.turnstileSecret, siteOrigin: config.siteOrigin, fetch, log });
   const submit = createSubmitHandler({
     siteOrigin: config.siteOrigin,
-    canOpenPullRequests: Boolean(config.githubToken),
-    canNotifyDiscord: Boolean(config.discordWebhookUrl),
     github,
     discord,
     verifyTurnstile,

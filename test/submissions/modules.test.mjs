@@ -176,7 +176,7 @@ test('github: requests carry the token and API version, and a failure names the 
     return answer();
   };
   const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
-  assert.deepEqual(Object.keys(gh).sort(), ['countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
+  assert.deepEqual(Object.keys(gh).sort(), ['configured', 'countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
 
   assert.equal(await gh.countOpenSubmissions(), 0);
   assert.equal(calls[0].url, `${GITHUB_API}/repos/o/r/pulls?state=open&base=main&per_page=100`);
@@ -214,7 +214,7 @@ test('github: a request with a body sends it as JSON, and only a GET treats 404 
   const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
   // Every probe is a GET answered 404, so the slug is free; creating the
   // branch is a POST answered 404, which must fail rather than read as null.
-  const error = await gh.openPullRequest('guide', { title: 'T' }, { hasContact: false }).catch((caught) => caught);
+  const error = await gh.openPullRequest('guide', { title: 'T' }, { discordConfigured: false }).catch((caught) => caught);
   assert.equal(error.name, 'GitHubError');
   assert.equal(error.status, 404);
   assert.match(error.message, /^GitHub POST \/repos\/o\/r\/git\/refs responded 404/);
@@ -266,7 +266,9 @@ test('turnstile: no secret lets everything through; a bad token is rejected and 
 
 test('discord: no webhook means no notice; a refused contact offer throws', async () => {
   const none = discord.createDiscordNotifier({ webhookUrl: '', fetch: noFetch, log: quietLog().log });
+  assert.equal(none.configured, false);
   assert.equal(await none.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
+  await assert.rejects(none.notifyContact({ kind: 'host', data: { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' } }), /Discord webhook is not configured/);
 
   const { lines, log } = quietLog();
   const posts = [];
@@ -278,6 +280,7 @@ test('discord: no webhook means no notice; a refused contact offer throws', asyn
     },
     log,
   });
+  assert.equal(refusing.configured, true);
   assert.equal(await refusing.notifySubmission({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }), false);
   assert.ok(lines.includes('error: Discord webhook responded 429'));
   await assert.rejects(refusing.notifyContact({ kind: 'host', data: { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' } }), /Discord webhook responded 429/);
@@ -326,9 +329,10 @@ test('oauth: sign-in stays off until it is configured, and starts at GitHub when
 });
 
 test('submit: requests that cannot be a submission are answered before any slot, body or upstream call', async () => {
-  const config = { siteOrigin: 'https://e.example', canOpenPullRequests: true, canNotifyDiscord: false };
   const unused = new Proxy({}, { get: (_, name) => () => assert.fail(`unexpected call to ${String(name)}`) });
-  const submit = createSubmitHandler({ ...config, github: unused, discord: unused, verifyTurnstile: unused, log: quietLog().log, now: Date.now });
+  // GitHub is configured and Discord is not; neither client is ever called.
+  const client = (configured) => new Proxy({ configured }, { get: (target, name) => (name in target ? target[name] : unused[name]) });
+  const submit = createSubmitHandler({ siteOrigin: 'https://e.example', github: client(true), discord: client(false), verifyTurnstile: unused, log: quietLog().log, now: Date.now });
   try {
     const answer = async (req, kind) => {
       const res = fakeResponse();

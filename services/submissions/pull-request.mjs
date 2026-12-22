@@ -103,12 +103,15 @@ export function summaryRows(data) {
 }
 
 /**
+ * The pull request body. `discordConfigured` says whether a Discord webhook
+ * is set; the notice is sent after the pull request opens and may still
+ * fail, so the body does not claim it arrived.
  * @param {ContentKind} kind
  * @param {SubmissionData} data
- * @param {{ path: string, hasContact: boolean, notes?: string[] }} context
+ * @param {{ path: string, discordConfigured: boolean, notes?: string[] }} context
  * @returns {string}
  */
-export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
+export function pullRequestBody(kind, data, { path, discordConfigured, notes = [] }) {
   const rows = summaryRows(data)
     .map(([key, value]) => `| ${key} | ${value} |`)
     .join('\n');
@@ -142,8 +145,8 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
       : []),
     '- [ ] `npm run check` passes on this branch (CI runs it)',
     '',
-    hasContact
-      ? "Submitter contact details were posted to the moderators' channel and are deliberately not recorded here."
+    discordConfigured
+      ? "Submitter contact details go to the moderators' channel and are deliberately not recorded here; if no Discord notice arrived, check the service logs."
       : 'Submitter contact details were not forwarded (no DISCORD_WEBHOOK_URL configured); check the service logs.',
     '',
     '🤖 Opened automatically by the chsmesh.org submissions service.',
