@@ -80,6 +80,12 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
       log.error(`Turnstile: siteverify request failed: ${errorMessage(error)}`);
       return 'unavailable';
     }
+    // Without a verdict nothing says the token was bad: it is an upstream
+    // fault, not the visitor's to retry.
+    if (!isPlainObject(result) || typeof result.success !== 'boolean') {
+      log.error('Turnstile: siteverify answered without a verdict');
+      return 'unavailable';
+    }
     const verdict = turnstileVerdict(result, {
       hostname,
       action: `submit-${kind}`,

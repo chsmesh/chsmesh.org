@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 import * as util from '../../services/submissions/util.mjs';
@@ -264,6 +265,17 @@ test('turnstile: no secret lets everything through; a bad token is rejected and 
   assert.equal(await good('token', '1.2.3.4', 'guide'), 'rejected', 'a token for another form is refused');
 });
 
+test('turnstile: a siteverify answer without a verdict is unavailable, not the visitor\'s fault', async () => {
+  for (const body of [null, {}, [], 'ok', { success: 'true' }]) {
+    const { lines, log } = quietLog();
+    const verify = turnstile.createTurnstileVerifier({ secret: 's', siteOrigin: 'https://e.example', fetch: async () => json(body), log });
+    assert.equal(await verify('token', '1.2.3.4', 'guide'), 'unavailable', JSON.stringify(body));
+    assert.ok(lines.includes('error: Turnstile: siteverify answered without a verdict'), lines.join('\n'));
+  }
+  const refused = turnstile.createTurnstileVerifier({ secret: 's', siteOrigin: 'https://e.example', fetch: async () => json({ success: false, 'error-codes': ['invalid-input-response'] }), log: quietLog().log });
+  assert.equal(await refused('token', '1.2.3.4', 'guide'), 'rejected', 'a verdict of false is still a refusal');
+});
+
 test('discord: no webhook means no notice; a refused contact offer throws', async () => {
   const none = discord.createDiscordNotifier({ webhookUrl: '', fetch: noFetch, log: quietLog().log });
   assert.equal(none.configured, false);
@@ -304,11 +316,52 @@ test('discord: a network error or timeout on a submission notice resolves false,
   }
 });
 
-test('oauth: cookies parse leniently and the callback script is self-contained', () => {
+test('oauth: cookies parse leniently', () => {
   assert.deepEqual(parseCookies('a=1; chsmesh_oauth_state=abc=def; bad=%E0%A4%A; =x; empty='), { a: '1', chsmesh_oauth_state: 'abc=def', bad: '%E0%A4%A' });
   assert.deepEqual(parseCookies(), {});
-  assert.match(CALLBACK_JS, /event\.origin !== origin/);
-  assert.doesNotMatch(CALLBACK_JS, /postMessage\([^)]*'\*'\)/, 'the token is never posted to any origin');
+});
+
+/**
+ * Run CALLBACK_JS in a sandbox shaped like the callback page: its script tag's
+ * data-* attributes, and a window whose opener records what it is sent.
+ * Returns the recorded posts, a way to deliver a message event, and the body.
+ */
+function runCallbackScript({ opener = true } = {}) {
+  const posts = [];
+  const listeners = new Set();
+  const body = { textContent: '' };
+  const window = {
+    opener: opener ? { postMessage: (data, targetOrigin) => posts.push([data, targetOrigin]) } : null,
+    addEventListener: (type, listener) => type === 'message' && listeners.add(listener),
+    removeEventListener: (type, listener) => type === 'message' && listeners.delete(listener),
+  };
+  const dataset = { origin: 'https://e.example', provider: 'github', status: 'success', payload: '{"provider":"github","token":"gho_abc"}' };
+  vm.runInNewContext(CALLBACK_JS, { window, document: { currentScript: { dataset }, body } });
+  const deliver = (origin, data) => [...listeners].forEach((listener) => listener({ origin, data }));
+  return { posts, deliver, body, listeners };
+}
+
+test('oauth: the callback script hands the token only to the CMS window, once', () => {
+  const { posts, deliver, listeners } = runCallbackScript();
+  assert.deepEqual(posts, [['authorizing:github', 'https://e.example']], 'it announces itself to the configured origin only');
+
+  deliver('https://evil.example', 'authorizing:github');
+  deliver('https://e.example', 'authorizing:gitlab');
+  deliver('https://e.example', 'something else');
+  assert.equal(posts.length, 1, 'a foreign origin or the wrong handshake gets nothing');
+
+  deliver('https://e.example', 'authorizing:github');
+  assert.deepEqual(posts[1], ['authorization:github:success:{"provider":"github","token":"gho_abc"}', 'https://e.example']);
+  assert.equal(listeners.size, 0, 'it stops listening after its one reply');
+  deliver('https://e.example', 'authorizing:github');
+  assert.equal(posts.length, 2, 'a second handshake gets no second reply');
+});
+
+test('oauth: the callback script opened on its own posts nothing and says why', () => {
+  const { posts, body, listeners } = runCallbackScript({ opener: false });
+  assert.deepEqual(posts, []);
+  assert.equal(listeners.size, 0);
+  assert.equal(body.textContent, 'Open this page from the CMS.');
 });
 
 test('oauth: sign-in stays off until it is configured, and starts at GitHub when it is', () => {

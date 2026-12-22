@@ -816,6 +816,8 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.equal(JSON.parse(handshake((await callback()).text)['data-payload']).error, 'access_denied');
   answer = () => json({});
   assert.equal(JSON.parse(handshake((await callback()).text)['data-payload']).error, 'GitHub did not return a token');
+  answer = () => new Response('<html>Unicorn!</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+  assert.equal(JSON.parse(handshake((await callback()).text)['data-payload']).error, 'token exchange failed: GitHub responded 502', 'an outage keeps its status');
   answer = () => {
     throw new Error('getaddrinfo ENOTFOUND github.com');
   };
@@ -827,6 +829,7 @@ test('the sign-in callback reports what GitHub said, escaped, when no token come
   assert.ok(svc.logs.includes('warn: CMS sign-in failed: The code "passed" is <b>incorrect</b> & expired.'), svc.logs.join('\n'));
   assert.ok(svc.logs.includes('warn: CMS sign-in failed: access_denied'));
   assert.ok(svc.logs.some((line) => line.startsWith('error: CMS sign-in failed: token exchange failed: getaddrinfo ENOTFOUND')));
+  assert.ok(svc.logs.includes('error: CMS sign-in failed: token exchange failed: GitHub responded 502'));
   assert.ok(svc.made('POST', TOKEN_URL).every((call) => call.body.code === 'the-code-123'), 'the code did reach GitHub');
   assert.ok(svc.logs.every((line) => !line.includes('client-secret') && !line.includes('the-code-123')), svc.logs.join('\n'));
 });
