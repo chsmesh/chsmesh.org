@@ -34,20 +34,43 @@ class SubmissionError extends Error {
 // through it, never through globals, so a test can hand in a fake one.
 type FormWindow = Window & typeof globalThis;
 
+// How long to wait for an answer before treating the service as unreachable:
+// a backstop for a connection that stalls outright. It must outlast every
+// answer that does come, or the visitor is told it failed while the service
+// still opens the pull request, and a retry opens a duplicate. nginx gives
+// the service up to 60s for /api/submit/build (30s elsewhere) and then
+// answers 504 itself; the service makes several GitHub calls in a row, each
+// allowed 15s; and the timer also runs while a build's photos, up to 13 MB,
+// upload. Keep it well above nginx.conf's longest proxy_read_timeout.
+export const SUBMIT_TIMEOUT_MS = 120_000;
+
 async function send(win: FormWindow, url: string, payload: Record<string, unknown>): Promise<void> {
   let response: Response;
+  const controller = new win.AbortController();
+  // Rejects when the timer fires, even if a fetch were to ignore the abort.
+  const timedOut = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener('abort', () => reject(controller.signal.reason));
+  });
+  const timer = win.setTimeout(() => controller.abort(new Error('Submission timed out')), SUBMIT_TIMEOUT_MS);
   try {
-    response = await win.fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
+    response = await Promise.race([
+      win.fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      }),
+      timedOut,
+    ]);
   } catch (cause) {
-    // fetch rejects only when no response arrived at all.
+    // fetch rejects only when no response arrived at all, or the wait for
+    // one ran out.
     console.error('Submission error:', cause);
     // Read again: the connection may have gone since the form checked.
     const offline = !win.navigator.onLine;
     throw new SubmissionError(offline ? OFFLINE_MESSAGE : UNREACHABLE_MESSAGE, !offline);
+  } finally {
+    win.clearTimeout(timer);
   }
   if (!response.ok) {
     const { message, discord } = await rejectionMessage(response);

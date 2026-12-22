@@ -49,16 +49,19 @@ const badRequest = (error, errors = []) => ({ ok: false, error, errors });
 const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
- * Build the submit route handler. The settings are readConfig()'s.
+ * Build the submit route handler. `siteOrigin` is readConfig()'s;
+ * `canOpenPullRequests` and `canNotifyDiscord` say whether a GITHUB_TOKEN and
+ * a DISCORD_WEBHOOK_URL are set, so the handler never holds the secrets
+ * themselves (the github and discord clients do).
  *
- * @param {{ siteOrigin: string, githubToken: string, discordWebhookUrl: string,
+ * @param {{ siteOrigin: string, canOpenPullRequests: boolean, canNotifyDiscord: boolean,
  *   github: ReturnType<typeof import('./github.mjs').createGitHub>,
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
  *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<TurnstileOutcome>,
  *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} options
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
-export function createSubmitHandler({ siteOrigin, githubToken, discordWebhookUrl, github, discord, verifyTurnstile, log, now }) {
+export function createSubmitHandler({ siteOrigin, canOpenPullRequests, canNotifyDiscord, github, discord, verifyTurnstile, log, now }) {
   const clientLimiter = createRateLimiter({ ...CLIENT_LIMIT, now });
   const globalLimiter = createRateLimiter({ ...GLOBAL_LIMIT, now });
   const sweeper = setInterval(() => {
@@ -83,7 +86,7 @@ export function createSubmitHandler({ siteOrigin, githubToken, discordWebhookUrl
     if (req.method !== 'POST') return [405, { ok: false, error: 'method not allowed' }, { allow: 'POST' }];
     const origin = req.headers.origin;
     if (siteOrigin && origin && origin !== siteOrigin) return [403, { ok: false, error: 'cross-origin submissions are not accepted' }];
-    if (isContactKind(kind) ? !discordWebhookUrl : !githubToken) return [503, { ok: false, error: UNAVAILABLE }];
+    if (isContactKind(kind) ? !canNotifyDiscord : !canOpenPullRequests) return [503, { ok: false, error: UNAVAILABLE }];
     return null;
   }
 
@@ -134,7 +137,7 @@ export function createSubmitHandler({ siteOrigin, githubToken, discordWebhookUrl
           log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
           return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
         }
-        pr = await github.openPullRequest(kind, data, { notes, hasContact: Boolean(discordWebhookUrl) });
+        pr = await github.openPullRequest(kind, data, { notes, hasContact: canNotifyDiscord });
       } catch (error) {
         // Logged for the operator; the visitor gets a generic 502.
         log.error(`Submission failed (${kind}): ${errorMessage(error)}`);

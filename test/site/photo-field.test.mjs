@@ -14,9 +14,10 @@ const file = (name, { width = 4000, height = 3000, bytes = 200_000, broken = fal
 /**
  * The picker's markup plus the browser pieces it draws with. A "photo" is
  * encoded as a JPEG data URL whose length follows the file's `bytes` scaled
- * by the quality asked for, so a test can make a photo too large.
+ * by the quality asked for, so a test can make a photo too large. Decoding
+ * waits for `held`, when given, so a test can act while photos are prepared.
  */
-function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap' } = {}) {
+function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap', held = Promise.resolve() } = {}) {
   const document = new FakeDocument();
   const canvases = [];
   const createElement = document.createElement.bind(document);
@@ -54,6 +55,8 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap' 
     createImageBitmap:
       decoder === 'bitmap'
         ? async (source, options) => {
+            // A slow phone: decoding waits until the test lets it finish.
+            await held;
             if (source.broken) throw new Error('not an image');
             assert.deepEqual(options, { imageOrientation: 'from-image' }, 'the photo is turned upright');
             return { file: source, width: source.width, height: source.height, close: () => closed.push(source.name) };
@@ -255,4 +258,27 @@ test('should shrink photos to the size limit the submissions service enforces', 
   );
   assert.ok(limits.length > 0);
   for (const limit of limits) assert.equal(MAX_BYTES, limit);
+});
+
+test('should not refill the list with photos still being prepared when the form is reset', async (t) => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const ui = picker(t, { held });
+  const field = ui.init();
+  const preparing = ui.choose(file('a.jpg'), file('b.jpg'));
+  assert.equal(typeof field.problem(), 'string', 'still being prepared');
+  field.reset();
+  assert.equal(field.problem(), null, 'the reset form is ready again');
+  assert.equal(ui.input.disabled, false, 'and takes a new pick');
+
+  release();
+  await preparing;
+  assert.deepEqual(field.collect(), [], 'the cancelled photos are dropped');
+  assert.deepEqual(ui.list.children, []);
+  assert.equal(ui.status.textContent, '');
+  assert.equal(field.problem(), null);
+
+  // A pick after the reset still works.
+  await ui.choose(file('c.jpg'));
+  assert.equal(field.collect().length, 1);
 });

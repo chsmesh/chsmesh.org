@@ -315,7 +315,7 @@ test('oauth: sign-in stays off until it is configured, and starts at GitHub when
 });
 
 test('submit: requests that cannot be a submission are answered before any slot, body or upstream call', async () => {
-  const config = { siteOrigin: 'https://e.example', githubToken: 't', discordWebhookUrl: '' };
+  const config = { siteOrigin: 'https://e.example', canOpenPullRequests: true, canNotifyDiscord: false };
   const unused = new Proxy({}, { get: (_, name) => () => assert.fail(`unexpected call to ${String(name)}`) });
   const submit = createSubmitHandler({ ...config, github: unused, discord: unused, verifyTurnstile: unused, log: quietLog().log, now: Date.now });
   try {

@@ -5,7 +5,8 @@
 // test/status/summary.test.mjs and, through store.mjs snapshot(), in the
 // store tests.
 
-import { MINUTE, HOUR, DAY, hourStart } from './time.mjs';
+import { MINUTE, HOUR, DAY, hourStart, BLOCK_HOURS, blockStart } from './time.mjs';
+import { round1 } from './sanitize.mjs';
 import { siteIcon, areaRadiusM } from './locations.mjs';
 import { fewestHops, gatewayCountSince } from './links.mjs';
 import { HOP_BUCKETS } from './traffic.mjs';
@@ -53,17 +54,7 @@ import { HOP_BUCKETS } from './traffic.mjs';
  * @property {number | null} lastFeedAt
  */
 
-export const BLOCK_HOURS = 3; // infrastructure activity is shown in 3-hour blocks
 export const ACTIVITY_BLOCKS = (7 * 24) / BLOCK_HOURS; // a week of blocks
-
-/** @param {number} t */
-export const blockStart = (t) => Math.floor(t / (BLOCK_HOURS * HOUR)) * BLOCK_HOURS * HOUR;
-
-/**
- * @param {number | null | undefined} x
- * @returns {number | null}
- */
-export const round1 = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 10) / 10);
 
 /**
  * @param {number[]} xs

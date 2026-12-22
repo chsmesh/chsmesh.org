@@ -358,9 +358,9 @@ files use. The services run on Node, so the root `tsconfig.json` leaves
 `services/` out too, and `services/status/tsconfig.json` and
 `services/submissions/tsconfig.json` check each one with the Node types and
 no DOM. Shapes a service passes between its modules are JSDoc `@typedef`s in
-the module that owns them (the status store's node and gateway records in
-`store.mjs`, the validated submission data in `validate.mjs`), brought in
-elsewhere with `/** @import { Name } from './module.mjs' */`. `npm run check`
+the module that owns them (the status service's node, gateway and site
+records in `types.mjs`, the validated submission data in `validate.mjs`),
+brought in elsewhere with `/** @import { Name } from './module.mjs' */`. `npm run check`
 runs all of these checks.
 
 ### Code shared with the services

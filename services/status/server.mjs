@@ -4,7 +4,7 @@
 // picture of the mesh (who is heard, infrastructure activity, gateway
 // uploads, channel load) and serves it to the /status page:
 //
-//   GET /api/status/summary   public JSON snapshot (see store.mjs snapshot())
+//   GET /api/status/summary   public JSON snapshot (see summary.mjs buildSnapshot())
 //   GET /healthz              liveness and MQTT connection state
 //
 // nginx proxies `location ^~ /api/status/` here. Runtime: Node 22+, no

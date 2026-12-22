@@ -126,6 +126,9 @@ export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormF
   const required = field.required === true;
   const photos: Photo[] = [];
   let preparing = 0;
+  // Bumped by reset(): a batch started before then drops what it prepares
+  // instead of refilling the emptied list.
+  let generation = 0;
 
   // Arrow functions, not declarations, so the null checks above still narrow
   // fileInput, photoList and statusLine inside them.
@@ -214,14 +217,19 @@ export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormF
     const problems: string[] = [];
     if (files.length > room) problems.push(`Only ${max} photos fit; the rest were left out.`);
 
+    const batch = generation;
+    const current = () => batch === generation;
     preparing += 1;
     render();
     statusLine.textContent = accepted.length === 1 ? 'Preparing photo...' : `Preparing ${accepted.length} photos...`;
     try {
       for (const file of accepted) {
         try {
-          photos.push({ dataUrl: await downscaleToJpeg(win, file), alt: '' });
+          const dataUrl = await downscaleToJpeg(win, file);
+          if (!current()) return;
+          photos.push({ dataUrl, alt: '' });
         } catch (error) {
+          if (!current()) return;
           console.error('Could not prepare photo', file.name, error);
           problems.push(
             error instanceof TooLargeError
@@ -232,9 +240,12 @@ export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormF
         render();
       }
     } finally {
-      preparing -= 1;
-      statusLine.textContent = problems.join(' ');
-      render();
+      // reset() has already stopped counting a batch it cancelled.
+      if (current()) {
+        preparing -= 1;
+        statusLine.textContent = problems.join(' ');
+        render();
+      }
     }
   });
 
@@ -252,6 +263,8 @@ export function initPhotoField(win: PhotoWindow, form: HTMLElement, field: FormF
       });
     },
     reset() {
+      generation += 1;
+      preparing = 0;
       photos.length = 0;
       statusLine.textContent = '';
       render();
