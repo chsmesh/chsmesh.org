@@ -12,7 +12,7 @@ import { EventEmitter } from 'node:events';
 import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
-import { DEFAULT_MAX_PACKET_BYTES } from '../../services/status/mqtt.mjs';
+import { DEFAULT_MAX_PACKET_BYTES, MqttSubscriber } from '../../services/status/mqtt.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const ROOT = 'msh/US/SC/LoCo';
@@ -76,7 +76,7 @@ function build(t, { env = {}, dir, ...deps } = {}) {
     const text = await res.text();
     return { status: res.status, headers: res.headers, text, json: text ? JSON.parse(text) : undefined };
   };
-  return { service, dataDir, stateFile: path.join(dataDir, 'status-state.json'), lines, exits, get, advance: (ms) => (clock += ms), subscriber: () => subscriber };
+  return { service, dataDir, stateFile: path.join(dataDir, 'status-state.json'), lines, exits, get, now, advance: (ms) => (clock += ms), subscriber: () => subscriber };
 }
 
 async function started(t, options) {
@@ -301,6 +301,7 @@ test('the MQTT client subscribes to the root and the feed topics, and its state 
     topics: [`${ROOT}/#`, 'locomesh/feed/+/rx', 'locomesh/feed/+/nodedb'],
     allowPlaintext: false,
     maxPacketBytes: DEFAULT_MAX_PACKET_BYTES,
+    now: svc.now,
   });
 
   assert.equal((await svc.get('/healthz')).json.mqtt, 'connecting');
@@ -466,6 +467,30 @@ test('shutdown saves the state, stops MQTT, closes the server and exits 0', asyn
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(svc.exits, [0]);
   assert.equal(svc.service.server.listening, false);
+});
+
+test('shutdown with a real MQTT client connected logs no reconnect', async (t) => {
+  // A broker that accepts the login and the subscription.
+  const broker = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.on('data', (chunk) => {
+      const type = chunk[0] >> 4;
+      if (type === 1) sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00]));
+      else if (type === 8) sock.write(Buffer.from([0x90, 0x03, chunk[2], chunk[3], 0x00]));
+    });
+  });
+  await new Promise((resolve) => broker.listen(0, '127.0.0.1', resolve));
+  t.after(() => broker.close());
+  let mqtt = null;
+  const svc = await started(t, {
+    env: { STATUS_MQTT_PASSWORD: 'pw', STATUS_MQTT_URL: `mqtt://127.0.0.1:${broker.address().port}`, STATUS_MQTT_ALLOW_PLAINTEXT: '1' },
+    createSubscriber: (options) => (mqtt = new MqttSubscriber(options)),
+  });
+  t.after(() => mqtt.stop());
+  await new Promise((resolve) => mqtt.once('connect', resolve));
+  svc.service.shutdown();
+  assert.equal(mqtt.connected, false);
+  assert.ok(!svc.lines.some((line) => /reconnecting/.test(line)), svc.lines.join('\n'));
 });
 
 test('shutdown exits after three seconds even if the server never finishes closing', async (t) => {

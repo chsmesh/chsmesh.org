@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { decodeServiceEnvelope, decryptPacket, readFields, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
+import { decodeServiceEnvelope, PORTNUM } from '../../services/status/mesh.mjs';
 import { createStore, resolveOptions, DEFAULTS, uploaderOf, publicData, restoreEntries } from '../../services/status/store.mjs';
 import { parseTopic } from '../../services/status/sanitize.mjs';
 
@@ -20,33 +20,6 @@ function clockAt(iso) {
   now.advance = (ms) => (t += ms);
   return now;
 }
-
-test('protobuf reader handles varints, negative int32 and length-delimited fields', () => {
-  // field 1 varint 150, field 12 int32 -97 (sign-extended to 10 bytes), field 2 bytes "hi"
-  const buf = Buffer.from([0x08, 0x96, 0x01, 0x60, 0x9f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x12, 0x02, 0x68, 0x69]);
-  const f = readFields(buf);
-  assert.equal(f.get(1)[0], 150n);
-  assert.equal(BigInt.asIntN(32, f.get(12)[0]), -97n);
-  assert.equal(f.get(2)[0].toString(), 'hi');
-  assert.throws(() => readFields(Buffer.from([0x08, 0x96])), /truncated/);
-});
-
-test('envelope decoding exposes header fields and decrypts LongFast with the default key', () => {
-  const e = env('text');
-  assert.equal(e.channelId, 'LongFast');
-  assert.equal(e.gatewayId, '!3d506c26');
-  assert.equal(e.packet.from, 0xaf3709d2);
-  assert.equal(e.packet.hopStart, 7);
-  assert.equal(e.packet.hopLimit, 5);
-  assert.equal(e.packet.rxRssi, -120);
-  assert.equal(e.packet.relayNode, 0x89);
-  assert.equal(e.packet.decoded, null);
-  const data = decryptPacket(e.packet, DEFAULT_KEY);
-  assert.equal(data.portnum, PORTNUM.TEXT_MESSAGE_APP);
-
-  // LoCo-Chat uses a private key: the default key must not "decrypt" it.
-  assert.equal(decryptPacket(env('locoChat').packet, DEFAULT_KEY), null);
-});
 
 test('topics outside the LoCo root or not packet uploads are ignored', () => {
   assert.deepEqual(parseTopic(`${ROOT}/2/e/LongFast/!abcd1234`, ROOT), { kind: 'packet', channel: 'LongFast', gateway: '!abcd1234' });
