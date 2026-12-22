@@ -6,7 +6,8 @@
 // relays that gateway saw in the active window, `hopsAt` when it saw that
 // count. A saved link is checked once, by savedLink().
 
-import { MAX_HOPS } from './sanitize.mjs';
+import { MAX_HOPS } from './mesh.mjs';
+import { isFiniteNumber, isCount } from './sanitize.mjs';
 
 /**
  * One gateway's link to a node.
@@ -27,13 +28,7 @@ import { MAX_HOPS } from './sanitize.mjs';
  * @param {unknown} x
  * @returns {x is number}
  */
-const isTime = (x) => typeof x === 'number' && Number.isFinite(x);
-
-/**
- * @param {unknown} x
- * @returns {x is number}
- */
-const isHopCount = (x) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= MAX_HOPS;
+const isHopCount = (x) => isCount(x) && x <= MAX_HOPS;
 
 /**
  * A link as saved, rebuilt from what the file holds, or null when it is not
@@ -45,7 +40,7 @@ const isHopCount = (x) => typeof x === 'number' && Number.isInteger(x) && x >= 0
 export function savedLink(v) {
   if (!v || typeof v !== 'object') return null;
   const { at, hops, hopsAt } = /** @type {{ at?: unknown, hops?: unknown, hopsAt?: unknown }} */ (v);
-  if (!isTime(at) || !isTime(hopsAt)) return null;
+  if (!isFiniteNumber(at) || !isFiniteNumber(hopsAt)) return null;
   return { at, hops: isHopCount(hops) ? hops : null, hopsAt };
 }
 

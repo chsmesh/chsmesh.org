@@ -183,6 +183,30 @@ test('a node heard before it was listed as infrastructure keeps that evidence', 
   const listed = createStore({ infrastructure: INFRA, root: ROOT, now });
   listed.load(JSON.parse(JSON.stringify(gwOnly.serialize())));
   assert.equal(listed.snapshot().infrastructure.find((r) => r.id === '!fb5105a5').status, 'up');
+  // The evidence is carried into the site's own last-heard time, and saved with it.
+  assert.deepEqual(new Map(after.serialize().infraLast).get('!e20c4c89'), Date.parse(heardAt));
+});
+
+test('saved site times and activity for a site no longer listed are dropped on load', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const a = createStore({ infrastructure: INFRA, root: ROOT, now });
+  a.ingest(topic('LongFast'), env('nodeinfo'));
+  a.ingestFeed('locomesh/feed/m/rx', { ts: now() / 1000, from: 0xfb5105a5, rssi: -100 });
+  const state = JSON.parse(JSON.stringify(a.serialize()));
+  const ids = (key) => state[key].map(([id]) => id).sort();
+  assert.deepEqual(ids('infraLast'), ['!e20c4c89']);
+  assert.deepEqual(ids('infraFeed'), ['!fb5105a5']);
+  assert.deepEqual(ids('infraBlocks'), ['!e20c4c89', '!fb5105a5']);
+  // A hand-edited file may also name ids that were never listed.
+  state.infraLast.push(['!0000beef', now()]);
+  state.infraBlocks.push(['!0000beef', [now()]]);
+
+  const b = createStore({ infrastructure: INFRA.slice(1), root: ROOT, now });
+  assert.equal(b.load(state), true);
+  const saved = b.serialize();
+  for (const key of ['infraLast', 'infraFeed', 'infraBlocks', 'infraSince']) {
+    assert.deepEqual(saved[key].map(([id]) => id), key === 'infraLast' ? [] : ['!fb5105a5'], key);
+  }
 });
 
 test('status ages from up to stale to down and old data is pruned', () => {

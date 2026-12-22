@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HOUR, DAY, hourStart, BLOCK_HOURS, blockStart } from '../../services/status/time.mjs';
 import { round1 } from '../../services/status/sanitize.mjs';
 import {
-  ACTIVITY_BLOCKS, median, siteStatus, unseenOrDown, lastDayBuckets, hourlySeries, hopHistogram, activityBlocks,
+  ACTIVITY_BLOCKS, median, siteStatus, lastDayBuckets, hourlySeries, hopHistogram, activityBlocks,
   infrastructureRow, locationRow, siteHealth, gatewayRows, roleCounts, nodesToList,
 } from '../../services/status/summary.mjs';
 import { areaRadiusM } from '../../services/status/locations.mjs';
@@ -30,13 +30,13 @@ test('round1 and median', () => {
 });
 
 test('site status by age: up, stale, down; never heard is unseen, then down', () => {
-  assert.equal(siteStatus(T - UP, T, UP, 'unseen'), 'up');
-  assert.equal(siteStatus(T - UP - 1, T, UP, 'unseen'), 'stale');
-  assert.equal(siteStatus(T - DAY, T, UP, 'unseen'), 'stale');
-  assert.equal(siteStatus(T - DAY - 1, T, UP, 'unseen'), 'down');
-  assert.equal(siteStatus(null, T, UP, 'unseen'), 'unseen');
-  assert.equal(unseenOrDown(T - 7 * DAY, T, 7 * DAY), 'unseen');
-  assert.equal(unseenOrDown(T - 7 * DAY - 1, T, 7 * DAY), 'down');
+  assert.equal(siteStatus(T - UP, T, T, OPT), 'up');
+  assert.equal(siteStatus(T - UP - 1, T, T, OPT), 'stale');
+  assert.equal(siteStatus(T - DAY, T, T, OPT), 'stale');
+  assert.equal(siteStatus(T - DAY - 1, T, T, OPT), 'down');
+  assert.equal(siteStatus(T - DAY - 1, T - 30 * DAY, T, OPT), 'down', 'a site heard ages by when it was heard, not when it was listed');
+  assert.equal(siteStatus(null, T - OPT.unseenGraceDays * DAY, T, OPT), 'unseen');
+  assert.equal(siteStatus(null, T - OPT.unseenGraceDays * DAY - 1, T, OPT), 'down');
 });
 
 test('hourly series, last day and hop histogram', () => {
@@ -67,13 +67,13 @@ test('activity blocks cover the last week, oldest first', () => {
 test('an infrastructure row says where the latest evidence came from', () => {
   const base = { site: { id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown', role: 'ROUTER' }, heard: new Set([blockStart(T)]), listedAt: T - DAY, name: 'LoCoMT-DT1' };
   const node = { role: 'ROUTER_LATE', telemetry: { channelUtilization: 12.5, at: T - HOUR }, pos: { lat: 32.78, lon: -79.93, at: T } };
-  const row = infrastructureRow({ ...base, node, gatewaySeen: T - HOUR, feederSeen: T - 2 * HOUR }, T, OPT);
+  const row = infrastructureRow({ ...base, node, gatewayHeard: T - HOUR, feederHeard: T - 2 * HOUR }, T, OPT);
   assert.deepEqual({ ...row, activity: row.activity.length }, {
     id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown', role: 'ROUTER_LATE', status: 'up', lastHeard: new Date(T - HOUR).toISOString(), lastHeardSource: 'gateway',
     activity: ACTIVITY_BLOCKS, activityPct: 2, channelUtilization: 12.5, pos: { lat: 32.78, lon: -79.93 },
   });
-  assert.equal(infrastructureRow({ ...base, gatewaySeen: T - 2 * HOUR, feederSeen: T - HOUR }, T, OPT).lastHeardSource, 'feeder');
-  const quiet = infrastructureRow({ ...base, site: { id: '!e20c4c89' }, gatewaySeen: 0, feederSeen: 0, name: '!e20c4c89' }, T, OPT);
+  assert.equal(infrastructureRow({ ...base, gatewayHeard: T - 2 * HOUR, feederHeard: T - HOUR }, T, OPT).lastHeardSource, 'feeder');
+  const quiet = infrastructureRow({ ...base, site: { id: '!e20c4c89' }, gatewayHeard: 0, feederHeard: 0, name: '!e20c4c89' }, T, OPT);
   assert.equal(quiet.status, 'unseen');
   assert.equal(quiet.name, '!e20c4c89', 'the row shows the name it is given');
   assert.equal(quiet.role, null);
@@ -82,7 +82,7 @@ test('an infrastructure row says where the latest evidence came from', () => {
   assert.equal(quiet.channelUtilization, null);
   assert.equal(quiet.pos, null);
   const oldTelemetry = { telemetry: { channelUtilization: 9, at: T - DAY } };
-  assert.equal(infrastructureRow({ ...base, node: oldTelemetry, gatewaySeen: T, feederSeen: 0 }, T, OPT).channelUtilization, null);
+  assert.equal(infrastructureRow({ ...base, node: oldTelemetry, gatewayHeard: T, feederHeard: 0 }, T, OPT).channelUtilization, null);
 });
 
 test('a location row shows the health it is given, with the gateway badge for an uploading site', () => {

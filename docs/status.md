@@ -145,6 +145,9 @@ Edit `services/status/infrastructure.json`: `id` is the Meshtastic node ID
 (a test enforces this). Rebuild and redeploy the status image. A site the
 collector has already heard as an ordinary node keeps that history; one it has
 never heard reads "Not yet seen" for 7 days, then "Down".
+Removing a site drops its saved last-heard times and activity at the next
+start. If the file cannot be read, or has no `sites` list, no infrastructure
+is listed and the service log says so.
 
 ### Showing a router or gateway at an approximate location
 

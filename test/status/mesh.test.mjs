@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { decodeServiceEnvelope, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, decryptPacket, readFields, roleName, nodeId, DEFAULT_KEY, PORTNUM } from '../../services/status/mesh.mjs';
+import { decodeServiceEnvelope, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, decryptPacket, readFields, roleName, nodeId, PORTNUM } from '../../services/status/mesh.mjs';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const env = (name) => decodeServiceEnvelope(Buffer.from(fixtures[name], 'hex'));
@@ -53,11 +53,11 @@ test('envelope decoding exposes header fields and decrypts LongFast with the def
   assert.equal(e.packet.rxRssi, -120);
   assert.equal(e.packet.relayNode, 0x89);
   assert.equal(e.packet.decoded, null);
-  const data = decryptPacket(e.packet, DEFAULT_KEY);
+  const data = decryptPacket(e.packet);
   assert.equal(data.portnum, PORTNUM.TEXT_MESSAGE_APP);
 
   // LoCo-Chat uses a private key: the default key must not "decrypt" it.
-  assert.equal(decryptPacket(env('locoChat').packet, DEFAULT_KEY), null);
+  assert.equal(decryptPacket(env('locoChat').packet), null);
 });
 
 test('a User with no role or hardware model decodes to the proto3 defaults', () => {
