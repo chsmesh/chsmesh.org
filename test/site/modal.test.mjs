@@ -5,7 +5,7 @@
 // attributes as the fake page below.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FakeDocument, FakeElement, h, setGlobals } from './support/fake-dom.mjs';
+import { FakeDocument, FakeElement, h } from './support/fake-dom.mjs';
 
 const { setUpModals, FOCUS_DELAY_MS } = await import('../../src/client/modal.ts');
 
@@ -36,11 +36,16 @@ function page(t, { withForm = true } = {}) {
   document.body.append(header, main, script);
 
   const tracked = [];
-  setGlobals(t, {
-    window: { umami: { track: (name, data) => tracked.push([name, data]) } },
+  // Only `win` is handed in: no globals are faked, so a stray use of one fails.
+  const win = {
+    document,
     HTMLElement: FakeElement,
-  });
-  setUpModals({ win: { document } });
+    CustomEvent,
+    // Read when called, so it is the mocked timer.
+    setTimeout: (callback, ms) => setTimeout(callback, ms),
+    umami: { track: (name, data) => tracked.push([name, data]) },
+  };
+  setUpModals({ win });
 
   const isOpen = () => !modal.classList.contains('hidden');
   const settle = () => t.mock.timers.tick(FOCUS_DELAY_MS);
@@ -154,4 +159,21 @@ test('the close button and the backdrop close it', async (t) => {
 test('keys do nothing while no dialog is open', async (t) => {
   const { key } = page(t);
   assert.equal(await key('Tab'), false);
+});
+
+test('opening a dialog that is already open changes nothing, so closing still restores the page', async (t) => {
+  const { document, header, opener, field, modal, close, tracked, open, settle } = page(t);
+  const opened = [];
+  modal.addEventListener('modal:open', (event) => opened.push(event.type));
+  await open();
+  assert.equal(document.activeElement, field);
+  // A second click on an opener while the dialog is up (a script, or a
+  // browser that does not honour `inert`).
+  await opener.click();
+  settle();
+  assert.deepEqual(opened, ['modal:open'], 'modal:open fires once');
+  assert.equal(tracked.length, 1, 'and the form-open event is recorded once');
+  await close.click();
+  assert.equal(header.inert, false, 'the page behind is usable again');
+  assert.equal(document.activeElement, opener, 'focus goes back to the real opener');
 });

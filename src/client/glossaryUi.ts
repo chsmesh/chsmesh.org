@@ -2,6 +2,10 @@
 // in guides, and the search box on /glossary/. Both pages work without it. A
 // term's tooltip still opens on hover and focus (src/styles/glossary.css),
 // and /glossary/ simply lists every entry.
+import { decodeFragment } from '../utils/href.ts';
+
+/** The page the glossary scripts run in; its own Element is used for checks. */
+type GlossaryWindow = Window & typeof globalThis;
 
 /**
  * Whether an entry matches what was typed. Every word of the query has to
@@ -29,7 +33,7 @@ export function glossaryMatches(searchText: string, query: string): boolean {
  * src/styles/glossary.css reads. Listeners are delegated, so links added or changed later
  * (the handbook rewrites their hrefs) need nothing extra.
  */
-export function setUpGlossaryTooltips({ win = window }: { win?: Window } = {}) {
+export function setUpGlossaryTooltips({ win = window }: { win?: GlossaryWindow } = {}) {
   const doc = win.document;
   doc.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') dismissShowing(doc);
@@ -38,20 +42,20 @@ export function setUpGlossaryTooltips({ win = window }: { win?: Window } = {}) {
   // A dismissed tooltip stays away until the term is pointed at or focused
   // afresh. Neither event bubbles, hence the capture phase.
   for (const type of ['pointerenter', 'focus', 'blur']) {
-    doc.addEventListener(type, (event) => rearm(event.target, type !== 'blur'), true);
+    doc.addEventListener(type, (event) => rearm(win, event.target, type !== 'blur'), true);
   }
 
   // `click` does not say what kind of pointer made it in every browser, so
   // remember the last one that went down.
   let lastPointer = 'mouse';
   doc.addEventListener('pointerdown', (event) => (lastPointer = event.pointerType), true);
-  doc.addEventListener('click', (event) => onClick(doc, event, lastPointer));
+  doc.addEventListener('click', (event) => onClick(win, event, lastPointer));
 }
 
 const TERM = 'a.glossary-term[aria-describedby]';
 
-const termAt = (target: EventTarget | null) =>
-  target instanceof Element ? target.closest<HTMLAnchorElement>(TERM) : null;
+const termAt = (win: GlossaryWindow, target: EventTarget | null) =>
+  target instanceof win.Element ? target.closest<HTMLAnchorElement>(TERM) : null;
 
 function tipOf(term: Element): HTMLElement | null {
   const tip = term.nextElementSibling;
@@ -95,16 +99,17 @@ function dismissShowing(doc: Document) {
 }
 
 /** A term pointed at, focused or left: forget a dismissal. */
-function rearm(target: EventTarget | null, showing: boolean) {
-  if (!(target instanceof Element) || !target.matches(TERM)) return;
+function rearm(win: GlossaryWindow, target: EventTarget | null, showing: boolean) {
+  if (!(target instanceof win.Element) || !target.matches(TERM)) return;
   if (target.getAttribute('data-tip') === 'closed') target.removeAttribute('data-tip');
   if (showing) place(target);
 }
 
-function onClick(doc: Document, event: MouseEvent, pointerType: string) {
-  const term = termAt(event.target);
+function onClick(win: GlossaryWindow, event: MouseEvent, pointerType: string) {
+  const doc = win.document;
+  const term = termAt(win, event.target);
   if (!term) {
-    const inTip = event.target instanceof Element && event.target.closest('.glossary-tip');
+    const inTip = event.target instanceof win.Element && event.target.closest('.glossary-tip');
     if (!inTip) closeTapped(doc);
     return;
   }
@@ -124,7 +129,7 @@ function onClick(doc: Document, event: MouseEvent, pointerType: string) {
  * first, so "Related" links and links from guides always arrive. `root` is
  * the element holding the search box and the list.
  */
-export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: Window }) {
+export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: GlossaryWindow }) {
   const doc = win.document;
   const box = root.querySelector<HTMLElement>('[data-glossary-search]');
   const input = root.querySelector<HTMLInputElement>('[data-glossary-input]');
@@ -164,12 +169,9 @@ export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement;
 
   /** Clear the search if it is hiding the element the address points at. */
   const revealTarget = () => {
-    let id = win.location.hash.slice(1);
-    try {
-      id = decodeURIComponent(id);
-    } catch {
-      // A malformed escape: use the fragment as written.
-    }
+    const raw = win.location.hash.slice(1);
+    // A malformed escape: use the fragment as written.
+    const id = decodeFragment(raw) ?? raw;
     const target = id ? doc.getElementById(id) : null;
     if (!target || !root.contains(target) || !target.closest('[hidden]')) return;
     input.value = '';
@@ -179,7 +181,7 @@ export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement;
 
   input.addEventListener('input', apply);
   root.addEventListener('click', (event) => {
-    const link = event.target instanceof Element ? event.target.closest('.glossary-index a[aria-disabled="true"]') : null;
+    const link = event.target instanceof win.Element ? event.target.closest('.glossary-index a[aria-disabled="true"]') : null;
     if (link) event.preventDefault();
   });
   win.addEventListener('hashchange', revealTarget);

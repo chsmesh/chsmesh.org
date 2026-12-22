@@ -7,12 +7,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
 import { startPolling } from '../../src/client/statusPolling.ts';
+import { createService, readConfig } from '../../services/status/server.mjs';
 
-const { setUpStatusPage, ago, RENDERER_NAMES } = await import('../../src/client/statusPage.ts');
+const { setUpStatusPage, formatTimeAgo, RENDERER_NAMES } = await import('../../src/client/statusPage.ts');
 const { isPaused, parseSummary } = await import('../../src/client/statusSummary.ts');
+const { STATUS_STAT_KEYS } = await import('../../src/utils/statusStats.ts');
 
 const NOW = Date.now();
 const MIN = 60_000;
@@ -122,7 +127,7 @@ function statusPage(t, { replies = [], elsewhere = true, leave = [] } = {}) {
   const d = (attributes, ...children) => h(document, 'div', attributes, ...children);
   const part = (tag, name, attributes = {}, ...children) => h(document, tag, { 'data-status': name, ...attributes }, ...children);
 
-  const stats = ['activeNodes', 'infrastructure', 'gatewaysOnline', 'packets24h', 'channelUtilization'].map((key) => d({ 'data-stat': key }, '–'));
+  const stats = STATUS_STAT_KEYS.map((key) => d({ 'data-stat': key }, '–'));
   const parts = {
     updated: part('p', 'updated', { tabindex: '-1' }, 'Loading live status…'),
     stats: part('div', 'stats', {}, ...stats),
@@ -393,17 +398,17 @@ test('has one renderer for each live block in the page, plus the stats bar', () 
 });
 
 test('says how long ago in words', () => {
-  assert.equal(ago(null, NOW), 'never');
-  assert.equal(ago(iso(60_000), NOW), 'just now');
-  assert.equal(ago(iso(30 * MIN), NOW), '30 min ago');
-  assert.equal(ago(iso(5 * HOUR), NOW), '5 h ago');
-  assert.equal(ago(iso(3 * 24 * HOUR), NOW), '3 days ago');
+  assert.equal(formatTimeAgo(null, NOW), 'never');
+  assert.equal(formatTimeAgo(iso(60_000), NOW), 'just now');
+  assert.equal(formatTimeAgo(iso(30 * MIN), NOW), '30 min ago');
+  assert.equal(formatTimeAgo(iso(5 * HOUR), NOW), '5 h ago');
+  assert.equal(formatTimeAgo(iso(3 * 24 * HOUR), NOW), '3 days ago');
 });
 
 test('says unknown for a time it cannot parse, and just now for one in the future', () => {
-  assert.equal(ago('not a time', NOW), 'unknown');
-  assert.equal(ago('2026-13-45T99:00:00Z', NOW), 'unknown');
-  assert.equal(ago(new Date(NOW + 10 * MIN).toISOString(), NOW), 'just now');
+  assert.equal(formatTimeAgo('not a time', NOW), 'unknown');
+  assert.equal(formatTimeAgo('2026-13-45T99:00:00Z', NOW), 'unknown');
+  assert.equal(formatTimeAgo(new Date(NOW + 10 * MIN).toISOString(), NOW), 'just now');
 });
 
 test('accepts a summary only with the fields the page reads outside its sections', () => {
@@ -420,4 +425,68 @@ test('calls the data paused by the collector’s connection and the age of the l
   assert.equal(isPaused(summary({ lastMessageAt: iso(30 * MIN) })), false);
   assert.equal(isPaused(summary({ lastMessageAt: iso(30 * MIN + 1) })), true);
   assert.equal(isPaused(summary({ lastMessageAt: null })), false);
+});
+
+// The summary shape is declared twice: by the service (services/status
+// store.mjs and server.mjs) and by the page (src/client/statusSummary.ts).
+// This runs the real service on the packet fixtures its own tests use, takes
+// its answer over HTTP, and checks the page accepts it and draws every section.
+
+/** The fields statusSummary.ts declares for each row; the page reads only these. */
+const DECLARED = {
+  summary: ['generatedAt', 'lastMessageAt', 'collector', 'totals', 'hops', 'hourly', 'blockHours', 'infrastructure', 'sites', 'gateways', 'nodes'],
+  totals: ['activeNodes', 'infrastructureUp', 'infrastructureTotal', 'infrastructureUnseen', 'gatewaysOnline', 'packets24h', 'channelUtilizationMedian'],
+  infrastructure: ['id', 'name', 'area', 'role', 'status', 'lastHeard', 'lastHeardSource', 'activity', 'activityPct', 'channelUtilization', 'pos'],
+  sites: ['id', 'name', 'kind', 'icon', 'badge', 'status', 'lastHeard', 'pos', 'radiusM'],
+  gateways: ['id', 'name', 'online', 'lastUpload', 'uploads24h'],
+  nodes: ['id', 'name', 'shortName', 'role', 'hw', 'lastHeard', 'hops', 'gateways', 'pos', 'infrastructure'],
+  hourly: ['hour', 'packets'],
+};
+
+/** Start the status service with a fake broker connection, feed it the fixture packets, and return its summary. */
+async function serviceSummary(t) {
+  const fixtures = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../status/fixtures.json', import.meta.url)), 'utf8'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-contract-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const quiet = { log() {}, warn() {}, error() {} };
+  let broker = null;
+  const service = createService(readConfig({ STATUS_DATA_DIR: dataDir, STATUS_MQTT_PASSWORD: 'test' }, quiet), {
+    log: quiet,
+    infrastructure: [{ id: '!e20c4c89', name: 'LoCoMT-DT1', area: 'Downtown' }],
+    locations: [{ id: '!e20c4c89', kind: 'router', lat: 32.78, lon: -79.93 }],
+    exit: () => {},
+    createSubscriber: (options) => {
+      broker = Object.assign(new EventEmitter(), { options, connected: true, messages: 0, oversized: 0, start() {}, stop() {} });
+      return broker;
+    },
+  });
+  await service.start(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => service.server.close(resolve)));
+  const root = 'msh/US/SC/LoCo';
+  for (const name of ['nodeinfo', 'position', 'telemetry', 'text']) broker.emit('message', `${root}/2/e/LongFast/!3d506c26`, Buffer.from(fixtures[name], 'hex'));
+  broker.emit('message', `${root}/2/map/`, Buffer.from(fixtures.mapReport, 'hex'));
+  const res = await fetch(`http://127.0.0.1:${service.server.address().port}/api/status/summary`);
+  return res.json();
+}
+
+const missing = (row, keys) => keys.filter((key) => !Object.hasOwn(row, key));
+
+test('accepts the status service’s real summary and draws every section from it', async (t) => {
+  const answer = await serviceSummary(t);
+
+  assert.equal(parseSummary(answer), answer);
+  assert.deepEqual(missing(answer, DECLARED.summary), []);
+  assert.deepEqual(missing(answer.totals, DECLARED.totals), []);
+  for (const section of ['infrastructure', 'sites', 'gateways', 'nodes', 'hourly']) {
+    assert.ok(answer[section].length > 0, `the fixtures give the service at least one ${section} row`);
+    for (const row of answer[section]) assert.deepEqual(missing(row, DECLARED[section]), [], `a ${section} row has every field the page declares`);
+  }
+
+  const page = statusPage(t, { replies: [answer] });
+  await page.refresh();
+  assert.deepEqual(page.errors, [], 'no renderer threw');
+  for (const [name, block] of Object.entries(page.blocks)) assert.equal(block.hidden, false, `the ${name} section is shown`);
+  assert.doesNotMatch(page.parts.updated.textContent, /could not be shown/);
+  assert.ok(page.parts.nodes.children.length > 0);
+  assert.ok(page.leaflet.layer.added.some((layer) => layer.kind === 'marker'), 'the opted-in site is on the map');
 });

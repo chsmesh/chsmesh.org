@@ -4,15 +4,7 @@
 // inside the PDF. Links to anything the handbook does not contain are left
 // alone.
 import { handbookAnchor } from '../utils/downloads.ts';
-
-/** A URL fragment decoded, or null when it is malformed ("%E0%A4%A"). */
-function decodeFragment(fragment: string): string | null {
-  try {
-    return decodeURIComponent(fragment);
-  } catch {
-    return null;
-  }
-}
+import { decodeFragment } from '../utils/href.ts';
 
 export function setUpHandbookLinks({ win = window }: { win?: Window } = {}): void {
   const root = win.document;

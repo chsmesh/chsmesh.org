@@ -76,7 +76,7 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap' 
     },
   };
   const field = { name, label: 'Photos', type: 'photos', ...(max === undefined ? {} : { max }), required };
-  /** Set up the picker, as initForm does for each photos field in the config. */
+  /** Set up the picker, as setUpForm does for each photos field in the config. */
   const init = () => initPhotoField(win, form, field, 'build-form');
 
   /** Choose files, as the browser's file dialog would, and wait for them to be prepared. */

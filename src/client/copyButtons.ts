@@ -9,16 +9,12 @@
 /** How long a button keeps its "Copied" label. */
 const COPIED_MS = 2000;
 
-export interface CopyButtonOptions {
-  root?: ParentNode;
-  clipboard?: { writeText?: (text: string) => Promise<void> };
-  setTimeout?: (callback: () => void, ms: number) => unknown;
-}
+/** The parts of `window` the buttons use: the clipboard and a timer. */
+export type CopyWindow = Pick<Window, 'setTimeout'> & { document: ParentNode; navigator?: { clipboard?: Partial<Pick<Clipboard, 'writeText'>> } };
 
-/** Returns how many buttons were set up. */
-export function setUpCopyButtons({ root = document, ...options }: CopyButtonOptions = {}): number {
-  const clipboard = options.clipboard ?? globalThis.navigator?.clipboard;
-  const later = options.setTimeout ?? setTimeout;
+/** Set up the buttons under `root` (default: `win`'s whole page). Returns how many were set up. */
+export function setUpCopyButtons({ win = window, root = win.document }: { win?: CopyWindow; root?: ParentNode } = {}): number {
+  const clipboard = win.navigator?.clipboard;
   const writeText = clipboard?.writeText?.bind(clipboard);
   if (typeof writeText !== 'function') return 0;
 
@@ -38,7 +34,7 @@ export function setUpCopyButtons({ root = document, ...options }: CopyButtonOpti
       if (!message) return;
       button.textContent = message;
       if (status) status.textContent = message;
-      later(() => {
+      win.setTimeout(() => {
         button.textContent = label;
         if (status) status.textContent = '';
       }, COPIED_MS);

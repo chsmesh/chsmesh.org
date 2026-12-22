@@ -65,7 +65,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <meta name="generator" content={Astro.generator} />
     {noIndex && <meta name="robots" content="noindex, nofollow" />}
 
-    <!-- Open Graph -->
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
@@ -77,14 +76,12 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <meta property="og:url" content={Astro.url} />
     <meta property="og:site_name" content={site.title} />
 
-    <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={new URL(ogImage, Astro.site)} />
     <meta name="twitter:image:alt" content={ogImageAlt} />
 
-    <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
     <!-- Installable app and offline reading: see "Offline mode" in the README. -->
@@ -94,7 +91,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1f1c1a" media="(prefers-color-scheme: dark)" />
 
-    <!-- Canonical URL -->
     {!noIndex && <link rel="canonical" href={canonicalUrl} />}
 
     <title>{fullTitle}</title>
@@ -104,7 +100,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
   <body class="min-h-screen flex flex-col">
     <a href="#main" class="skip-link">Skip to main content</a>
 
-    <!-- Navigation -->
     <header class="sticky top-0 z-50 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
       <nav class="container-wide" aria-label="Main">
         <div class="flex items-center justify-between h-16">
@@ -172,12 +167,10 @@ const canonicalUrl = new URL(currentPath, Astro.site);
       <button type="button" class="ml-2 underline font-medium text-primary-700 hover:text-primary-800">{offline.retryLabel}</button>
     </div>
 
-    <!-- Main Content -->
     <main id="main" tabindex="-1" class="flex-grow">
       <slot />
     </main>
 
-    <!-- Footer -->
     <footer class="bg-neutral-800 text-neutral-300 py-12">
       <div class="container-wide">
         <div class="grid md:grid-cols-4 gap-8">
@@ -239,13 +232,13 @@ const canonicalUrl = new URL(currentPath, Astro.site);
          so nothing here depends on the header surviving from one page to the
          next (as it would not under Astro's ClientRouter). -->
     <script>
-      import { loadAnalytics } from '../client/analytics.ts';
+      import { setUpAnalytics } from '../client/analytics.ts';
       import { setUpMobileMenu } from '../client/mobileMenu.ts';
       import { setUpOffline } from '../client/offlineUi.ts';
 
       // Umami analytics (self-hosted, cookieless). Loaded from a script so
       // visitors who send Do Not Track or Global Privacy Control are skipped.
-      loadAnalytics();
+      setUpAnalytics();
 
       // Offline reading: registers the service worker and shows the offline
       // banner and the "available offline" badges. `astro dev` has no sw.js.

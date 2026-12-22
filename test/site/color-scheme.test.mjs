@@ -210,9 +210,8 @@ test('components and pages do not hard-code colours', () => {
   assert.deepEqual(found, [], 'use a token from src/styles/theme.css instead');
 });
 
-test('the status map markers and the Turnstile widget follow the theme', () => {
-  const status = read('src/client/statusPage.ts');
-  assert.match(status, /className: n\.infrastructure \? 'map-marker map-marker-infra' : 'map-marker'/);
+// status-page.test.mjs checks the markers get these classes, and
+// turnstile-widget.test.mjs that the widget is rendered with theme: 'auto'.
+test('the status map markers take their colours from the theme', () => {
   assert.match(css, /\.map-marker \{\s*stroke: var\(--color-map-marker-ring\);\s*fill: var\(--color-map-marker\);/);
-  assert.match(read('src/client/form/turnstileWidget.ts'), /theme: 'auto'/);
 });

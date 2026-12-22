@@ -71,7 +71,7 @@ export function startPolling({
   refresh,
   intervalMs = 60_000,
   win = window,
-  setInterval: every = globalThis.setInterval,
+  setInterval: setIntervalImpl = globalThis.setInterval,
   clock = Date.now,
 }: PollingOptions): { refreshNow: () => Promise<unknown> } {
   const doc = win.document;
@@ -92,7 +92,7 @@ export function startPolling({
     return running;
   };
 
-  every(() => {
+  setIntervalImpl(() => {
     if (!doc.hidden) refreshNow();
   }, intervalMs);
   doc.addEventListener('visibilitychange', () => {

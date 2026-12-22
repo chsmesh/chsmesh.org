@@ -9,7 +9,14 @@
 //
 // All three start `hidden`, so a browser without service workers shows none of them.
 
-import { CACHE_PREFIX, LIVE_ONLY_PAGES, SERVICE_WORKER_PATH } from '../utils/offlineContract.ts';
+import {
+  CACHE_PREFIX,
+  LIVE_ONLY_PAGES,
+  SERVICE_WORKER_PATH,
+  isWorkerMessage,
+  type PageMessage,
+  type ServedFallback,
+} from '../utils/offlineContract.ts';
 
 const show = (doc: Document, selector: string, visible: boolean) => {
   for (const element of doc.querySelectorAll<HTMLElement>(selector)) element.hidden = !visible;
@@ -29,7 +36,7 @@ export const readableOffline = (pathname: string): boolean => !LIVE_ONLY_PAGES.s
  * The site was slow or failing and the worker answered from the cache. Offline
  * the other banner already says why; this one is for a device that is online.
  */
-function showFallback(fallback: 'saved' | 'offline-page' | null | undefined, win: Window = window) {
+function showFallback(fallback: ServedFallback | null, win: Window) {
   if (!fallback || win.navigator.onLine === false) return;
   for (const banner of win.document.querySelectorAll<HTMLElement>('[data-fallback-banner]')) {
     for (const text of banner.querySelectorAll<HTMLElement>('[data-fallback]')) text.hidden = text.dataset.fallback !== fallback;
@@ -58,7 +65,7 @@ async function updateIndicator(win: Window) {
  * worker off visitors' devices if offline reading is ever removed; see
  * `retired` in src/integrations/offline.ts for the other half.
  */
-export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?: Window }) {
+export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?: Window & typeof globalThis }) {
   const { navigator, caches } = win;
   const updateBanner = () => show(win.document, '[data-offline-banner]', navigator.onLine === false);
   win.addEventListener('online', updateBanner);
@@ -78,11 +85,16 @@ export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?
 
   // The worker posts this once a new version has saved everything.
   navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data?.type === 'offline-ready') updateIndicator(win);
-    if (event.data?.type === 'served') showFallback(event.data.fallback, win);
+    const data: unknown = event.data;
+    if (!isWorkerMessage(data)) return;
+    if (data.type === 'offline-ready') updateIndicator(win);
+    else showFallback(data.fallback, win);
   });
   // Ask the worker that served this page whether it had to use the cache.
-  navigator.serviceWorker.controller?.postMessage({ type: 'served-how' });
-  navigator.serviceWorker.register(SERVICE_WORKER_PATH).catch(() => {});
+  navigator.serviceWorker.controller?.postMessage({ type: 'served-how' } satisfies PageMessage);
+  // Without a worker the page still works; it just cannot be read offline.
+  navigator.serviceWorker
+    .register(SERVICE_WORKER_PATH)
+    .catch((error: unknown) => win.console.warn('Offline reading unavailable: the service worker did not register', error));
   updateIndicator(win);
 }

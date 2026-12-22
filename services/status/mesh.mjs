@@ -3,6 +3,16 @@
 // messages, plus AES-CTR decryption with the public LongFast key. No
 // dependencies; field numbers follow meshtastic/protobufs (mesh.proto,
 // mqtt.proto, telemetry.proto).
+//
+// A missing field: proto3 does not send a field at its default, so a plain
+// scalar that is absent decodes to that default (0, '' or false), as the
+// sender meant it. A node with no role field is a CLIENT (role 0), and one
+// with no hardware model is UNSET (0, which hardwareName reports as null).
+// Where 0 would be a false reading the decoder gives null instead: a
+// position at 0,0, and any telemetry metric not sent (so a LocalStats value
+// of exactly 0, which proto3 does not send, also reads as null). The MeshPacket fields a
+// gateway adds on receipt (rxTime, rxSnr, rxRssi, relayNode) are undefined
+// when absent, as the MeshPacket type says.
 
 import crypto from 'node:crypto';
 
@@ -111,10 +121,11 @@ const ROLES = Object.freeze([
 ]);
 
 /**
- * @param {number | undefined} n
- * @returns {string | null}
+ * The device role's name (0 is CLIENT), "ROLE_<n>" for a number not in the list.
+ * @param {number} n
+ * @returns {string}
  */
-export const roleName = (n) => (n === undefined ? null : ROLES[n] ?? `ROLE_${n}`);
+export const roleName = (n) => ROLES[n] ?? `ROLE_${n}`;
 
 /** The public default channel key ("AQ==" expanded), used by LongFast. */
 export const DEFAULT_KEY = Buffer.from('d4f1bb3a20290759f0bcffabcf4e6901', 'hex');

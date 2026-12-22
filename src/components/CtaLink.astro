@@ -1,32 +1,34 @@
 ---
 import type { HTMLAttributes } from 'astro/types';
-import { getCtaClass, getCtaLinkAttrs, type CtaSize, type CtaVariant } from '../utils/cta.ts';
-import { isExternalHref } from '../utils/siteLinks.ts';
+import { getCtaClass, type Cta, type CtaSize } from '../utils/cta.ts';
+import { getGlobal } from '../utils/global.ts';
+import { isExternalHref, newTabAttrs, resolveHref } from '../utils/siteLinks.ts';
 import ExternalLinkIcon from './ExternalLinkIcon.astro';
 
 /**
- * A call-to-action button from a `ctaSchema` entry, its href already
- * resolved. A link to another website opens in a new tab (getCtaLinkAttrs)
- * and carries the external-link icon and a screen-reader note saying so, as
- * SiteLink.astro does for header and footer links. `class` is added to the
- * button classes; anything in the slot (an arrow) goes after the label. Any
- * other attribute passes through to the anchor, so a page's scoped styles
- * still reach it.
+ * A button link. `cta` is a `ctaSchema` entry as the editor wrote it, or a
+ * label and href the page builds itself; its href is resolved here
+ * (`@links.*` tokens, the canonical trailing slash), so callers pass it as
+ * it is. A link to another website opens in a new tab and carries the
+ * external-link icon and a screen-reader note saying so, as SiteLink.astro
+ * does for header and footer links. `class` is added to the button classes;
+ * anything in the slot (an arrow) goes after the label. Any other attribute
+ * passes through to the anchor, so a page's scoped styles still reach it.
  */
 interface Props extends Omit<HTMLAttributes<'a'>, 'href' | 'target' | 'rel' | 'class'> {
-  href: string;
-  label: string;
-  variant?: CtaVariant;
+  cta: Cta;
   size?: CtaSize;
   class?: string;
 }
 
-const { href, label, variant, size, class: extraClass, ...attrs } = Astro.props;
+const { cta, size, class: extraClass, ...attrs } = Astro.props;
+const href = resolveHref(cta.href, (await getGlobal('site')).links);
 const external = isExternalHref(href);
-const className = extraClass ? `${getCtaClass(variant, size)} ${extraClass}` : getCtaClass(variant, size);
+const buttonClass = getCtaClass(cta.variant, size);
+const className = extraClass ? `${buttonClass} ${extraClass}` : buttonClass;
 const NEW_TAB_TEXT = '(opens in a new tab)';
 ---
 
-<a href={href} {...getCtaLinkAttrs(href)} class={className} {...attrs}>
-  {label}<slot />{external && <><ExternalLinkIcon class="w-4 h-4 ml-2" /><span class="sr-only">{NEW_TAB_TEXT}</span></>}
+<a href={href} {...newTabAttrs(external)} class={className} {...attrs}>
+  {cta.label}<slot />{external && <><ExternalLinkIcon class="w-4 h-4 ml-2" /><span class="sr-only">{NEW_TAB_TEXT}</span></>}
 </a>
