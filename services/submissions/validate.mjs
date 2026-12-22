@@ -20,8 +20,13 @@ import { formatBytes, isPlainObject } from './util.mjs';
  */
 
 /**
+ * What a link of a `links` field points to.
+ * @typedef {'purchase' | 'docs' | 'download' | 'community'} LinkType
+ */
+
+/**
  * One entry of a `links` field.
- * @typedef {{ label: string, url: string, type?: string }} LinkEntry
+ * @typedef {{ label: string, url: string, type?: LinkType }} LinkEntry
  */
 
 /**
@@ -95,8 +100,13 @@ const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const EMAIL_MAX_LENGTH = 254;
 const URL_MAX_LENGTH = 2000;
 const LINK_LABEL_MAX_LENGTH = 80;
-/** @type {readonly string[]} */
+/** @type {readonly LinkType[]} */
 const LINK_TYPES = ['purchase', 'docs', 'download', 'community'];
+/**
+ * @param {unknown} value
+ * @returns {value is LinkType}
+ */
+const isLinkType = (value) => LINK_TYPES.some((type) => type === value);
 
 /**
  * A number sent as a JSON number or as numeric text ("32.7765"). Anything
@@ -262,7 +272,7 @@ function checkLinks(name, spec, raw, errors) {
     /** @type {LinkEntry} */
     const link = { label, url };
     if (item.type !== undefined && item.type !== '') {
-      if (typeof item.type !== 'string' || !LINK_TYPES.includes(item.type)) errors.push(`${name}[${index}].type is invalid`);
+      if (!isLinkType(item.type)) errors.push(`${name}[${index}].type is invalid`);
       else link.type = item.type;
     }
     links.push(link);
@@ -366,16 +376,16 @@ function checkField(name, spec, raw, errors, notes) {
 }
 
 /**
- * Validate a raw JSON payload for `kind`. Returns `{ ok, errors, notes, data }`
- * where `data` contains only the recognised, normalised fields and `notes`
- * lists adjustments a reviewer should know about (DST edge cases).
+ * Validate a JSON object payload for `kind` (submit.mjs refuses a body that
+ * is not an object first). Returns `{ ok, errors, notes, data }` where `data`
+ * contains only the recognised, normalised fields and `notes` lists
+ * adjustments a reviewer should know about (DST edge cases).
  * @param {Kind} kind
- * @param {unknown} payload
+ * @param {Record<string, unknown>} payload
  * @returns {Validation}
  */
 export function validate(kind, payload) {
   const spec = SPECS[kind];
-  if (!isPlainObject(payload)) return { ok: false, errors: ['body must be a JSON object'], notes: [], data: null };
   /** @type {string[]} */
   const errors = [];
   /** @type {string[]} */

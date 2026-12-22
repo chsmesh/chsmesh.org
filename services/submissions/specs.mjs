@@ -3,7 +3,6 @@
 // forwarded (contact kinds), and the honeypot trap field. Data only; validate.mjs applies the specs.
 
 import { SITE_TIME_ZONE } from './time-zone.mjs';
-import { isPlainObject } from './util.mjs';
 
 // ---------------------------------------------------------------------------
 // Field specs. Each kind lists the fields the public form sends; anything not
@@ -240,10 +239,10 @@ export const HONEYPOT_FIELD = 'extra_details';
 
 /**
  * True when the payload filled the trap field.
- * @param {unknown} payload
+ * @param {Record<string, unknown>} payload
  * @returns {boolean}
  */
 export function trippedHoneypot(payload) {
-  const value = isPlainObject(payload) ? payload[HONEYPOT_FIELD] : undefined;
+  const value = payload[HONEYPOT_FIELD];
   return typeof value === 'string' && value.trim() !== '';
 }

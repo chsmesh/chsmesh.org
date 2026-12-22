@@ -104,7 +104,6 @@ test('validate rejects missing, malformed and out-of-range values', () => {
   for (const fragment of ['title is required', 'date must be', 'coordinates.lat', 'rsvpLink must be', 'maxAttendees must be a whole number', 'submitterEmail must be']) {
     assert.ok(result.errors.some((e) => e.includes(fragment)), `expected an error mentioning "${fragment}", got: ${result.errors.join('; ')}`);
   }
-  assert.equal(validate('guide', 'string').ok, false);
 });
 
 test('validate takes numbers and numeric text, never null, booleans, blanks, lists or objects as numbers', () => {
@@ -443,7 +442,6 @@ test('the trap field trips on text, and only on its own name', () => {
     assert.equal(trippedHoneypot({ [HONEYPOT_FIELD]: blank }), false, JSON.stringify(blank));
   }
   assert.equal(trippedHoneypot({}), false);
-  assert.equal(trippedHoneypot(null), false);
   // The field's old name, which browsers autofill: a real visitor's
   // submission from a page that still has it must not be dropped.
   assert.equal(trippedHoneypot({ website: 'https://example.com' }), false);

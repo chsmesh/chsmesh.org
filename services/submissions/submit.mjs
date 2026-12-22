@@ -62,7 +62,7 @@ const badRequestBody = (error, errors = []) => ({ ok: false, error, errors });
  * @param {{ siteOrigin: string,
  *   github: ReturnType<typeof import('./github.mjs').createGitHubClient>,
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
- *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<TurnstileOutcome>,
+ *   verifyTurnstile: (token: unknown, ip: string, kind: Kind) => Promise<TurnstileOutcome>,
  *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} options
  * @returns {{ handle: (req: IncomingMessage, res: ServerResponse, kind: string | undefined) => Promise<void>, stop: () => void }}
  */
@@ -215,8 +215,8 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
       return refundAndSend(status, status === 400 ? badRequestBody(message) : { ok: false, error: message });
     }
 
-    // validate() refuses a body that is not an object too, but checking here
-    // spares Cloudflare a siteverify call for a request that cannot succeed.
+    // Before the siteverify call, so a request that cannot succeed costs
+    // Cloudflare nothing; trippedHoneypot() and validate() rely on it.
     if (!isPlainObject(payload)) return refundAndSend(400, badRequestBody('body must be a JSON object'));
 
     // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in

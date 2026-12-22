@@ -4,6 +4,8 @@
 import { errorMessage, isPlainObject, siteHostname } from './util.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
 
+/** @import { Kind } from './specs.mjs' */
+
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 // Cloudflare documents a token as at most 2048 characters.
 const TOKEN_MAX_LENGTH = 2048;
@@ -55,7 +57,7 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
   /**
    * @param {unknown} token
    * @param {string} ip
-   * @param {string} kind
+   * @param {Kind} kind
    * @returns {Promise<TurnstileOutcome>}
    */
   return async function verify(token, ip, kind) {
