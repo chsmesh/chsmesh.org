@@ -171,7 +171,11 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     // The pull request is public now, so the submission counts against
     // both limits whatever happens next. notifySubmission never rejects.
     const notified = await discord.notifySubmission({ kind, title, email, prUrl: pr.url, labelled: pr.labelled });
-    if (!notified) log.log(`Submission (${kind}) from ${email}: ${pr.url ?? 'GitHub sent no pull request URL; look among the open pull requests'}`);
+    if (!notified) {
+      // The only record of the email that ties it to the pull request.
+      const where = pr.url ?? (pr.number !== null ? `PR #${pr.number}` : 'GitHub sent no pull request URL or number; look among the open pull requests');
+      log.log(`Submission (${kind}) from ${email}: ${where}`);
+    }
     // `pullRequest` is left out, not sent as null, when GitHub's answer had no URL.
     return sendJson(res, 200, { ok: true, ...(pr.url ? { pullRequest: pr.url } : {}) });
   }

@@ -111,8 +111,10 @@ or on GitHub.
 - **Body** shows the file path, a table of the submitted fields, and a review
   checklist.
 - **Contact details** are never in the pull request. The submitter's email
-  goes only to the private moderators' Discord channel, in a message that
-  links to the pull request.
+  goes to the private moderators' Discord channel, in a message that links to
+  the pull request. When no Discord notice can be sent (no
+  `DISCORD_WEBHOOK_URL`, or Discord refused it) it is written to the service
+  log instead, with the pull request's URL or number.
 
 ### Build photos
 
@@ -254,7 +256,7 @@ Runtime values are read by the submissions service when it starts.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused, and the CMS sign-in only ever returns a token to this origin. The service refuses to start with a value that is not an origin (a path or a missing scheme), token or not. When `GITHUB_TOKEN` or `DISCORD_WEBHOOK_URL` is set it also refuses to start without one. |
+| `SITE_ORIGIN` | Yes | Public origin of the site, e.g. `https://chsmesh.org`. Submissions from any other origin are refused (a request with no `Origin` header, which browsers always send cross-site, is let through on purpose: Turnstile is what stops scripts), and the CMS sign-in only ever returns a token to this origin. The service refuses to start with a value that is not an origin (a path or a missing scheme), token or not. When `GITHUB_TOKEN` or `DISCORD_WEBHOOK_URL` is set it also refuses to start without one. |
 | `GITHUB_TOKEN` | Yes | Token the service uses to open pull requests. See [GitHub setup](#github-setup). |
 | `GITHUB_REPO` | No | Defaults to `chsmesh/chsmesh.org`. |
 | `GITHUB_BASE_BRANCH` | No | Defaults to `main`. |

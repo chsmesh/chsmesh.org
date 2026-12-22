@@ -319,8 +319,13 @@ test('without a Discord notice or a pull request URL, the log still says where t
   const res = await unlisted.submit('guide', GUIDE);
   assert.deepEqual(res.json, { ok: true });
   const line = unlisted.logs.find((entry) => entry.startsWith('log: Submission (guide)'));
-  assert.match(line, /from jordan@example\.com: GitHub sent no pull request URL/);
+  assert.match(line, /from jordan@example\.com: GitHub sent no pull request URL or number/);
   assert.doesNotMatch(line, /null|undefined/);
+
+  // A number without a URL still ties the email to its pull request.
+  const numbered = await service(t, { env: { DISCORD_WEBHOOK_URL: '' }, routes: { [`POST ${API}/pulls`]: () => json({ number: 7 }, 201) } });
+  assert.equal((await numbered.submit('guide', GUIDE)).status, 200);
+  assert.ok(numbered.logs.includes('log: Submission (guide) from jordan@example.com: PR #7'), numbered.logs.join('\n'));
 });
 
 test('a GitHub call that times out or answers garbage is answered 502 and logged with the call that failed', async (t) => {
