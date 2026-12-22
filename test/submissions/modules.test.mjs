@@ -1,6 +1,8 @@
-// The service's focused modules, tested directly: what the image ships, and
-// the parts http.test.mjs only reaches through a whole request (the HTTP
-// helpers, the upstream clients, the route pieces).
+// What the image ships, and the modules with I/O or plumbing that
+// http.test.mjs only reaches through a whole request: the value helpers, the
+// HTTP helpers, the upstream clients (GitHub, Turnstile, Discord senders),
+// OAuth and the submit route. The pure payload pipeline (validation, content
+// files, pull request text, notice and verdict builders) is in helpers.test.mjs.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +13,6 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 import * as util from '../../services/submissions/util.mjs';
-import * as validation from '../../services/submissions/validate.mjs';
 import * as discord from '../../services/submissions/discord.mjs';
 import * as turnstile from '../../services/submissions/turnstile.mjs';
 import { sendJson, sendText, readJson, clientIp, RequestBodyError } from '../../services/submissions/http.mjs';
@@ -85,49 +86,6 @@ test('util: truncate cuts to the limit with an ellipsis, never through a surroga
   assert.equal(util.truncate('abcd', 3), 'ab…');
   assert.equal(util.truncate('a😀b', 3), 'a…', 'half an emoji is dropped, not kept');
   assert.equal(util.truncate('a😀bc', 4), 'a😀…');
-});
-
-test('validate: isPhoto accepts only a photo with every field it promises', () => {
-  const photo = { type: 'png', ext: 'png', bytes: Buffer.from('x'), width: 1, height: 1 };
-  assert.equal(validation.isPhoto(photo), true);
-  assert.equal(validation.isPhoto({ ...photo, alt: 'A roof' }), true);
-  for (const missing of ['type', 'ext', 'bytes', 'width', 'height']) {
-    const { [missing]: _, ...rest } = photo;
-    assert.equal(validation.isPhoto(rest), false, `a photo without ${missing}`);
-  }
-  for (const value of [null, [], 'x', { bytes: 'not a buffer' }]) assert.equal(validation.isPhoto(value), false);
-});
-
-test('validate: the named length limits sit exactly where they did', () => {
-  const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
-  const errorsFor = (extra) => validation.validate('resource', resource(extra)).errors;
-
-  const local = 'a'.repeat(254 - '@b.example'.length);
-  assert.deepEqual(errorsFor({ submitterEmail: `${local}@b.example` }), []);
-  assert.deepEqual(errorsFor({ submitterEmail: `a${local}@b.example` }), ['submitterEmail must be an email address']);
-
-  const url = (length) => `https://e.example/${'a'.repeat(length - 'https://e.example/'.length)}`;
-  assert.deepEqual(errorsFor({ image: url(2000) }), []);
-  assert.deepEqual(errorsFor({ image: url(2001) }), ['image must be an http(s) URL']);
-  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: url(2001) }] }), ['links[0].url must be an http(s) URL']);
-
-  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(80), url: 'https://e.example' }] }), []);
-  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(81), url: 'https://e.example' }] }), ['links[0].label is required (max 80 characters)']);
-  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: 'https://e.example', type: 'shop' }] }), ['links[0].type is invalid']);
-  assert.deepEqual(validation.validate('resource', resource({ links: [{ label: 'x', url: 'https://e.example', type: 'docs' }] })).data.links, [
-    { label: 'x', url: 'https://e.example', type: 'docs' },
-  ]);
-});
-
-test('validate: every photo is checked and reported in order, and only good ones are kept', () => {
-  const { errors } = validation.validate('build', {
-    title: 'T',
-    builder: 'B',
-    description: 'D',
-    submitterEmail: 'a@b.example',
-    photos: [{ data: 'not base64!' }, {}, { data: Buffer.from('GIF89a....').toString('base64') }],
-  });
-  assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
 });
 
 test('http: sendJson answers JSON and sendText the type it is given, never cached, with an exact length', () => {

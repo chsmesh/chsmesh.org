@@ -1,7 +1,12 @@
+// The pure payload pipeline, tested directly: validation, the content file
+// and pull request a submission becomes, the Discord notice and Turnstile
+// verdict builders, the specs and the time zone helpers. Modules with I/O are
+// in modules.test.mjs, whole requests in http.test.mjs.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { validate } from '../../services/submissions/validate.mjs';
+import { isPhoto, validate } from '../../services/submissions/validate.mjs';
 import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
 import { pullRequestBody, pullRequestLabels, pullRequestTitle, isSubmissionTitle, workflowBranch, summaryRows, CMS_LABEL_PREFIX, CMS_STATUS_LABEL, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
@@ -687,4 +692,47 @@ test('bad coordinates, links or photos refuse the submission and report every pr
   const photos = validate('build', { ...build, photos: [{ data: jpeg().toString('base64') }, { data: 'not base64!' }, {}] });
   assert.equal(photos.ok, false);
   assert.equal(photos.errors.length, 2, 'every bad photo is reported');
+});
+
+test('validate: isPhoto accepts only a photo with every field it promises', () => {
+  const photo = { type: 'png', ext: 'png', bytes: Buffer.from('x'), width: 1, height: 1 };
+  assert.equal(isPhoto(photo), true);
+  assert.equal(isPhoto({ ...photo, alt: 'A roof' }), true);
+  for (const missing of ['type', 'ext', 'bytes', 'width', 'height']) {
+    const { [missing]: _, ...rest } = photo;
+    assert.equal(isPhoto(rest), false, `a photo without ${missing}`);
+  }
+  for (const value of [null, [], 'x', { bytes: 'not a buffer' }]) assert.equal(isPhoto(value), false);
+});
+
+test('validate: the named length limits sit exactly where they did', () => {
+  const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
+  const errorsFor = (extra) => validate('resource', resource(extra)).errors;
+
+  const local = 'a'.repeat(254 - '@b.example'.length);
+  assert.deepEqual(errorsFor({ submitterEmail: `${local}@b.example` }), []);
+  assert.deepEqual(errorsFor({ submitterEmail: `a${local}@b.example` }), ['submitterEmail must be an email address']);
+
+  const url = (length) => `https://e.example/${'a'.repeat(length - 'https://e.example/'.length)}`;
+  assert.deepEqual(errorsFor({ image: url(2000) }), []);
+  assert.deepEqual(errorsFor({ image: url(2001) }), ['image must be an http(s) URL']);
+  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: url(2001) }] }), ['links[0].url must be an http(s) URL']);
+
+  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(80), url: 'https://e.example' }] }), []);
+  assert.deepEqual(errorsFor({ links: [{ label: 'l'.repeat(81), url: 'https://e.example' }] }), ['links[0].label is required (max 80 characters)']);
+  assert.deepEqual(errorsFor({ links: [{ label: 'x', url: 'https://e.example', type: 'shop' }] }), ['links[0].type is invalid']);
+  assert.deepEqual(validate('resource', resource({ links: [{ label: 'x', url: 'https://e.example', type: 'docs' }] })).data.links, [
+    { label: 'x', url: 'https://e.example', type: 'docs' },
+  ]);
+});
+
+test('validate: every photo is checked and reported in order, and only good ones are kept', () => {
+  const { errors } = validate('build', {
+    title: 'T',
+    builder: 'B',
+    description: 'D',
+    submitterEmail: 'a@b.example',
+    photos: [{ data: 'not base64!' }, {}, { data: Buffer.from('GIF89a....').toString('base64') }],
+  });
+  assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
 });
