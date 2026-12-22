@@ -1,5 +1,5 @@
 // Each submission form renders its Turnstile widget with
-// turnstileAction(kind) (src/utils/formContract.ts), and the submissions
+// turnstileAction(kind) (src/utils/form/formContract.ts), and the submissions
 // service refuses a token whose action is not the one it expects for the
 // route (services/submissions/turnstile.mjs). The two are written on either
 // side of the network, so renaming one would pass every other test and then
@@ -8,9 +8,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTurnstileVerifier } from '../../services/submissions/turnstile.mjs';
-import { turnstileAction } from '../../src/utils/formContract.ts';
+import { turnstileAction } from '../../src/utils/form/formContract.ts';
 
-const configs = await import('../../src/utils/formConfigs.ts');
+const configs = await import('../../src/utils/form/formConfigs.ts');
 const kinds = Object.values(configs)
   .filter((value) => value && typeof value === 'object' && 'kind' in value && Array.isArray(value.fields))
   .map((config) => config.kind);

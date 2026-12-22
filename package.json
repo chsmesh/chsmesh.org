@@ -24,10 +24,10 @@
     "test": "node --test \"test/**/*.test.mjs\"",
     "test:security": "node --test test/security/*.test.mjs",
     "pretest:site": "node scripts/check-install.mjs",
-    "test:site": "node --test $(find . \\( -name node_modules -o -name dist -o -name '.?*' -o -path ./test/submissions -o -path ./test/status -o -path ./test/build -o -path ./test/build-fixtures \\) -prune -o -name '*.test.mjs' -print)",
-    "test:build": "REQUIRE_DIST=1 node --test test/build/*.test.mjs",
+    "test:site": "node --test $(find . \\( -name node_modules -o -name dist -o -name '.?*' -o -path ./test/submissions -o -path ./test/status -o -path ./test/dist -o -path ./test/dist-fixtures \\) -prune -o -name '*.test.mjs' -print)",
+    "test:build": "REQUIRE_DIST=1 node --test test/dist/*.test.mjs",
     "build:fixtures": "CONTENT_FIXTURES=1 astro build --outDir dist-fixtures",
-    "test:fixtures": "npm run build:fixtures && REQUIRE_FIXTURES_DIST=1 node --test test/build-fixtures/*.test.mjs",
+    "test:fixtures": "npm run build:fixtures && REQUIRE_FIXTURES_DIST=1 node --test test/dist-fixtures/*.test.mjs",
     "test:submissions": "node --test test/submissions/*.test.mjs",
     "test:status": "node --test test/status/*.test.mjs"
   },
@@ -51,6 +51,7 @@
     "@types/hast": "^3.0.5",
     "@types/leaflet": "1.9",
     "@types/node": "^22.20.8",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "yaml": "^2.9.1"
   }
 }

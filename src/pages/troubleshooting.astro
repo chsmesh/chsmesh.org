@@ -4,13 +4,11 @@ import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
 import { getCtaClass } from '../utils/cta.ts';
-import { resolveSiteLink } from '../utils/siteLinks.ts';
 import CtaLink from '../components/CtaLink.astro';
 import SiteLink from '../components/SiteLink.astro';
 import { stepAnchor, validateFlows } from '../utils/troubleshooting.ts';
 
 const page = await getGlobal('troubleshooting');
-const site = await getGlobal('site');
 
 const flows = (await getCollection('troubleshooting')).sort(
   (a, b) => a.data.order - b.data.order || a.data.title.localeCompare(b.data.title)
@@ -110,7 +108,7 @@ const BACK_LABEL = 'Back one step';
                             <ul class="ts-links">
                               {step.links.map((link) => (
                                 <li>
-                                  <SiteLink {...resolveSiteLink(link, site.links)} />
+                                  <SiteLink {...link} />
                                 </li>
                               ))}
                             </ul>

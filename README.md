@@ -229,7 +229,9 @@ src/
 services/
 ├── submissions/        # Form submissions and CMS sign-in (see docs/cms-and-submissions.md)
 └── status/             # Collector behind /status (see docs/status.md)
-test/                   # node:test suites: site/, security/, build/, submissions/, status/
+test/                   # node:test suites: site/, security/, submissions/, status/, and
+                        # dist/ and dist-fixtures/, which check the built site;
+                        # fixtures/ holds the meetups and builds CONTENT_FIXTURES=1 loads
 ```
 
 Two collections are defined and routed but currently hold no entries:
@@ -284,10 +286,12 @@ Edge cases:
   `troubleshooting.ts` (the content schema and `troubleshooter.ts` both use
   it), `downloads.ts` (`astro.config.mjs`, `scripts/build-pdfs.mjs` and
   the handbook page's link rewriting in `src/client/handbookLinks.ts`) and
-  `formContract.ts` (`SubmissionForm.astro` and `src/client/form/`) are
-  examples.
-- **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
-  is read only by the pages that render a form. A `src/utils/` module that
+  `form/formContract.ts` (`SubmissionForm.astro` and `src/client/form/`)
+  are examples. The form's two modules sit in `src/utils/form/`, mirroring
+  `src/client/form/`; the rest of `src/utils/` stays flat until another
+  theme grows past a few files.
+- **Only pages use it.** Shared still means `src/utils/`:
+  `form/formConfigs.ts` is read only by the pages that render a form. A `src/utils/` module that
   imports a Node built-in or an `astro:*` virtual module (`astro:content`
   runs only while pages render) must never be imported from `src/client/`
   or an Astro `<script>` block, directly or through another module;
@@ -327,6 +331,15 @@ behaviour to the page's markup:
   keys it uses. When it needs one container element rather than the whole
   page (`setUpTroubleshooter`, `setUpGlossarySearch`), `root` is required,
   and the `<script>` finds the element and passes it.
+- **Missing markup.** Markup the build always renders for a feature (a
+  SubmissionForm's own nodes, the picker of a configured photos field, the
+  status page's blocks) is a broken template when it is missing: the
+  function throws. `setUpSubmissionForms` catches that per form, logs it
+  and shuts that form (no native post, a disabled button, a note in its
+  error box), so the other forms on the page still work. Markup that is absent on
+  purpose, such as the troubleshooter's flows or the glossary list when
+  there is no content and the page shows its empty note instead, makes the
+  function do nothing.
 - **Other verbs.** `init*` is a factory that builds one widget and returns
   its handle (`initPhotoField`, `initDynamicArrayFields`,
   `initFormTurnstile`). `startPolling` is a timer helper and `track` sends
@@ -379,10 +392,10 @@ Docker build. A value the site needs from another service file (the form
 honeypot name, the photo size limit) is copied, with a "keep in step"
 comment and a test that compares the two copies. The submission forms'
 field names, length limits and fixed select options in
-`src/utils/formConfigs.ts` restate the service's `SPECS`
+`src/utils/form/formConfigs.ts` restate the service's `SPECS`
 (`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
 compares them form by form. Each form's Turnstile action comes from `turnstileAction` in
-`src/utils/formContract.ts`, and `test/site/turnstile-action.test.mjs` runs
+`src/utils/form/formContract.ts`, and `test/site/turnstile-action.test.mjs` runs
 it through the service's own token check.
 
 The guide and resource category and difficulty keys follow the same rule.
@@ -598,7 +611,9 @@ checking inbound links.
 separate jobs:
 
 - **`site`**: `npm ci`, `npm run test:site` (every `*.test.mjs` outside
-  `test/submissions/`, `test/status/`, `test/build/` and `test/build-fixtures/`), `npm run build`, `npm run test:build` (checks `dist/` itself:
+  `test/submissions/`, `test/status/`, `test/dist/` and
+  `test/dist-fixtures/`), `npm run build`, `npm run test:build` (the suites
+  in `test/dist/`, which check `dist/` itself:
   every guide and meetup page must point at a share image the build emitted,
   and the service worker must list the guides and only files that exist),
   `npm run test:fixtures` (builds again into `dist-fixtures/` with the test
@@ -611,7 +626,7 @@ separate jobs:
   (`npm run check:links`, see [Link checking](#link-checking)).
 - **`submissions`**: the service tests in `test/submissions/` on Node 22, the
   service's runtime version (`npm run test:submissions`). Locally, `npm test`
-  runs every suite, except that the ones under `test/build/` skip themselves
+  runs every suite, except that the ones under `test/dist/` skip themselves
   there; run them with `npm run build && npm run test:build`.
 - **`submissions-image`**: builds `services/submissions/Dockerfile` and checks
   that the container answers `/healthz`.

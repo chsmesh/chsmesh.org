@@ -1,6 +1,6 @@
 // What the build puts in the service worker's install list
 // (src/integrations/offline.ts), checked against small fake dist/ folders.
-// test/build/offline.test.mjs checks the real build.
+// test/dist/offline.test.mjs checks the real build.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

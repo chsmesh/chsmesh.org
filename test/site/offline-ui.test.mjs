@@ -5,7 +5,7 @@
 // offline.test.mjs and service-worker.test.mjs cover the worker itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageKey, readableOffline, setUpOffline } from '../../src/client/offlineUi.ts';
+import { pageKey, isReadableOffline, setUpOffline } from '../../src/client/offlineUi.ts';
 import { CACHE_PREFIX } from '../../src/utils/offlineContract.ts';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
 
@@ -57,11 +57,11 @@ test('should save a page under its path with a trailing slash, as the worker doe
 });
 
 test('should not call a saved copy of a live-data page readable offline', () => {
-  assert.equal(readableOffline('/status/'), false);
-  assert.equal(readableOffline('/status'), false);
-  assert.equal(readableOffline('/guides/initial-setup/'), true);
-  assert.equal(readableOffline('/'), true);
-  assert.equal(readableOffline('/builds/'), true);
+  assert.equal(isReadableOffline('/status/'), false);
+  assert.equal(isReadableOffline('/status'), false);
+  assert.equal(isReadableOffline('/guides/initial-setup/'), true);
+  assert.equal(isReadableOffline('/'), true);
+  assert.equal(isReadableOffline('/builds/'), true);
 });
 
 test('should show the offline banner only while the browser reports no connection', async () => {

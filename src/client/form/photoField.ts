@@ -7,7 +7,7 @@
 // the device. The submissions service strips metadata again on its side; it is
 // the trust boundary, this is a courtesy. The thumbnails shown in the list are
 // the re-encoded photos, so what people see is what gets sent.
-import { CONTROL_CLASS, type FormField } from '../../utils/formContract.ts';
+import { CONTROL_CLASS, type FormField } from '../../utils/form/formContract.ts';
 import { element, type PageWindow } from '../dom.ts';
 
 // Longest edge of an uploaded photo, in pixels.
@@ -106,19 +106,17 @@ async function downscaleToJpeg(win: PageWindow, file: File): Promise<string> {
 
 /**
  * Set up the picker `form`, whose config id is `formId`, renders for the
- * photos field `field`. Null, with a warning, when its markup is missing.
+ * photos field `field`. Throws when that markup is missing: the build always
+ * renders it, and without it a required field would drop out of the checks.
  */
-export function initPhotoField(win: PageWindow, form: HTMLFormElement, field: FormField, formId: string): PhotoField | null {
+export function initPhotoField(win: PageWindow, form: HTMLFormElement, field: FormField, formId: string): PhotoField {
   const { name } = field;
   const doc = win.document;
   const root = form.querySelector<HTMLElement>(`[data-photo-field="${name}"]`);
   const fileInput = root?.querySelector<HTMLInputElement>('input[type="file"]');
   const photoList = root?.querySelector<HTMLElement>('[data-photo-list]');
   const statusLine = root?.querySelector<HTMLElement>('[data-photo-status]');
-  if (!fileInput || !photoList || !statusLine) {
-    console.warn(`Photo field markup incomplete: ${formId} ${name}`);
-    return null;
-  }
+  if (!fileInput || !photoList || !statusLine) throw new Error(`Photo field markup incomplete: ${formId} ${name}`);
 
   const max = field.max ?? DEFAULT_MAX_PHOTOS;
   const required = field.required === true;

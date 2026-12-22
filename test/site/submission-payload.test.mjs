@@ -3,15 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { applyPayloadRules, applyTransformRules, formValues, rejectionMessage, OFFLINE_MESSAGE } = await import(
+const { applyFieldRules, applyPayloadRules, formValues, rejectionMessage, OFFLINE_MESSAGE } = await import(
   '../../src/client/form/submissionPayload.ts'
 );
-const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/formConfigs.ts');
+const { meetupFormConfig, resourceFormConfig, guideFormConfig } = await import('../../src/utils/form/formConfigs.ts');
 const { readConfig } = await import('../../services/submissions/server.mjs');
 
 /** What one form sends for the given typed values, before the Turnstile token. */
 function payloadFor(config, entries) {
-  const data = applyTransformRules(formValues(Object.entries(entries), config.fields), config.transformRules);
+  const data = applyFieldRules(formValues(Object.entries(entries), config.fields), config.fields);
   return applyPayloadRules(data, config.payloadRules);
 }
 
@@ -36,13 +36,13 @@ test('the meetup form nests coordinates only when both are given', () => {
 test('the resource form splits lines and keeps only complete links', () => {
   const data = formValues(Object.entries({ title: 'Radio', pros: ' cheap \n\n small ' }), resourceFormConfig.fields);
   data.links = [
-    { label: 'Shop', url: 'https://example.com' },
-    { label: 'No URL', url: ' ' },
-    { label: '', url: '' },
+    { label: 'Shop', url: 'https://example.com', type: '' },
+    { label: 'No URL', url: ' ', type: 'docs' },
+    { label: '', url: '', type: 'shop' },
   ];
-  const payload = applyPayloadRules(applyTransformRules(data, resourceFormConfig.transformRules), resourceFormConfig.payloadRules);
+  const payload = applyPayloadRules(applyFieldRules(data, resourceFormConfig.fields), resourceFormConfig.payloadRules);
   assert.deepEqual(payload.pros, ['cheap', 'small']);
-  assert.deepEqual(payload.links, [{ label: 'Shop', url: 'https://example.com' }]);
+  assert.deepEqual(payload.links, [{ label: 'Shop', url: 'https://example.com', type: '' }], 'an entry needs its required label and URL');
   assert.equal('order' in payload || 'featured' in payload, false, 'the service sets those itself');
 });
 
@@ -51,15 +51,23 @@ test('the guide form splits prerequisites on commas', () => {
   assert.deepEqual(payload.prerequisites, ['a radio', 'a phone']);
 });
 
-test('transform rules leave non-strings alone and drop empty optional fields', () => {
-  const data = { a: ['x'], b: '3', c: '' };
-  const result = applyTransformRules(data, [{ field: 'a', type: 'number' }, { field: 'b', type: 'number' }, { field: 'c', type: 'splitLines', optional: true }]);
-  assert.deepEqual(result, { a: ['x'], b: 3 });
+const field = (name, extra) => ({ name, label: name, type: 'text', ...extra });
+
+test('field rules leave non-strings alone, keep an empty required field and drop empty optional ones', () => {
+  const data = { a: ['x'], b: '3', c: '', d: '' };
+  const fields = [field('a', { type: 'number' }), field('b', { type: 'number' }), field('c', { split: 'lines' }), field('d', { type: 'number', required: true })];
+  assert.deepEqual(applyFieldRules(data, fields), { a: ['x'], b: 3, d: '' });
 });
 
-test('applyTransformRules does not change the data it is given', () => {
+test('a dynamic-array field with no required subfield keeps any entry with one value', () => {
+  const tags = field('tags', { type: 'dynamic-array', subFields: [field('name'), field('note')] });
+  const data = { tags: [{ name: '', note: 'x' }, { name: ' ', note: '' }] };
+  assert.deepEqual(applyFieldRules(data, [tags]).tags, [{ name: '', note: 'x' }]);
+});
+
+test('applyFieldRules does not change the data it is given', () => {
   const data = { b: '3', c: '' };
-  applyTransformRules(data, [{ field: 'b', type: 'number' }, { field: 'c', type: 'number', optional: true }]);
+  applyFieldRules(data, [field('b', { type: 'number' }), field('c', { type: 'number' })]);
   assert.deepEqual(data, { b: '3', c: '' });
 });
 

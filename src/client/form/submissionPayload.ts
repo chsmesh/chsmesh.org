@@ -1,8 +1,8 @@
-// What SubmissionForm.astro sends: the form's values, reshaped by the rules in
-// its config (src/utils/formConfigs.ts). Pure functions, no DOM, so the
-// reshaping can be tested on its own.
+// What SubmissionForm.astro sends: the form's values, reshaped as its field
+// list and payload rules say (src/utils/form/formConfigs.ts). Pure functions,
+// no DOM, so the reshaping can be tested on its own.
 
-import type { FormField, PayloadRules, TransformRule, TransformType } from '../../utils/formContract.ts';
+import type { FormField, PayloadRules } from '../../utils/form/formContract.ts';
 
 type Data = Record<string, unknown>;
 
@@ -28,25 +28,43 @@ const splitOn = (separator: string) => (value: string) =>
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
 
-// The rules are for text inputs: each turns the typed string into the type
-// the service expects.
-const TRANSFORMS: Record<TransformType, (value: string) => unknown> = {
-  number: (value) => parseFloat(value),
-  splitLines: splitOn('\n'),
-  splitCommas: splitOn(','),
+// How a text field with `split` becomes a list.
+const SPLITTERS: Record<NonNullable<FormField['split']>, (value: string) => string[]> = {
+  lines: splitOn('\n'),
+  commas: splitOn(','),
 };
 
-/** A copy of `data` with the config's transformRules applied. */
-export function applyTransformRules(data: Data, rules: TransformRule[] = []): Data {
+const filled = (value: unknown) => (typeof value === 'string' ? value.trim() !== '' : !isBlank(value));
+
+// A dynamic-array entry worth sending: every required subfield filled (a link
+// needs its label and URL) or, when none is required, any one of them.
+function isFilledEntry(item: unknown, subFields: FormField[]): boolean {
+  if (typeof item !== 'object' || item === null) return filled(item);
+  const values = item as Data;
+  const required = subFields.filter((field) => field.required);
+  return required.length > 0 ? required.every((field) => filled(values[field.name])) : Object.values(values).some(filled);
+}
+
+/**
+ * A copy of `data` reshaped as `fields` say: a number field's text becomes a
+ * number and a field with `split` a list, an optional field left empty is
+ * dropped, and a dynamic-array field loses its unfinished entries. A value
+ * that is not the typed string a rule expects is left as it is.
+ */
+export function applyFieldRules(data: Data, fields: FormField[]): Data {
   const result: Data = { ...data };
-  for (const rule of rules) {
-    const value = result[rule.field];
+  for (const field of fields) {
+    const value = result[field.name];
     if (value === undefined || value === '') {
-      if (rule.optional) delete result[rule.field];
+      if (!field.required) delete result[field.name];
       continue;
     }
-    // Anything that is not a typed string is left as it is.
-    if (typeof value === 'string') result[rule.field] = TRANSFORMS[rule.type](value);
+    if (field.type === 'dynamic-array' && Array.isArray(value)) {
+      result[field.name] = value.filter((item) => isFilledEntry(item, field.subFields ?? []));
+    } else if (typeof value === 'string') {
+      if (field.type === 'number') result[field.name] = parseFloat(value);
+      else if (field.split) result[field.name] = SPLITTERS[field.split](value);
+    }
   }
   return result;
 }
@@ -63,33 +81,17 @@ function nestFields(payload: Data, { sourceFields, targetField }: { sourceFields
   if (complete) payload[targetField] = nested;
 }
 
-function isValidLink(item: object): boolean {
-  const { label, url } = item as { label?: unknown; url?: unknown };
-  return typeof label === 'string' && label.trim() !== '' && typeof url === 'string' && url.trim() !== '';
-}
-
-// An array entry worth sending: a link needs both its label and its URL,
-// another object needs one filled property, and a primitive must not be blank.
-function isFilledEntry(item: unknown): boolean {
-  if (typeof item !== 'object' || item === null) return !isBlank(item);
-  if ('label' in item && 'url' in item) return isValidLink(item);
-  return Object.values(item).some((value) => !isBlank(value));
-}
-
-/** A copy of `data` with the config's payloadRules applied, in the order PayloadRules lists them. */
+/** A copy of `data` with the config's payloadRules applied. */
 export function applyPayloadRules(data: Data, rules: PayloadRules = {}): Data {
   const payload: Data = { ...data };
   for (const rule of rules.nest ?? []) nestFields(payload, rule);
-  for (const field of rules.filterArrayFields ?? []) {
-    const items = payload[field];
-    if (Array.isArray(items)) payload[field] = items.filter(isFilledEntry);
-  }
   return payload;
 }
 
 const KEPT = 'What you typed is still here.';
 export const OFFLINE_MESSAGE = `You appear to be offline, so this was not sent. ${KEPT} Reconnect, then submit again.`;
 export const UNREACHABLE_MESSAGE = `We could not reach the submissions service, so this was not sent. ${KEPT} Please try again in a few minutes.`;
+export const FORM_UNAVAILABLE_MESSAGE = 'This form could not load, so it cannot be sent. Please try again later.';
 export const UNEXPECTED_MESSAGE = `Something went wrong and this was not sent. ${KEPT} Please try again.`;
 export const VERIFICATION_BLOCKED_MESSAGE = `The verification check could not load, so this was not sent. ${KEPT} A privacy extension, ad blocker or network filter may be blocking challenges.cloudflare.com: allow it or try another network, then submit again.`;
 

@@ -26,6 +26,9 @@ export interface HardwareItem {
   href?: string;
 }
 
+/** The id of a resource's card on /resources/ (ResourceCard.astro). */
+export const resourceAnchorId = (id: string): string => `resource-${id}`;
+
 /**
  * Resolve a build's hardware list against the resources collection. An item
  * links to a resource when an editor picked one in the CMS or, failing that,
@@ -38,6 +41,6 @@ export async function resolveHardware(build: Build): Promise<HardwareItem[]> {
   const byTitle = new Map(resources.map((resource) => [resource.data.title.trim().toLowerCase(), resource]));
   return build.data.hardware.map((item) => {
     const resource = (item.resource && bySlug.get(item.resource.id)) ?? byTitle.get(item.name.trim().toLowerCase());
-    return { name: item.name, href: resource ? `/resources/#resource-${resource.id}` : undefined };
+    return { name: item.name, href: resource ? `/resources/#${resourceAnchorId(resource.id)}` : undefined };
   });
 }

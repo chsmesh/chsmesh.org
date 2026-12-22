@@ -1,7 +1,7 @@
 ---
 import { getGlobal } from '../utils/global.ts';
 import { getTaxonomyData } from '../utils/taxonomy.ts';
-import { CONTROL_CLASS, turnstileAction as turnstileActionFor, type FormConfig, type FormConfigBlock, type FormField } from '../utils/formContract.ts';
+import { CONTROL_CLASS, turnstileAction as turnstileActionFor, type FormConfig, type FormConfigBlock, type FormField } from '../utils/form/formContract.ts';
 
 interface Props {
   config: FormConfig;
@@ -50,7 +50,7 @@ for (const field of config.fields) {
 const hasRequired = config.fields.some((field) => field.required || field.subFields?.some((sub) => sub.required));
 
 // The trap field's name. Keep in step with HONEYPOT_FIELD in
-// services/submissions/specs.mjs (test/build/forms.test.mjs checks the two).
+// services/submissions/specs.mjs (test/dist/forms.test.mjs checks the two).
 // It must not look like anything autofill knows: the service drops a
 // submission that fills it, and tells the sender it went through.
 const honeypotField = 'extra_details';
@@ -262,7 +262,6 @@ const formConfigJson = JSON.stringify({
       class="submission-form-error hidden p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700 focus:outline-none focus:ring-2 focus:ring-red-400"
     ></div>
 
-    <!-- Success Message -->
     <div
       id={`${config.id}-success`}
       role="status"

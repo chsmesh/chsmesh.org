@@ -133,8 +133,6 @@ export function meetupEndsAt(data: MeetupDates): Date {
 export const isPastMeetup = (data: MeetupDates, nowMs: number = Date.now()): boolean =>
   meetupEndsAt(data).getTime() <= nowMs;
 
-export const isUpcomingMeetup = (data: MeetupDates, nowMs: number = Date.now()): boolean => !isPastMeetup(data, nowMs);
-
 /**
  * Meetups split at `nowMs` as the meetups index and the home page list them:
  * upcoming soonest first, past most recent first. A meetup stays upcoming

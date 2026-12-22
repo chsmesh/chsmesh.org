@@ -55,7 +55,7 @@ export function setUpGlossaryTooltips({ win = window }: { win?: PageWindow } = {
   // remember the last one that went down.
   let lastPointer = 'mouse';
   doc.addEventListener('pointerdown', (event) => (lastPointer = event.pointerType), true);
-  doc.addEventListener('click', (event) => onClick(win, event, lastPointer));
+  doc.addEventListener('click', (event) => toggleTappedTooltip(win, event, lastPointer));
 }
 
 const TERM = 'a.glossary-term[aria-describedby]';
@@ -114,7 +114,11 @@ function forgetDismissal(win: PageWindow, target: EventTarget | null): Element |
   return target;
 }
 
-function onClick(win: PageWindow, event: MouseEvent, pointerType: string) {
+/**
+ * A click: close the tooltips a tap opened, and on a first touch tap of a term
+ * open its tooltip instead of following the link.
+ */
+function toggleTappedTooltip(win: PageWindow, event: MouseEvent, pointerType: string) {
   const doc = win.document;
   const term = termAt(win, event.target);
   if (!term) {
@@ -136,7 +140,8 @@ function onClick(win: PageWindow, event: MouseEvent, pointerType: string) {
  * letter headings left with nothing under them, and dims those letters in the
  * A-Z bar. A link to an entry that the search has hidden clears the search
  * first, so "Related" links and links from guides always arrive. `root` is
- * the element holding the search box and the list.
+ * the element holding the search box and the list. Does nothing when there
+ * are no entries: the page renders its empty note, and no search box, instead.
  */
 export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: PageWindow }) {
   const doc = win.document;
@@ -150,7 +155,7 @@ export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement;
   const countText = box.dataset.count ?? '';
   const emptyText = box.dataset.empty ?? '';
 
-  const apply = () => {
+  const filterEntries = () => {
     const query = input.value.trim();
     let shown = 0;
     for (const entry of entries) {
@@ -184,11 +189,11 @@ export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement;
     const target = id ? doc.getElementById(id) : null;
     if (!target || !root.contains(target) || !target.closest('[hidden]')) return;
     input.value = '';
-    apply();
+    filterEntries();
     target.scrollIntoView();
   };
 
-  input.addEventListener('input', apply);
+  input.addEventListener('input', filterEntries);
   root.addEventListener('click', (event) => {
     const link = event.target instanceof win.Element ? event.target.closest('.glossary-index a[aria-disabled="true"]') : null;
     if (link) event.preventDefault();
@@ -197,6 +202,6 @@ export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement;
 
   box.hidden = false;
   // A browser may restore the box's text on reload or Back.
-  apply();
+  filterEntries();
   revealTarget();
 }

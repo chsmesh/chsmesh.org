@@ -10,7 +10,7 @@
 const COPIED_MS = 2000;
 
 /** The parts of `window` the buttons use: the clipboard and a timer. */
-export type CopyWindow = Pick<Window, 'setTimeout'> & { document: ParentNode; navigator?: { clipboard?: Partial<Pick<Clipboard, 'writeText'>> } };
+export type CopyWindow = Pick<Window, 'setTimeout' | 'clearTimeout'> & { document: ParentNode; navigator?: { clipboard?: Partial<Pick<Clipboard, 'writeText'>> } };
 
 /** Set up the buttons under `root` (default: `win`'s whole page). Returns how many were set up. */
 export function setUpCopyButtons({ win = window, root = win.document }: { win?: CopyWindow; root?: ParentNode } = {}): number {
@@ -21,6 +21,9 @@ export function setUpCopyButtons({ win = window, root = win.document }: { win?: 
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('button[data-copy]')];
   for (const button of buttons) {
     const label = button.textContent;
+    // One restore timer per button: a second click restarts it, so an earlier
+    // click's timer can't cut the latest "Copied" short.
+    let restore: number | undefined;
     button.hidden = false;
     button.addEventListener('click', async () => {
       const status = button.closest('[data-copy-scope]')?.querySelector('[data-copy-status]');
@@ -34,7 +37,8 @@ export function setUpCopyButtons({ win = window, root = win.document }: { win?: 
       if (!message) return;
       button.textContent = message;
       if (status) status.textContent = message;
-      win.setTimeout(() => {
+      win.clearTimeout(restore);
+      restore = win.setTimeout(() => {
         button.textContent = label;
         if (status) status.textContent = '';
       }, COPIED_MS);

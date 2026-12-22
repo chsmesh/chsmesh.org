@@ -36,7 +36,7 @@ export function meetupHasEnded(endsAt: string | null | undefined, nowMs: number)
  * Milliseconds from `nowMs` until the next of `endTimes` (ISO 8601 instants)
  * passes, or null if none is still to come.
  */
-export function nextMeetupEnd(endTimes: (string | null | undefined)[], nowMs: number): number | null {
+export function msUntilNextMeetupEnd(endTimes: (string | null | undefined)[], nowMs: number): number | null {
   const waits = endTimes.map((value) => Date.parse(value ?? '') - nowMs).filter((wait) => Number.isFinite(wait) && wait > 0);
   return waits.length > 0 ? Math.min(...waits) : null;
 }
@@ -134,7 +134,7 @@ export function setUpMeetupStatus({ win = window }: { win?: PageWindow } = {}) {
     const nowMs = win.Date.now();
     reclassifyMeetups(win, doc, nowMs);
     const meetups = [...doc.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')];
-    const wait = nextMeetupEnd(meetups.map((meetup) => meetup.dataset.endsAt), nowMs);
+    const wait = msUntilNextMeetupEnd(meetups.map((meetup) => meetup.dataset.endsAt), nowMs);
     win.clearTimeout(timer);
     if (wait !== null) timer = win.setTimeout(update, Math.min(wait, MAX_WAIT_MS));
   };

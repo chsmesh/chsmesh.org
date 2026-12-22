@@ -1,4 +1,4 @@
-import type { FormConfig, FormField, TransformRule, TransformType } from './formContract.ts';
+import type { FormConfig, FormField } from './formContract.ts';
 
 /**
  * Submission form configurations.
@@ -21,25 +21,7 @@ const submitterEmailField: FormField = {
   helpText: 'For chsmesh.org contact only (not published on site)',
 };
 
-const SPLIT_TRANSFORMS: Record<NonNullable<FormField['split']>, TransformType> = {
-  lines: 'splitLines',
-  commas: 'splitCommas',
-};
-
-/**
- * A config with the transformRules its fields imply: a number field is sent
- * as a number and a field with `split` as a list. An optional field left
- * empty is dropped.
- */
-function defineFormConfig(config: Omit<FormConfig, 'transformRules'>): FormConfig {
-  const transformRules = config.fields.flatMap((field): TransformRule[] => {
-    const type = field.type === 'number' ? 'number' : field.split && SPLIT_TRANSFORMS[field.split];
-    return type ? [{ field: field.name, type, optional: !field.required }] : [];
-  });
-  return transformRules.length > 0 ? { ...config, transformRules } : config;
-}
-
-export const guideFormConfig = defineFormConfig({
+export const guideFormConfig: FormConfig = {
   id: 'guide-form',
   kind: 'guide',
   title: 'Submit a Guide',
@@ -109,9 +91,9 @@ export const guideFormConfig = defineFormConfig({
   ],
   successMessage: '✓ Guide submitted successfully!',
   disclaimerText: 'By submitting, you agree that your guide will be publicly available under the site\'s license.',
-});
+};
 
-export const meetupFormConfig = defineFormConfig({
+export const meetupFormConfig: FormConfig = {
   id: 'meetup-form',
   kind: 'meetup',
   title: 'Submit a Meetup',
@@ -214,15 +196,13 @@ export const meetupFormConfig = defineFormConfig({
     submitterEmailField,
   ],
   payloadRules: {
-    nest: [
-      { sourceFields: ['lat', 'lng'], targetField: 'coordinates' }
-    ]
+    nest: [{ sourceFields: ['lat', 'lng'], targetField: 'coordinates' }],
   },
   successMessage: '✓ Meetup submitted successfully!',
   disclaimerText: 'By submitting, you agree that your meetup information will be publicly displayed on this website.',
-});
+};
 
-export const resourceFormConfig = defineFormConfig({
+export const resourceFormConfig: FormConfig = {
   id: 'resource-form',
   kind: 'resource',
   title: 'Submit a Resource',
@@ -331,17 +311,14 @@ export const resourceFormConfig = defineFormConfig({
     },
     submitterEmailField,
   ],
-  payloadRules: {
-    filterArrayFields: ['links']
-  },
   successMessage: '✓ Resource submitted successfully!',
   disclaimerText: 'By submitting, you agree that your resource recommendation will be publicly displayed on this website.',
-});
+};
 
 // The form on /builds/, and the one that uploads files. Photos are re-encoded
 // in the browser (src/client/form/photoField.ts) and stripped of metadata again
 // by the service, so a photo's embedded GPS position is never published.
-export const buildFormConfig = defineFormConfig({
+export const buildFormConfig: FormConfig = {
   id: 'build-form',
   kind: 'build',
   title: 'Share Your Build',
@@ -428,13 +405,13 @@ export const buildFormConfig = defineFormConfig({
   ],
   successMessage: '✓ Build submitted! It will appear in the gallery once a moderator has reviewed it.',
   disclaimerText: 'By submitting, you confirm the photos are yours to share and agree that they and your description will be publicly available under the site\'s license.',
-});
+};
 
 // The relay host offer on /relay-sites/. Contact only: the service forwards it
 // to the moderators' Discord channel and writes nothing to the repository. It
 // asks for a neighborhood rather than a street address on purpose; the address
 // is exchanged privately later.
-export const hostFormConfig = defineFormConfig({
+export const hostFormConfig: FormConfig = {
   id: 'host-form',
   kind: 'host',
   title: 'I can host a relay',
@@ -524,4 +501,4 @@ export const hostFormConfig = defineFormConfig({
   ],
   successMessage: '✓ Thank you! A CHS Mesh volunteer will be in touch.',
   disclaimerText: 'This goes privately to the CHS Mesh moderators. Nothing you enter here is published on this site.',
-});
+};

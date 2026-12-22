@@ -69,3 +69,10 @@ test('collect reads the typed values; reset clears every row', async () => {
   fields.reset();
   assert.equal(list.querySelectorAll('[data-array-item]').length, 0);
 });
+
+test('refuses to start when a field\'s list or Add button is missing', () => {
+  const document = new FakeDocument();
+  const form = h(document, 'form', {}, h(document, 'div', { 'data-array-field': 'links' }));
+  document.body.append(form);
+  assert.throws(() => initDynamicArrayFields({ document }, form, [LINKS], 'resource-form'), /Dynamic array field markup incomplete: resource-form links/);
+});

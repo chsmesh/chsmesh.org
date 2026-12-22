@@ -104,7 +104,7 @@ Prioritise in this order.
   promise rejections, missing `await`, races in the services.
 - Meetup dates: a date without an offset is Charleston time; date-only is an
   all-day meetup. Past/upcoming decided by anything other than
-  `isUpcomingMeetup()`/`isPastMeetup()` (`meetupEndsAt()`), or a static page
+  `splitMeetupsByTime()`/`isPastMeetup()` (`meetupEndsAt()`), or a static page
   missing the `data-ends-at`/`data-meetup-*` attributes the client script
   re-decides from. Times formatted without the site time zone.
 - Status service: state that grows without bound, a snapshot written

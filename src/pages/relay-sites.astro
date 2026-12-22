@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import SubmissionForm from '../components/SubmissionForm.astro';
 import CtaLink from '../components/CtaLink.astro';
-import { hostFormConfig } from '../utils/formConfigs.ts';
+import { hostFormConfig } from '../utils/form/formConfigs.ts';
 import { getGlobal } from '../utils/global.ts';
 
 const page = await getGlobal('relay-sites');
@@ -29,13 +29,11 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
 
   <section class="section">
     <div class="container-narrow">
-      <!-- Why -->
       <div class="mb-16">
         <h2 class="text-2xl font-semibold mb-4">{page.intro.heading}</h2>
         <p class="text-lg text-neutral-700">{page.intro.body}</p>
       </div>
 
-      <!-- What hosting involves -->
       <div class="mb-16">
         <h2 class="text-2xl font-semibold mb-2">{page.hosting.heading}</h2>
         <p class="text-neutral-600 mb-6">{page.hosting.body}</p>
@@ -49,7 +47,6 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
         </ul>
       </div>
 
-      <!-- Who -->
       <div class="mb-16">
         <h2 class="text-2xl font-semibold mb-2">{page.hosts.heading}</h2>
         <p class="text-neutral-600 mb-6">{page.hosts.body}</p>
@@ -63,7 +60,6 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
         </ul>
       </div>
 
-      <!-- Areas that need coverage -->
       <div id="areas" class="anchor-target mb-16">
         <h2 class="text-2xl font-semibold mb-2">{page.areas.heading}</h2>
         <p class="text-neutral-600 mb-6">{page.areas.body}</p>
@@ -84,14 +80,12 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
         )}
       </div>
 
-      <!-- Offer a site -->
       <div id="host-offer" class="anchor-target mb-16">
         <h2 class="text-2xl font-semibold mb-2">{page.offer.heading}</h2>
         <p class="text-neutral-600 mb-6">{page.offer.body}</p>
         <SubmissionForm config={hostFormConfig} headingLevel={3} />
       </div>
 
-      <!-- FAQ -->
       <div>
         <h2 class="text-2xl font-semibold mb-6">{page.faq.heading}</h2>
         <div class="space-y-4">
@@ -113,7 +107,6 @@ const areasUpdated = page.areas.updated?.toLocaleDateString('en-US', {
     </div>
   </section>
 
-  <!-- Contact CTA -->
   <section class="section-sm bg-primary-50 border-t border-primary-100">
     <div class="container-narrow text-center">
       <h3 class="text-xl font-semibold mb-2">{page.contactCta.heading}</h3>

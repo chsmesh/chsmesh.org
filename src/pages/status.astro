@@ -4,16 +4,12 @@ import Hero from '../components/Hero.astro';
 import SiteLink from '../components/SiteLink.astro';
 import CtaLink from '../components/CtaLink.astro';
 import { getGlobal } from '../utils/global.ts';
-import { resolveSiteLink } from '../utils/siteLinks.ts';
 
 // Page copy comes from src/content/global/status.md; the numbers come from the
 // status service (services/status) at runtime, so this page builds without it.
 const page = await getGlobal('status');
 const stats = page.stats;
-const site = await getGlobal('site');
-// The header and footer rule: a link opens in a new tab when the editor ticked
-// `external`, or, left unset, when it points at another website.
-const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link, site.links));
+const externalMaps = page.externalMaps.links;
 ---
 
 <Layout title={page.pageTitle} description={page.pageDescription}>
@@ -58,7 +54,7 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
 
   <section class="section" data-status="main">
     <div class="container-wide space-y-8">
-      <div class="card card-body bg-primary-50 border-primary-200 hidden" data-status="paused" role="status">
+      <div class="card card-body bg-primary-50 border-primary-200" data-status="paused" role="status" hidden>
         <h2 class="heading-md text-lg font-semibold mb-2">{page.paused.heading}</h2>
         <p class="text-sm text-neutral-600">{page.paused.body}</p>
       </div>
@@ -88,7 +84,6 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
         script hides one whose renderer failed, and all of them when there is
         no data to show.
       -->
-      <!-- Infrastructure -->
       <div class="card overflow-hidden" data-live="infrastructure">
         <div class="card-body border-b border-neutral-200">
           <h2 class="text-xl font-semibold">{page.infrastructure.heading}</h2>
@@ -112,7 +107,6 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
       </div>
 
       <div class="grid lg:grid-cols-3 gap-8" data-live-group>
-        <!-- Activity -->
         <div class="card card-body lg:col-span-2" data-live="hourly">
           <h2 class="text-xl font-semibold">{page.activity.heading}</h2>
           <p class="text-sm text-neutral-500 mb-4">{page.activity.body}</p>
@@ -120,7 +114,6 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
           <div class="flex justify-between text-xs text-neutral-500 mt-2" data-status="hourly-axis"></div>
         </div>
 
-        <!-- Hops -->
         <div class="card card-body" data-live="hops">
           <h2 class="text-xl font-semibold">{page.hops.heading}</h2>
           <p class="text-sm text-neutral-500 mb-4">{page.hops.body}</p>
@@ -129,7 +122,6 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
       </div>
 
       <div class="grid lg:grid-cols-3 gap-8" data-live-group>
-        <!-- Map -->
         <div class="card overflow-hidden lg:col-span-2" data-live="map">
           <div
             id="status-map"
@@ -146,14 +138,12 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
         </div>
 
         <div class="space-y-8">
-          <!-- Gateways -->
           <div class="card card-body" data-live="gateways">
             <h2 class="text-xl font-semibold">{page.gateways.heading}</h2>
             <p class="text-sm text-neutral-500 mb-4">{page.gateways.body}</p>
             <ul class="space-y-2 text-sm" data-status="gateways"></ul>
           </div>
 
-          <!-- External maps -->
           {externalMaps.length > 0 && (
             <div class="card card-body">
               <h2 class="text-xl font-semibold mb-3">{page.externalMaps.heading}</h2>
@@ -169,7 +159,6 @@ const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link,
         </div>
       </div>
 
-      <!-- Nodes -->
       <div data-live="nodes">
         <h2 class="text-xl font-semibold mb-4">{page.nodes.heading}</h2>
         <div class="card overflow-hidden">

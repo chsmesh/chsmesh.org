@@ -66,7 +66,6 @@ const mapsUrl = coordinates
     data-starts-at={date.toISOString()}
     data-ends-at={meetupEndsAt(meetup.data).toISOString()}
   >
-    <!-- Header -->
     <section class="hero hero-pattern py-12">
       <div class="container-narrow">
         <nav class="mb-6 no-print">
@@ -88,11 +87,9 @@ const mapsUrl = coordinates
       </div>
     </section>
 
-    <!-- Details -->
     <section class="section-sm border-b border-neutral-200">
       <div class="container-narrow">
         <div class="grid md:grid-cols-2 gap-8">
-          <!-- Date & Time -->
           <div class="card card-body">
             <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
               <svg class="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -114,7 +111,6 @@ const mapsUrl = coordinates
             )}
           </div>
 
-          <!-- Location -->
           <div class="card card-body">
             <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
               <svg class="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -152,7 +148,6 @@ const mapsUrl = coordinates
       </div>
     </section>
 
-    <!-- Content -->
     {hasBody && (
       <section class="section-sm">
         <div class="container-narrow prose max-w-none">
@@ -161,7 +156,6 @@ const mapsUrl = coordinates
       </section>
     )}
 
-    <!-- Map (if coordinates available) -->
     {coordinates && mapsUrl && (
       <section class="section-sm bg-neutral-50">
         <div class="container-narrow">

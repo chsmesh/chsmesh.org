@@ -62,7 +62,6 @@ const structuredData = guideArticleData(guide.data, {
 
 <Layout title={title} description={description} ogImage={shareCard.path} ogImageAlt={shareCard.alt} ogType="article" structuredData={structuredData}>
   <article>
-    <!-- Header -->
     <section class="hero hero-pattern py-12">
       <div class="container-narrow">
         {/* Where this guide sits: the guides index, then its category there.
@@ -121,7 +120,6 @@ const structuredData = guideArticleData(guide.data, {
       </div>
     </section>
 
-    <!-- Prerequisites -->
     {prerequisites.length > 0 && (
       <section class="prereqs bg-accent-50 border-b border-accent-200">
         <div class="container-narrow">
@@ -145,7 +143,6 @@ const structuredData = guideArticleData(guide.data, {
       </section>
     )}
 
-    <!-- Content -->
     <section class="section-sm">
       <div class="container-narrow">
         {meshSettings && <MeshSettings />}
@@ -195,7 +192,6 @@ const structuredData = guideArticleData(guide.data, {
       </div>
     </nav>
 
-    <!-- Related Guides -->
     {relatedGuides.length > 0 && (
       <section class="section-sm bg-neutral-50 border-t border-neutral-200 no-print">
         <div class="container-narrow">
@@ -217,7 +213,6 @@ const structuredData = guideArticleData(guide.data, {
       </section>
     )}
 
-    <!-- Feedback -->
     <section class="section-sm border-t border-neutral-200 no-print">
       <div class="container-narrow text-center">
         <p class="text-neutral-600 mb-4">{guidesDetail.feedback.question}</p>

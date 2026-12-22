@@ -5,7 +5,7 @@
 // node, so what was typed into the other rows is never re-rendered, and submit
 // reads the values straight from the inputs. Rows are built with DOM calls,
 // never markup strings, so a label or option from the config is only ever text.
-import { CONTROL_CLASS, type FormField } from '../../utils/formContract.ts';
+import { CONTROL_CLASS, type FormField } from '../../utils/form/formContract.ts';
 import { element } from '../dom.ts';
 
 // min-h/min-w-11 = a 44px tap target; the negative margin keeps the word
@@ -80,28 +80,23 @@ function rowValues(row: Element): Record<string, string> {
  * It takes the form's whole field list and picks the dynamic-array ones
  * itself, because one handle serves them all (a single row counter keeps ids
  * unique); initPhotoField, by contrast, sets up one field per call. Rows are
- * built in `win`'s document, the form's.
+ * built in `win`'s document, the form's. Throws, as initPhotoField does, when
+ * a field's list or Add button is missing.
  */
 export function initDynamicArrayFields(win: Window, form: HTMLFormElement, fields: FormField[], formId: string): DynamicArrayFields {
   const doc = win.document;
   const arrayFields = fields.filter((field) => field.type === 'dynamic-array');
   let rowCount = 0; // only ever grows, so ids stay unique after a removal
 
-  const container = (field: FormField) => form.querySelector<HTMLElement>(`[data-array-field="${field.name}"]`);
-  const addButton = (field: FormField) => form.querySelector<HTMLElement>(`[data-add-item="${field.name}"]`);
+  // Each field with its list and Add button, which the build always renders.
+  const slots = arrayFields.map((field) => {
+    const list = form.querySelector<HTMLElement>(`[data-array-field="${field.name}"]`);
+    const add = form.querySelector<HTMLElement>(`[data-add-item="${field.name}"]`);
+    if (!list || !add) throw new Error(`Dynamic array field markup incomplete: ${formId} ${field.name}`);
+    return { field, list, add };
+  });
 
-  function removeRow(field: FormField, list: HTMLElement, row: HTMLElement): void {
-    row.remove();
-    numberRows(list);
-    // The focused button went with its row. Without this, focus falls back
-    // to <body> and a keyboard user starts again from the top.
-    addButton(field)?.focus();
-  }
-
-  function addRow(field: FormField): HTMLElement | null {
-    const list = container(field);
-    if (!list) return null;
-
+  function addRow({ field, list, add }: (typeof slots)[number]): HTMLElement {
     const rowId = rowCount++;
     const row = element('div', 'bg-white p-3 rounded border border-neutral-200 space-y-3', '', doc);
     row.dataset.arrayItem = '';
@@ -113,7 +108,13 @@ export function initDynamicArrayFields(win: Window, form: HTMLFormElement, field
     const remove = element('button', REMOVE_CLASS, 'Remove', doc);
     remove.type = 'button';
     remove.dataset.removeItem = '';
-    remove.addEventListener('click', () => removeRow(field, list, row));
+    remove.addEventListener('click', () => {
+      row.remove();
+      numberRows(list);
+      // The focused button went with its row. Without this, focus falls back
+      // to <body> and a keyboard user starts again from the top.
+      add.focus();
+    });
     row.append(remove);
 
     list.append(row);
@@ -121,24 +122,24 @@ export function initDynamicArrayFields(win: Window, form: HTMLFormElement, field
     return row;
   }
 
-  for (const field of arrayFields) {
-    addButton(field)?.addEventListener('click', () => {
+  for (const slot of slots) {
+    slot.add.addEventListener('click', () => {
       // Straight into the new row, ready to type.
-      addRow(field)?.querySelector<HTMLElement>('input, select')?.focus();
+      addRow(slot).querySelector<HTMLElement>('input, select')?.focus();
     });
   }
 
   return {
     collect() {
       const result: Record<string, Record<string, string>[]> = {};
-      for (const field of arrayFields) {
-        const rows = Array.from(container(field)?.querySelectorAll('[data-array-item]') ?? [], rowValues);
+      for (const { field, list } of slots) {
+        const rows = Array.from(list.querySelectorAll('[data-array-item]'), rowValues);
         if (rows.length > 0) result[field.name] = rows;
       }
       return result;
     },
     reset() {
-      for (const field of arrayFields) container(field)?.replaceChildren();
+      for (const { list } of slots) list.replaceChildren();
     },
   };
 }

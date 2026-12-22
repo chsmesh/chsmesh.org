@@ -92,14 +92,12 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap',
   return { win, form, root, input, list, status, canvases, closed, choose, button, init };
 }
 
-test('should not start without the markup it needs, and say so', (t) => {
+test('should refuse to start without the markup it needs', (t) => {
   const { win, form, input } = picker(t);
-  const warn = t.mock.method(console, 'warn', () => {});
   const field = { name: 'photos', label: 'Photos', type: 'photos' };
-  assert.equal(initPhotoField(win, form, { ...field, name: 'other' }, 'build-form'), null, 'no picker rendered for the field');
+  assert.throws(() => initPhotoField(win, form, { ...field, name: 'other' }, 'build-form'), /Photo field markup incomplete: build-form other/, 'no picker rendered for the field');
   input.remove();
-  assert.equal(initPhotoField(win, form, field, 'build-form'), null, 'a picker without its file input');
-  assert.equal(warn.mock.callCount(), 2);
+  assert.throws(() => initPhotoField(win, form, field, 'build-form'), /Photo field markup incomplete: build-form photos/, 'a picker without its file input');
 });
 
 test('should hand the form each photo as base64 JPEG without the data: prefix', async (t) => {

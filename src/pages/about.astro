@@ -1,14 +1,11 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
-import { resolveSiteLink } from '../utils/siteLinks.ts';
 import { getGlobal } from '../utils/global.ts';
 import CtaLink from '../components/CtaLink.astro';
 import SiteLink from '../components/SiteLink.astro';
 
 const about = await getGlobal('about');
-const site = await getGlobal('site');
-const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: about.community.ctaHref }, site.links);
 ---
 
 <Layout title={about.pageTitle} description={about.pageDescription}>
@@ -16,7 +13,6 @@ const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: ab
 
   <section class="section">
     <div class="container-narrow">
-      <!-- Mission -->
       <div class="prose max-w-none mb-16">
         <h2>{about.mission.heading}</h2>
         <p class="text-lg">{about.mission.intro}</p>
@@ -31,7 +27,6 @@ const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: ab
         <p>{about.mission.outro}</p>
       </div>
 
-      <!-- How to Get Involved -->
       <div class="mb-16 scroll-mt-24" id="get-involved">
         <h2 class="text-2xl font-semibold mb-6">{about.getInvolved.heading}</h2>
         <div class="grid md:grid-cols-3 gap-6">
@@ -62,7 +57,6 @@ const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: ab
         </div>
       </div>
 
-      <!-- Team -->
       <div class="mb-16">
         <h2 class="text-2xl font-semibold mb-6">{about.community.heading}</h2>
         <p class="text-neutral-600 mb-6">{about.community.intro}</p>
@@ -76,11 +70,10 @@ const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: ab
         </div>
         <p class="text-center mt-6 text-neutral-500">
           {about.community.ctaText}{' '}
-          <SiteLink {...communityCta} class="text-primary-700 hover:underline" />
+          <SiteLink label={about.community.ctaLabel} href={about.community.ctaHref} class="text-primary-700 hover:underline" />
         </p>
       </div>
 
-      <!-- FAQ -->
       <div>
         <h2 class="text-2xl font-semibold mb-6">Frequently Asked Questions</h2>
         <div class="space-y-4">
@@ -102,7 +95,6 @@ const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: ab
     </div>
   </section>
 
-  <!-- Contact CTA -->
   <section class="section-sm bg-primary-50 border-t border-primary-100">
     <div class="container-narrow text-center">
       <h3 class="text-xl font-semibold mb-2">{about.contactCta.heading}</h3>

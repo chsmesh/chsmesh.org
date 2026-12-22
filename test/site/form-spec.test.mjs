@@ -1,4 +1,4 @@
-// The submission forms (src/utils/formConfigs.ts) restate what the service
+// The submission forms (src/utils/form/formConfigs.ts) restate what the service
 // accepts: each field's name, its length limit and a select's fixed options.
 // The service validates against its own SPECS (services/submissions/specs.mjs)
 // and drops any field it does not list, so the copies must match. A renamed
@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SPECS } from '../../services/submissions/specs.mjs';
 
-const configs = await import('../../src/utils/formConfigs.ts');
+const configs = await import('../../src/utils/form/formConfigs.ts');
 const forms = Object.values(configs).filter((value) => value && typeof value === 'object' && 'kind' in value && Array.isArray(value.fields));
 
 /**
