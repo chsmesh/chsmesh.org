@@ -7,4 +7,4 @@
  */
 export const STATUS_STAT_KEYS = ['activeNodes', 'infrastructure', 'gatewaysOnline', 'packets24h', 'channelUtilization'] as const;
 
-export type StatusStatKey = (typeof STATUS_STAT_KEYS)[number];
+type StatusStatKey = (typeof STATUS_STAT_KEYS)[number];

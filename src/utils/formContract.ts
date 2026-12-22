@@ -4,15 +4,15 @@
 // build side and the browser side cannot drift apart.
 import type { TaxonomyData } from './taxonomy.ts';
 
-export type FieldType = 'text' | 'email' | 'textarea' | 'number' | 'select' | 'datetime-local' | 'url' | 'dynamic-array' | 'photos';
+type FieldType = 'text' | 'email' | 'textarea' | 'number' | 'select' | 'datetime-local' | 'url' | 'dynamic-array' | 'photos';
 
 /** Submissions service route and Turnstile action. */
-export type FormKind = 'guide' | 'meetup' | 'resource' | 'build' | 'host';
+type FormKind = 'guide' | 'meetup' | 'resource' | 'build' | 'host';
 
 /** How a transform rule turns a typed string into what the service expects. */
 export type TransformType = 'number' | 'splitLines' | 'splitCommas';
 
-export interface SelectOption {
+interface SelectOption {
   value: string;
   label: string;
 }
@@ -23,7 +23,7 @@ export interface SelectOption {
  * fills them in at build time. `withDescription` adds each item's description
  * to its label ("Beginner - No prior experience needed").
  */
-export interface TaxonomyOptions {
+interface TaxonomyOptions {
   taxonomy: keyof TaxonomyData;
   withDescription?: boolean;
 }

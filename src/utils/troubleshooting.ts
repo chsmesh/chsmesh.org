@@ -10,12 +10,12 @@
 
 import { decodeFragment } from './href.ts';
 
-export interface FlowLink {
+interface FlowLink {
   label: string;
   href: string;
 }
 
-export interface QuestionStep {
+interface QuestionStep {
   type: 'question';
   id: string;
   question: string;
@@ -24,7 +24,7 @@ export interface QuestionStep {
   no: string;
 }
 
-export interface FixStep {
+interface FixStep {
   type: 'fix';
   id: string;
   title: string;
@@ -34,7 +34,7 @@ export interface FixStep {
   next?: string | undefined;
 }
 
-export interface AskStep {
+interface AskStep {
   type: 'ask';
   id: string;
   title: string;

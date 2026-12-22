@@ -450,7 +450,7 @@ function watchSubscriber(mqtt, { config, now, log, onMessage }) {
  * @param {Pick<Console, 'error'>} log
  * @returns {(err: unknown, target: string) => void}
  */
-export function createRequestErrorLogger(now, log) {
+function createRequestErrorLogger(now, log) {
   return createThrottledLogger({
     log: (line) => log.error(line),
     now,

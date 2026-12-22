@@ -13,7 +13,7 @@ export interface Position {
 }
 
 /** Health of an infrastructure site or a map site. Known today: 'up', 'stale', 'down', 'unseen'. */
-export type HealthStatus = string;
+type HealthStatus = string;
 
 /**
  * A fixed router listed in services/status/infrastructure.json, one row of the
@@ -136,7 +136,7 @@ export function parseSummary(value: unknown): Summary {
 // snapshot then ages into "stale" and "down" on its own, so say that the gap
 // is in the data. Both times come from the service, so a wrong clock on the
 // visitor's device does not matter.
-export const PAUSED_AFTER_MS = 30 * 60_000;
+const PAUSED_AFTER_MS = 30 * 60_000;
 
 /**
  * True when the data has stopped flowing: the collector is not connected

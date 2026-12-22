@@ -221,7 +221,7 @@ export const isContactKind = (kind) => SPECS[kind].contactOnly === true;
  * @param {Kind} kind
  * @returns {kind is ContentKind}
  */
-export const isContentKind = (kind) => !isContactKind(kind);
+const isContentKind = (kind) => !isContactKind(kind);
 
 /** Every kind, in SPECS order. */
 const ALL_KINDS = Object.keys(SPECS).filter(isKind);
