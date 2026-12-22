@@ -20,6 +20,8 @@
 // It only ever moves a meetup from upcoming to past. A visitor whose clock is
 // behind the build's sees the page as built.
 
+import type { PageWindow } from './dom.ts';
+
 /**
  * Whether a meetup whose `data-ends-at` (an ISO 8601 instant) is `endsAt` is
  * over at `nowMs`. A value that is not a date never counts as over: the page
@@ -90,7 +92,7 @@ function layOutUpcoming(list: HTMLElement): number {
  * Hide the sections left empty, and show the "nothing coming up" notes when
  * no upcoming meetup is left.
  */
-function updateSections(win: MeetupWindow, scope: ParentNode, pastList: HTMLElement | null, upcomingCount: number) {
+function updateSections(win: PageWindow, scope: ParentNode, pastList: HTMLElement | null, upcomingCount: number) {
   const pastCount = pastList ? cardsIn(pastList).length : 0;
   // The scope can be the section itself (the home page).
   const sections = [...scope.querySelectorAll<HTMLElement>('[data-meetup-section]')];
@@ -102,7 +104,7 @@ function updateSections(win: MeetupWindow, scope: ParentNode, pastList: HTMLElem
 }
 
 /** Bring every meetup under `root` in line with `nowMs`. */
-function reclassifyMeetups(win: MeetupWindow, root: ParentNode, nowMs: number) {
+function reclassifyMeetups(win: PageWindow, root: ParentNode, nowMs: number) {
   for (const meetup of root.querySelectorAll<HTMLElement>('[data-meetup][data-ends-at]')) {
     if (meetup.dataset.meetupState === 'past' || meetupHasEnded(meetup.dataset.endsAt, nowMs)) markPast(meetup);
   }
@@ -115,8 +117,6 @@ function reclassifyMeetups(win: MeetupWindow, root: ParentNode, nowMs: number) {
   }
 }
 
-/** The page the meetups are in; its own clock, timers and HTMLElement are used. */
-type MeetupWindow = Window & typeof globalThis;
 
 // setTimeout takes a 32-bit delay; a meetup further off than this is checked
 // again when the timer fires.
@@ -126,7 +126,7 @@ const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
  * Reclassify now, again as each meetup on the page ends, and whenever the
  * page comes back from the background or the back/forward cache.
  */
-export function setUpMeetupStatus({ win = window }: { win?: MeetupWindow } = {}) {
+export function setUpMeetupStatus({ win = window }: { win?: PageWindow } = {}) {
   const doc = win.document;
   // window.setTimeout returns a number in the browser, not Node's Timeout.
   let timer: number | undefined;

@@ -3,9 +3,7 @@
 // term's tooltip still opens on hover and focus (src/styles/glossary.css),
 // and /glossary/ simply lists every entry.
 import { decodeFragment } from '../utils/href.ts';
-
-/** The page the glossary scripts run in; its own Element is used for checks. */
-type GlossaryWindow = Window & typeof globalThis;
+import type { PageWindow } from './dom.ts';
 
 /**
  * Whether an entry matches what was typed. Every word of the query has to
@@ -33,16 +31,24 @@ export function glossaryMatches(searchText: string, query: string): boolean {
  * src/styles/glossary.css reads. Listeners are delegated, so links added or changed later
  * (the handbook rewrites their hrefs) need nothing extra.
  */
-export function setUpGlossaryTooltips({ win = window }: { win?: GlossaryWindow } = {}) {
+export function setUpGlossaryTooltips({ win = window }: { win?: PageWindow } = {}) {
   const doc = win.document;
   doc.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') dismissShowing(doc);
   });
 
   // A dismissed tooltip stays away until the term is pointed at or focused
-  // afresh. Neither event bubbles, hence the capture phase.
+  // afresh, and the tooltip that shows is lined up under its term. Neither
+  // event bubbles, hence the capture phase.
   for (const type of ['pointerenter', 'focus', 'blur']) {
-    doc.addEventListener(type, (event) => rearm(win, event.target, type !== 'blur'), true);
+    doc.addEventListener(
+      type,
+      (event) => {
+        const term = forgetDismissal(win, event.target);
+        if (term && type !== 'blur') positionTooltip(term);
+      },
+      true
+    );
   }
 
   // `click` does not say what kind of pointer made it in every browser, so
@@ -54,7 +60,7 @@ export function setUpGlossaryTooltips({ win = window }: { win?: GlossaryWindow }
 
 const TERM = 'a.glossary-term[aria-describedby]';
 
-const termAt = (win: GlossaryWindow, target: EventTarget | null) =>
+const termAt = (win: PageWindow, target: EventTarget | null) =>
   target instanceof win.Element ? target.closest<HTMLAnchorElement>(TERM) : null;
 
 function tipOf(term: Element): HTMLElement | null {
@@ -71,7 +77,7 @@ const isShowing = (term: Element) =>
  * Line the tooltip up under the end of its term, kept inside the box it is
  * positioned in. Only works while it is showing: it has no size before.
  */
-function place(term: Element) {
+function positionTooltip(term: Element) {
   const tip = tipOf(term);
   const frame = tip?.offsetParent;
   if (!tip || !frame || tip.offsetWidth === 0) return;
@@ -98,14 +104,17 @@ function dismissShowing(doc: Document) {
   }
 }
 
-/** A term pointed at, focused or left: forget a dismissal. */
-function rearm(win: GlossaryWindow, target: EventTarget | null, showing: boolean) {
-  if (!(target instanceof win.Element) || !target.matches(TERM)) return;
+/**
+ * A term pointed at, focused or left: forget an Escape that hid its tooltip.
+ * Returns the term, or null when `target` is not one.
+ */
+function forgetDismissal(win: PageWindow, target: EventTarget | null): Element | null {
+  if (!(target instanceof win.Element) || !target.matches(TERM)) return null;
   if (target.getAttribute('data-tip') === 'closed') target.removeAttribute('data-tip');
-  if (showing) place(target);
+  return target;
 }
 
-function onClick(win: GlossaryWindow, event: MouseEvent, pointerType: string) {
+function onClick(win: PageWindow, event: MouseEvent, pointerType: string) {
   const doc = win.document;
   const term = termAt(win, event.target);
   if (!term) {
@@ -119,7 +128,7 @@ function onClick(win: GlossaryWindow, event: MouseEvent, pointerType: string) {
   // First tap: show the definition and stay on the page.
   event.preventDefault();
   term.setAttribute('data-tip', 'open');
-  place(term);
+  positionTooltip(term);
 }
 
 /**
@@ -129,7 +138,7 @@ function onClick(win: GlossaryWindow, event: MouseEvent, pointerType: string) {
  * first, so "Related" links and links from guides always arrive. `root` is
  * the element holding the search box and the list.
  */
-export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: GlossaryWindow }) {
+export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: PageWindow }) {
   const doc = win.document;
   const box = root.querySelector<HTMLElement>('[data-glossary-search]');
   const input = root.querySelector<HTMLInputElement>('[data-glossary-input]');

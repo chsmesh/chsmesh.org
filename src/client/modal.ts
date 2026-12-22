@@ -4,6 +4,7 @@
 // close `modal:close`) for what it holds: SubmissionForm clears its messages
 // and mounts its Turnstile check on `modal:open`.
 import { track } from './analytics.ts';
+import type { PageWindow } from './dom.ts';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -14,8 +15,6 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-/** The page the dialogs are in; its own HTMLElement, CustomEvent and timer are used. */
-type ModalWindow = Window & typeof globalThis;
 
 // How long after opening focus moves into the dialog.
 export const FOCUS_DELAY_MS = 100;
@@ -36,7 +35,7 @@ function getFocusable(modal: HTMLElement): HTMLElement[] {
 // makes the browser do it, for pointer, keyboard and screen reader alike.
 // The modal is not a child of <body>, so this walks up from it and takes
 // every sibling on the way.
-function makeBackgroundInert(win: ModalWindow, modal: HTMLElement) {
+function makeBackgroundInert(win: PageWindow, modal: HTMLElement) {
   const inerted: HTMLElement[] = [];
   const { body } = modal.ownerDocument;
   for (let node: HTMLElement = modal; node !== body && node.parentElement; node = node.parentElement) {
@@ -68,7 +67,7 @@ function nameDialog(modal: HTMLElement) {
 // Does nothing to a dialog that is already open (a second call would take an
 // element inside it for the opener, and find nothing left to make inert).
 // Returns whether it opened the dialog.
-function openModal(win: ModalWindow, modal: HTMLElement): boolean {
+function openModal(win: PageWindow, modal: HTMLElement): boolean {
   if (!modal.classList.contains('hidden')) return false;
   const opener = modal.ownerDocument.activeElement;
   if (opener instanceof win.HTMLElement) openerByModal.set(modal, opener);
@@ -93,7 +92,7 @@ function openModal(win: ModalWindow, modal: HTMLElement): boolean {
 }
 
 // Does nothing to a dialog that is already closed.
-function closeModal(win: ModalWindow, modal: HTMLElement) {
+function closeModal(win: PageWindow, modal: HTMLElement) {
   if (modal.classList.contains('hidden')) return;
   modal.classList.add('hidden');
   modal.ownerDocument.body.classList.remove('modal-open');
@@ -107,7 +106,7 @@ function closeModal(win: ModalWindow, modal: HTMLElement) {
 }
 
 // Keep Tab / Shift+Tab inside the open dialog.
-function trapFocus(win: ModalWindow, modal: HTMLElement, e: KeyboardEvent) {
+function trapFocus(win: PageWindow, modal: HTMLElement, e: KeyboardEvent) {
   const focusable = getFocusable(modal);
   const first = focusable[0];
   const last = focusable.at(-1);
@@ -137,7 +136,7 @@ function trapFocus(win: ModalWindow, modal: HTMLElement, e: KeyboardEvent) {
  * Dialogs are found by id in `win`'s page, and Escape and Tab are heard
  * anywhere in it. Everything here reaches the page through `win`.
  */
-export function setUpModals({ win = window }: { win?: ModalWindow } = {}) {
+export function setUpModals({ win = window }: { win?: PageWindow } = {}) {
   const doc = win.document;
   doc.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
 

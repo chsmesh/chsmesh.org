@@ -3,7 +3,7 @@
 // every `<script type="application/json" data-form-config>` data block and
 // sets up the form each one describes.
 import { track } from '../analytics.ts';
-import { element } from '../dom.ts';
+import { element, type PageWindow } from '../dom.ts';
 import { initDynamicArrayFields } from './dynamicArrayField.ts';
 import { initFormTurnstile, TOKEN_FIELD } from './turnstileWidget.ts';
 import { initPhotoField, type PhotoField } from './photoField.ts';
@@ -30,9 +30,6 @@ class SubmissionError extends Error {
   }
 }
 
-// The window the forms run in. Everything in this folder reaches the page
-// through it, never through globals, so a test can hand in a fake one.
-type FormWindow = Window & typeof globalThis;
 
 // How long to wait for an answer before treating the service as unreachable:
 // a backstop for a connection that stalls outright. It must outlast every
@@ -44,7 +41,7 @@ type FormWindow = Window & typeof globalThis;
 // upload. Keep it well above nginx.conf's longest proxy_read_timeout.
 export const SUBMIT_TIMEOUT_MS = 120_000;
 
-async function send(win: FormWindow, url: string, payload: Record<string, unknown>): Promise<void> {
+async function send(win: PageWindow, url: string, payload: Record<string, unknown>): Promise<void> {
   let response: Response;
   const controller = new win.AbortController();
   // Rejects when the timer fires, even if a fetch were to ignore the abort.
@@ -80,7 +77,7 @@ async function send(win: FormWindow, url: string, payload: Record<string, unknow
 
 // The nodes SubmissionForm renders around a form, by id; null when one is
 // missing.
-function formNodes(win: FormWindow, id: string) {
+function formNodes(win: PageWindow, id: string) {
   const doc = win.document;
   const form = doc.getElementById(id);
   const submitButton = doc.getElementById(`${id}-submit`);
@@ -102,7 +99,7 @@ function formNodes(win: FormWindow, id: string) {
 // The error and success messages under a form. Focus goes to the message:
 // it is announced, and a keyboard user carries on from where the problem is
 // described rather than from wherever the browser left them.
-function initMessages(win: FormWindow, errorMessage: HTMLElement, successMessage: HTMLElement, modal: HTMLElement | null, discordUrl: string) {
+function initMessages(win: PageWindow, errorMessage: HTMLElement, successMessage: HTMLElement, modal: HTMLElement | null, discordUrl: string) {
   const successText = successMessage.querySelector<HTMLElement>('[data-success-text]');
   const successClose = successMessage.querySelector<HTMLElement>('[data-success-close]');
 
@@ -156,7 +153,7 @@ function initMessages(win: FormWindow, errorMessage: HTMLElement, successMessage
 }
 
 // Attaches one form's behaviour; returns nothing, so setUp* rather than init*.
-function setUpForm(win: FormWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
+function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
   const doc = win.document;
   const nodes = formNodes(win, config.id);
   if (!nodes) return;
@@ -267,7 +264,7 @@ function setUpForm(win: FormWindow, { config, submitUrl, turnstileSiteKey, turns
 }
 
 /** Set up every submission form on the page from its JSON data block. */
-export function setUpSubmissionForms({ win = window }: { win?: FormWindow } = {}): void {
+export function setUpSubmissionForms({ win = window }: { win?: PageWindow } = {}): void {
   win.document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     // Written by the build (SubmissionForm.astro), which fills in every field.
     let block: FormConfigBlock;

@@ -3,7 +3,8 @@
 // src/build/) may not import src/client/ either, and src/utils/ imports only
 // src/utils/ (plus the one service file README "Code shared with the
 // services" allows).
-// An Astro <script> block is browser code too, so it may not import src/build/.
+// An Astro <script> block is browser code too, so it may not import src/build/
+// or src/integrations/.
 // And no browser code, src/client/ or a <script> block, may reach a module
 // that imports a Node built-in or an astro:* virtual module (src/utils/
 // taxonomy.ts reads astro:content, which only exists while pages render),
