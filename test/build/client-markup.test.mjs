@@ -8,7 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { OFFLINE_UI } from '../../src/client/offlineUi.ts';
 import { STATUS_MAP_SELECTOR, STATUS_PARTS } from '../../src/client/statusPage.ts';
+import { SERVED_FALLBACKS } from '../../src/utils/offlineContract.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const dist = join(root, 'dist');
@@ -57,4 +59,28 @@ test('copy buttons start hidden, stay out of print, and have a status line', { s
     assert.match(attr(tag, 'class') ?? '', /\bno-print\b/, tag);
   }
   assert.match(scope, /<[^>]*\srole="status"[^>]*\sdata-copy-status/);
+});
+
+test('every page carries the hidden offline banners and badge offlineUi.ts drives', { skip }, () => {
+  /** The opening tags with an attribute selector's attribute, e.g. `[data-offline-banner]`. */
+  const withAttr = (html, selector) => tags(html, new RegExp(`<[^>]*\\s${selector.slice(1, -1)}[\\s=>][^>]*>`, 'g'));
+  const hidden = (tag) => /\shidden[\s>=]/.test(tag);
+  // Pages on the site layout; the CMS admin page has its own.
+  const sitePages = pages().filter((page) => read(page).includes('id="main"'));
+  assert.ok(sitePages.length > 10, 'found the site pages');
+  for (const page of sitePages) {
+    const html = read(page);
+    for (const selector of [OFFLINE_UI.banner, OFFLINE_UI.fallbackBanner, OFFLINE_UI.indicator]) {
+      const found = withAttr(html, selector);
+      assert.ok(found.length > 0, `${page}: has ${selector}`);
+      for (const tag of found) assert.ok(hidden(tag), `${page}: starts hidden: ${tag}`);
+    }
+    const start = html.search(/<[^>]*\sdata-fallback-banner[\s>]/);
+    const banner = html.slice(start, html.indexOf('</div>', start));
+    const texts = withAttr(banner, OFFLINE_UI.fallbackText);
+    assert.deepEqual(texts.map((tag) => attr(tag, 'data-fallback')).sort(), [...SERVED_FALLBACKS].sort(), `${page}: one text per fallback`);
+    for (const tag of texts) assert.ok(hidden(tag), `${page}: starts hidden: ${tag}`);
+  }
+  // A guide shows the badge in its header too, beside the footer's.
+  assert.ok(withAttr(read('guides/initial-setup/index.html'), OFFLINE_UI.indicator).length >= 2, 'the guide header has the badge');
 });

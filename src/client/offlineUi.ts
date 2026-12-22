@@ -17,6 +17,19 @@ import {
   type PageMessage,
   type ServedFallback,
 } from '../utils/offlineContract.ts';
+import type { PageWindow } from './dom.ts';
+
+/**
+ * The markup this script drives, all rendered `hidden`. Each fallback banner
+ * holds one `[data-fallback="<kind>"]` text per SERVED_FALLBACKS kind.
+ * test/build/client-markup.test.mjs checks the built pages carry them.
+ */
+export const OFFLINE_UI = {
+  indicator: '[data-offline-indicator]',
+  banner: '[data-offline-banner]',
+  fallbackBanner: '[data-fallback-banner]',
+  fallbackText: '[data-fallback]',
+} as const;
 
 const show = (doc: Document, selector: string, visible: boolean) => {
   for (const element of doc.querySelectorAll<HTMLElement>(selector)) element.hidden = !visible;
@@ -38,8 +51,8 @@ export const readableOffline = (pathname: string): boolean => !LIVE_ONLY_PAGES.s
  */
 function showFallback(fallback: ServedFallback | null, win: Window) {
   if (!fallback || win.navigator.onLine === false) return;
-  for (const banner of win.document.querySelectorAll<HTMLElement>('[data-fallback-banner]')) {
-    for (const text of banner.querySelectorAll<HTMLElement>('[data-fallback]')) text.hidden = text.dataset.fallback !== fallback;
+  for (const banner of win.document.querySelectorAll<HTMLElement>(OFFLINE_UI.fallbackBanner)) {
+    for (const text of banner.querySelectorAll<HTMLElement>(OFFLINE_UI.fallbackText)) text.hidden = text.dataset.fallback !== fallback;
     banner.querySelector('button')?.addEventListener('click', () => win.location.reload());
     banner.hidden = false;
   }
@@ -52,7 +65,7 @@ async function updateIndicator(win: Window) {
     // A saved copy only opens offline if a worker is there to serve it.
     const registration = await win.navigator.serviceWorker.getRegistration();
     const saved = registration?.active && (await win.caches.match(pageKey(pathname)));
-    show(win.document, '[data-offline-indicator]', Boolean(saved));
+    show(win.document, OFFLINE_UI.indicator, Boolean(saved));
   } catch {
     // Storage can be blocked (private windows); the page works without it.
   }
@@ -65,9 +78,9 @@ async function updateIndicator(win: Window) {
  * worker off visitors' devices if offline reading is ever removed; see
  * `retired` in src/integrations/offline.ts for the other half.
  */
-export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?: Window & typeof globalThis }) {
+export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?: PageWindow }) {
   const { navigator, caches } = win;
-  const updateBanner = () => show(win.document, '[data-offline-banner]', navigator.onLine === false);
+  const updateBanner = () => show(win.document, OFFLINE_UI.banner, navigator.onLine === false);
   win.addEventListener('online', updateBanner);
   win.addEventListener('offline', updateBanner);
   updateBanner();
@@ -79,7 +92,8 @@ export function setUpOffline({ enabled, win = window }: { enabled: boolean; win?
       .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
       .then(() => caches.keys())
       .then((names) => Promise.all(names.filter((name) => name.startsWith(CACHE_PREFIX)).map((name) => caches.delete(name))))
-      .catch(() => {});
+      // The old worker may then go on serving stale pages, so say why.
+      .catch((error: unknown) => win.console.warn('Could not remove the old service worker and its saved files', error));
     return;
   }
 
