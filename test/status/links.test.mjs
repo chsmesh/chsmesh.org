@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { savedLink, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, linksSince } from '../../services/status/links.mjs';
+import { savedLink, trimLinks, nextLink, oneHopEvidence, pickRelay, fewestHops, gatewayCountSince } from '../../services/status/links.mjs';
 
 const HOUR = 3600_000;
 const T = Date.parse('2026-11-28T12:00:00Z');
 
 test('a saved link is brought to the current shape once, or dropped', () => {
   assert.deepEqual(savedLink({ at: 5, hops: 0, hopsAt: 4 }), { at: 5, hops: 0, hopsAt: 4 });
-  assert.deepEqual(savedLink(7), { at: 7, hops: null, hopsAt: 7 }, 'old state stored the time alone');
-  assert.deepEqual(savedLink({ at: 5, hops: 2 }), { at: 5, hops: 2, hopsAt: 5 }, 'hopsAt missing: the link time stands in');
-  assert.deepEqual(savedLink({ at: 5, hops: 'x', hopsAt: null }), { at: 5, hops: null, hopsAt: 5 });
-  for (const bad of [undefined, null, {}, { at: 'yesterday' }, NaN, 'x']) assert.equal(savedLink(bad), null, String(bad));
+  assert.deepEqual(savedLink({ at: 5, hops: 'x', hopsAt: 4 }), { at: 5, hops: null, hopsAt: 4 });
+  assert.deepEqual(savedLink({ at: 5, hops: 8, hopsAt: 4 }), { at: 5, hops: null, hopsAt: 4 }, 'more hops than a packet can travel');
+  assert.deepEqual(savedLink({ at: 5, hops: 1.5, hopsAt: 4 }), { at: 5, hops: null, hopsAt: 4 });
+  for (const bad of [undefined, null, {}, { at: 'yesterday', hopsAt: 4 }, { at: 5, hops: 2 }, { at: 5, hopsAt: null }, 7, NaN, 'x']) assert.equal(savedLink(bad), null, JSON.stringify(bad));
 });
 
 test('trimming keeps the most recently used links', () => {
@@ -63,6 +63,6 @@ test('fewest hops and gateway counts look only at links used since the cut-off',
   assert.equal(fewestHops(heardBy, T - 3 * HOUR), 0);
   assert.equal(fewestHops(heardBy, T - HOUR), 2);
   assert.equal(fewestHops({ g3: link(T, null) }, 0), null);
-  assert.equal(linksSince(heardBy, T - HOUR), 2);
-  assert.equal(linksSince(heardBy, T - 5 * HOUR), 4);
+  assert.equal(gatewayCountSince(heardBy, T - HOUR), 2);
+  assert.equal(gatewayCountSince(heardBy, T - 5 * HOUR), 4);
 });

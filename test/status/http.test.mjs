@@ -10,6 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { cleanInfrastructure } from '../../services/status/locations.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
 import { DEFAULT_MAX_PACKET_BYTES, MqttSubscriber } from '../../services/status/mqtt.mjs';
@@ -137,9 +138,11 @@ test('settings: trailing slashes, feed topics and limits are tidied, with a warn
 
 test('the infrastructure list is read from the service folder and holds only node ids', () => {
   const { lines, log } = recorder();
-  const sites = loadInfrastructure(log);
+  const raw = loadInfrastructure(log);
+  const sites = cleanInfrastructure(raw, (m) => log.warn(m));
   assert.ok(sites.length > 0);
-  for (const site of sites) assert.match(site.id, /^![0-9a-f]{8}$/i);
+  assert.equal(sites.length, raw.length, 'every entry is usable');
+  for (const site of sites) assert.match(site.id, /^![0-9a-f]{8}$/);
   assert.deepEqual(lines, []);
 });
 
@@ -158,10 +161,12 @@ test('one bad infrastructure entry is skipped, not the whole list', (t) => {
   fs.writeFileSync(file, JSON.stringify({ sites: [{ id: '!0000000a', name: 'A' }, null, 'x', { id: 7 }, { id: 'nope' }, { id: '!0000000B', name: 'B' }] }));
   const { lines, log } = recorder();
   assert.deepEqual(
-    loadInfrastructure(log, file).map((site) => site.id),
-    ['!0000000a', '!0000000B']
+    cleanInfrastructure(loadInfrastructure(log, file), (m) => log.warn(m)).map((site) => site.id),
+    ['!0000000a', '!0000000b'],
+    'ids are lower-cased once, here'
   );
   assert.equal(lines.filter((line) => line.startsWith('warn: infrastructure.json: ignoring')).length, 4);
+  assert.deepEqual(cleanInfrastructure([{ id: ['!0000000c'] }]), [], 'an id that is not a string is not one');
 
   fs.writeFileSync(file, JSON.stringify({ sites: { id: '!0000000a' } }));
   assert.deepEqual(loadInfrastructure(recorder().log, file), [], 'a sites value that is not a list lists nothing');
@@ -188,7 +193,7 @@ test('infrastructure names, areas and roles are cleaned; a bad one is left out a
     }),
   );
   const { lines, log } = recorder();
-  assert.deepEqual(loadInfrastructure(log, file), [
+  assert.deepEqual(cleanInfrastructure(loadInfrastructure(log, file), (m) => log.warn(m)), [
     { id: '!0000000a', name: 'Tower A', area: 'Downtown', role: 'ROUTER' },
     { id: '!0000000b' },
     { id: '!0000000c' },
@@ -208,7 +213,7 @@ test('routes: health, summary, 404, 405 and HEAD', async (t) => {
   const health = await svc.get('/healthz');
   assert.equal(health.status, 200);
   assert.equal(health.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(health.json, { ok: true, mqtt: 'disabled', messages: 0, decodeErrors: 0, oversized: 0, feeds: 'off' });
+  assert.deepEqual(health.json, { ok: true, mqtt: 'disabled', messages: 0, decodeErrors: 0, oversized: 0, feeds: { enabled: false, topics: [], messages: 0, errors: 0 } });
 
   const summary = await svc.get('/api/status/summary');
   assert.equal(summary.status, 200);
@@ -337,7 +342,7 @@ test('mesh packets reach the store, and what cannot be decoded is counted, not t
   const health = (await svc.get('/healthz')).json;
   assert.equal(health.messages, 4);
   assert.ok(health.decodeErrors >= 2, 'the JSON upload and the corrupt envelope');
-  assert.equal(health.feeds, 'off');
+  assert.equal(health.feeds.enabled, false);
 
   const summary = (await svc.get('/api/status/summary')).json;
   assert.equal(summary.totals.activeNodes, 1);
@@ -354,7 +359,7 @@ test('feeder reports are parsed as JSON on their own topics only', async (t) => 
   mqtt.deliver('locomesh/feed/starleaf/stats', '{}'); // not a feed topic: tried as a mesh packet
 
   const health = (await svc.get('/healthz')).json;
-  assert.deepEqual(health.feeds, { topics: ['locomesh/feed/+/rx'], messages: 2, errors: 1 });
+  assert.deepEqual(health.feeds, { enabled: true, topics: ['locomesh/feed/+/rx'], messages: 2, errors: 1 });
   assert.equal(health.decodeErrors, 1);
 
   const site = (await svc.get('/api/status/summary')).json.infrastructure.find((row) => row.id === '!f196051c');
@@ -654,4 +659,82 @@ test('persistence round-trips the store through one file', async (t) => {
   fs.writeFileSync(file, JSON.stringify({ version: 99 }));
   createPersistence(b, file, log).loadState();
   assert.match(lines[1], /^warn: .*state\.json is not state this version can read; starting fresh/);
+});
+
+test('start() rejects when the port cannot be bound, and stops the broker connection again', async (t) => {
+  const blocker = net.createServer();
+  await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => blocker.close(resolve)));
+  const svc = build(t, { env: { STATUS_MQTT_PASSWORD: 'pw' } });
+  await assert.rejects(svc.service.start(blocker.address().port, '127.0.0.1'), { code: 'EADDRINUSE' });
+  assert.equal(svc.subscriber().started, 1);
+  assert.equal(svc.subscriber().stopped, 1);
+  assert.equal(svc.service.server.listening, false);
+});
+
+test('an error from the store while building the summary is answered 500 and logged, and the server keeps answering', async (t) => {
+  const svc = await started(t);
+  svc.service.store.snapshot = () => {
+    throw new Error('snapshot bug');
+  };
+  const res = await svc.get('/api/status/summary');
+  assert.equal(res.status, 500);
+  assert.deepEqual(res.json, { error: 'internal error' });
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.ok(svc.lines.some((line) => line.startsWith('error: Could not answer 1 request(s); the latest, for /api/status/summary: Error: snapshot bug')), svc.lines.join('\n'));
+  assert.equal((await svc.get('/healthz')).status, 200);
+  assert.equal((await svc.get('/api/status/summary')).status, 500, 'and the next request is answered too');
+});
+
+test('a throw from either route is answered 500 by the request handler and passed on', () => {
+  const errors = [];
+  const handler = createRequestHandler({
+    health: () => {
+      throw new Error('health bug');
+    },
+    summary: () => Buffer.from('{}'),
+    onError: (err, target) => errors.push(`${target}: ${err.message}`),
+  });
+  const out = {};
+  handler({ method: 'GET', url: '/healthz' }, { writeHead: (status) => (out.status = status), end: (body) => (out.body = body.toString()) });
+  assert.deepEqual(out, { status: 500, body: '{"error":"internal error"}' });
+  assert.deepEqual(errors, ['/healthz: health bug']);
+});
+
+test('an error from prune() in housekeeping is logged as a bug, and the state is still saved', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const svc = await started(t);
+  svc.service.store.prune = () => {
+    throw new Error('prune bug');
+  };
+  t.mock.timers.tick(5 * 60_000);
+  // Only setInterval is mocked, so setTimeout is real here (see the housekeeping test above).
+  for (let i = 0; i < 1000 && !fs.existsSync(svc.stateFile); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(fs.existsSync(svc.stateFile), 'saved');
+  assert.ok(svc.lines.some((line) => line.startsWith('error: Could not prune old state: Error: prune bug')), svc.lines.join('\n'));
+});
+
+test('an error from the store while saving or loading is logged as a bug, not as a problem with the file', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-persist-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  const { lines, log } = recorder();
+  const broken = {
+    serialize() {
+      throw new Error('serialize bug');
+    },
+    load() {
+      throw new Error('load bug');
+    },
+  };
+  const persistence = createPersistence(broken, file, log);
+  await persistence.saveState();
+  persistence.saveStateSync();
+  assert.deepEqual(fs.readdirSync(dir), [], 'nothing written');
+  fs.writeFileSync(file, JSON.stringify({ version: 1 }));
+  persistence.loadState();
+  assert.equal(lines.length, 3, lines.join('\n'));
+  assert.match(lines[0], /^error: Could not serialise the state; nothing was saved to .*state\.json: Error: serialize bug/);
+  assert.match(lines[1], /^error: Could not serialise the state; nothing was saved to .*state\.json: Error: serialize bug/, 'the save on shutdown says the same');
+  assert.match(lines[2], /^error: Could not restore the state read from .*state\.json; carrying on with what was restored before this error: Error: load bug/);
 });
