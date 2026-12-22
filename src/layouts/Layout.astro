@@ -101,7 +101,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <header class="sticky top-0 z-50 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
       <nav class="container-wide" aria-label="Main">
         <div class="flex items-center justify-between h-16">
-          <!-- Logo -->
           <a href="/" class="flex items-center gap-2 text-primary-700 hover:text-primary-800">
             <svg class="w-8 h-8" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="2" />
@@ -110,9 +109,8 @@ const canonicalUrl = new URL(currentPath, Astro.site);
             <span class="font-bold text-xl">CHS Mesh</span>
           </a>
 
-          <!-- Desktop Navigation -->
           <div class="hidden lg:flex items-center gap-1">
-            {navigationLinks.map((link: (typeof navigationLinks)[number]) => (
+            {navigationLinks.map((link) => (
               <SiteLink
                 {...link}
                 class:list={['nav-link', { 'nav-link-active': ariaCurrentFor(link.href, { sections: true }) }]}
@@ -143,7 +141,7 @@ const canonicalUrl = new URL(currentPath, Astro.site);
              clipping its last links. -->
         <div id="mobile-menu" class="hidden lg:hidden pb-4 max-h-[calc(100dvh-4rem-1px)] overflow-y-auto overscroll-contain">
           <div class="flex flex-col gap-1">
-            {navigationLinks.map((link: (typeof navigationLinks)[number]) => (
+            {navigationLinks.map((link) => (
               <SiteLink
                 {...link}
                 class:list={['nav-link', { 'nav-link-active': ariaCurrentFor(link.href, { sections: true }) }]}
@@ -172,7 +170,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
     <footer class="bg-neutral-800 text-neutral-300 py-12">
       <div class="container-wide">
         <div class="grid md:grid-cols-4 gap-8">
-          <!-- About -->
           <div class="md:col-span-2">
             <div class="flex items-center gap-2 text-white mb-4">
               <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -186,7 +183,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
             </p>
           </div>
 
-          <!-- Quick Links -->
           <div>
             <h2 class="text-lg font-semibold text-white mb-4">{footer.quickLinks.heading}</h2>
             <ul class="space-y-2 text-sm">
@@ -198,7 +194,6 @@ const canonicalUrl = new URL(currentPath, Astro.site);
             </ul>
           </div>
 
-          <!-- Community -->
           <div>
             <h2 class="text-lg font-semibold text-white mb-4">{footer.community.heading}</h2>
             <ul class="space-y-2 text-sm">
