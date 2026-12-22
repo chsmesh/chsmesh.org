@@ -428,7 +428,7 @@ test('a request target that does not parse gets 400 and the server keeps answeri
   assert.equal(svc.calls.length, 0);
 });
 
-test('the origin check refuses other sites and lets through requests with no Origin header', async (t) => {
+test('the origin check refuses other sites and deliberately lets through requests with no Origin header', async (t) => {
   const svc = await service(t);
   for (const origin of ['https://evil.example', 'http://example.test', 'https://example.test.evil.example', 'null']) {
     const res = await svc.submit('guide', GUIDE, { origin });
@@ -436,9 +436,14 @@ test('the origin check refuses other sites and lets through requests with no Ori
     assert.deepEqual(res.json, { ok: false, error: 'cross-origin submissions are not accepted' });
   }
   assert.equal(svc.calls.length, 0);
-  // curl and same-origin navigations send no Origin; nginx is in front.
+  // Accepted on purpose: curl, scripts and monitors send no Origin, and a
+  // browser always does on a cross-site POST. Turnstile still checks every
+  // submission, so this is not a way around it.
   const res = await svc.request('POST', '/api/submit/guide', { body: GUIDE });
   assert.equal(res.status, 200);
+  const guarded = await service(t, { env: { TURNSTILE_SECRET: 'turnstile-secret' } });
+  const unverified = await guarded.request('POST', '/api/submit/guide', { body: GUIDE });
+  assert.deepEqual([unverified.status, unverified.json?.error], [400, 'verification failed, please retry'], 'no Origin still needs a Turnstile token');
 
   // With no SITE_ORIGIN there is nothing to compare against.
   const open = await service(t, { env: { SITE_ORIGIN: '' } });
@@ -596,6 +601,8 @@ test('a submission waiting on its Discord notice is not counted twice toward the
   let opened = 0;
   let releaseNotice;
   const noticeHeld = new Promise((resolve) => (releaseNotice = resolve));
+  let noticeStarted;
+  const started = new Promise((resolve) => (noticeStarted = resolve));
   let notices = 0;
   const svc = await service(t, {
     routes: {
@@ -605,13 +612,20 @@ test('a submission waiting on its Discord notice is not counted twice toward the
         return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
       },
       [`POST ${DISCORD}`]: async () => {
-        if (++notices === 1) await noticeHeld;
+        if (++notices === 1) {
+          noticeStarted();
+          await noticeHeld;
+        }
         return new Response(null, { status: 204 });
       },
     },
   });
   const first = svc.submit('guide', { ...GUIDE, title: 'Guide 1' }, { 'x-real-ip': '203.0.113.1' });
-  while (notices === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  // Fails, rather than waits forever, if the first never reaches Discord.
+  await Promise.race([
+    started,
+    first.then((res) => assert.fail(`the first submission finished (${res.status}) before its Discord notice`)),
+  ]);
   // The first pull request is listed now (24 waiting), so one place is left.
   const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
   releaseNotice();

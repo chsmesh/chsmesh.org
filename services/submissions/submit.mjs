@@ -93,6 +93,10 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
   function preflightError(req, kind) {
     if (req.method !== 'POST') return [405, { ok: false, error: 'method not allowed' }, { allow: 'POST' }];
     const origin = req.headers.origin;
+    // Deliberately lets through a request with no Origin header. Browsers
+    // send one on every cross-site POST, so this stops another site's form;
+    // a client that omits it is not a browser (curl, a script, a monitor),
+    // and Turnstile, which every submission must pass, is what stops those.
     if (siteOrigin && origin && origin !== siteOrigin) return [403, { ok: false, error: 'cross-origin submissions are not accepted' }];
     if (!(isContactKind(kind) ? discord : github).configured) return [503, { ok: false, error: UNAVAILABLE }];
     return null;

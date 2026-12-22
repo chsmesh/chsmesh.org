@@ -92,8 +92,9 @@ function isOrigin(value) {
  * DISCORD_WEBHOOK_URL lets it post relay host offers to the moderators'
  * channel, so with either set it must not run without the protections in
  * front of them: Turnstile (else anyone can open pull requests or flood the
- * channel with a script) and the origin check. With neither (local
- * development) nothing else is required.
+ * channel with a script) and the origin check (else another site's form
+ * can post here; it does not stop a script, which sends no Origin). With
+ * neither (local development) nothing else is required.
  * @param {{ githubToken?: string | null, discordWebhookUrl?: string | null, turnstileSecret?: string | null, siteOrigin?: string | null }} config
  * @returns {string[]}
  */
