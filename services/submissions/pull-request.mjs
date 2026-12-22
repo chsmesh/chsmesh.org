@@ -129,9 +129,9 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
     '- [ ] Content is accurate, appropriate, and not a duplicate',
     '- [ ] Links resolve and point where they claim to',
     '- [ ] The body has no raw HTML beyond plain formatting',
-    kind === 'meetup'
-      ? `- [ ] Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`
-      : null,
+    ...(kind === 'meetup'
+      ? [`- [ ] Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`]
+      : []),
     ...(kind === 'build'
       ? [
           "- [ ] Photos are the submitter's own and show the build",
@@ -147,7 +147,5 @@ export function pullRequestBody(kind, data, { path, hasContact, notes = [] }) {
       : 'Submitter contact details were not forwarded (no DISCORD_WEBHOOK_URL configured); check the service logs.',
     '',
     '🤖 Opened automatically by the chsmesh.org submissions service.',
-  ]
-    .filter((line) => line !== null)
-    .join('\n');
+  ].join('\n');
 }
