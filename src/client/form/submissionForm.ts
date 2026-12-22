@@ -152,7 +152,8 @@ function initMessages(win: PageWindow, errorMessage: HTMLElement, successMessage
   return { clear, error, success };
 }
 
-// Attaches one form's behaviour; returns nothing, so setUp* rather than init*.
+// Attaches one form's behaviour to its markup: an entry-point helper in the
+// setUp* sense (README "Browser entry points"), not an init* widget factory.
 function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
   const doc = win.document;
   const nodes = formNodes(win, config.id);
@@ -194,8 +195,8 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
   win.addEventListener('offline', syncSubmitState);
   syncSubmitState();
 
-  // The values to send, or a SubmissionError saying why the form is not ready.
-  function collect(formData: FormData): Record<string, unknown> | SubmissionError {
+  // The values to send. Throws a SubmissionError saying why the form is not ready.
+  function collect(formData: FormData): Record<string, unknown> {
     // The service expects the Turnstile token as `turnstileToken`, never
     // under Cloudflare's input name or as a content field.
     const token = String(formData.get(TOKEN_FIELD) ?? '');
@@ -203,19 +204,29 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
     if (turnstile) {
       turnstile.mount();
       // A check that cannot load will not finish however long they wait.
-      if (!token && turnstile.failed()) return new SubmissionError(VERIFICATION_BLOCKED_MESSAGE, true);
-      if (!token) return new SubmissionError('Please wait for the verification check to finish, then try again.');
+      if (!token && turnstile.failed()) throw new SubmissionError(VERIFICATION_BLOCKED_MESSAGE, true);
+      if (!token) throw new SubmissionError('Please wait for the verification check to finish, then try again.');
     }
 
     const data = applyTransformRules({ ...formValues(formData.entries(), config.fields), ...arrays.collect() }, config.transformRules);
 
     const photoProblem = photoFields.map((field) => field.problem()).find(Boolean);
-    if (photoProblem) return new SubmissionError(photoProblem);
+    if (photoProblem) throw new SubmissionError(photoProblem);
     for (const field of photoFields) data[field.name] = field.collect();
 
     const payload = applyPayloadRules(data, config.payloadRules);
     if (token) payload.turnstileToken = token;
     return payload;
+  }
+
+  // A SubmissionError says what went wrong; anything else is a bug here.
+  function showFailure(error: unknown) {
+    if (error instanceof SubmissionError) {
+      messages.error(error.message, { discord: error.discord });
+    } else {
+      console.error('Submission error:', error);
+      messages.error(UNEXPECTED_MESSAGE, { discord: true });
+    }
   }
 
   function resetForm() {
@@ -235,9 +246,13 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
       messages.error(OFFLINE_MESSAGE);
       return;
     }
-    const payload = collect(new win.FormData(form));
-    if (payload instanceof SubmissionError) {
-      messages.error(payload.message, { discord: payload.discord });
+    // Outside the try below: a form that is not ready was never sent, so its
+    // Turnstile check (perhaps still running) must not be reset.
+    let payload: Record<string, unknown>;
+    try {
+      payload = collect(new win.FormData(form));
+    } catch (error) {
+      showFailure(error);
       return;
     }
 
@@ -249,12 +264,7 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
       resetForm();
       messages.success(config.successMessage);
     } catch (error) {
-      if (error instanceof SubmissionError) {
-        messages.error(error.message, { discord: error.discord });
-      } else {
-        console.error('Submission error:', error);
-        messages.error(UNEXPECTED_MESSAGE, { discord: true });
-      }
+      showFailure(error);
     } finally {
       turnstile?.reset();
       submitting = false;
