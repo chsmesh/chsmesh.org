@@ -135,6 +135,23 @@ export const isPastMeetup = (data: MeetupDates, nowMs: number = Date.now()): boo
 
 export const isUpcomingMeetup = (data: MeetupDates, nowMs: number = Date.now()): boolean => !isPastMeetup(data, nowMs);
 
+/**
+ * Meetups split at `nowMs` as the meetups index and the home page list them:
+ * upcoming soonest first, past most recent first. A meetup stays upcoming
+ * until it ends (isPastMeetup), so one that is running is still listed.
+ */
+export function splitMeetupsByTime<T extends { id: string; data: MeetupDates }>(
+  meetups: T[],
+  nowMs: number = Date.now()
+): { upcoming: T[]; past: T[] } {
+  const byDate = (a: T, b: T) => a.data.date.getTime() - b.data.date.getTime();
+  const byId = (a: T, b: T) => a.id.localeCompare(b.id);
+  return {
+    upcoming: meetups.filter((m) => !isPastMeetup(m.data, nowMs)).sort((a, b) => byDate(a, b) || byId(a, b)),
+    past: meetups.filter((m) => isPastMeetup(m.data, nowMs)).sort((a, b) => byDate(b, a) || byId(a, b)),
+  };
+}
+
 /** "Friday, May 15, 2026". */
 export const formatMeetupDate = (date: Date): string =>
   date.toLocaleDateString('en-US', {
@@ -155,7 +172,8 @@ export const formatMeetupTime = (date: Date): string =>
 
 /**
  * When a meetup starts, for a card: "Friday, May 15, 2026 at 6:00 PM", or the
- * date alone for an all-day meetup.
+ * date alone for an all-day meetup. No zone: the site is read in Charleston.
+ * formatMeetupStartWithZone adds one for share cards.
  */
 export const formatMeetupStart = (data: MeetupDates): string =>
   isAllDayMeetup(data) ? formatMeetupDate(data.date) : `${formatMeetupDate(data.date)} at ${formatMeetupTime(data.date)}`;
@@ -173,12 +191,12 @@ export function formatMeetupEnd(data: MeetupDates): string | undefined {
 }
 
 /**
- * Start date and time on one line, with the zone abbreviation ("Saturday,
+ * When a meetup starts, as formatMeetupStart, with the zone abbreviation ("Saturday,
  * October 3, 2026 · 6:00 PM EDT"). For share cards, which are read outside
  * the site by people who may not assume Charleston time. An all-day meetup
  * gets the date alone.
  */
-export function formatMeetupDateTime(data: MeetupDates): string {
+export function formatMeetupStartWithZone(data: MeetupDates): string {
   if (isAllDayMeetup(data)) return formatMeetupDate(data.date);
   const time = data.date.toLocaleTimeString('en-US', {
     hour: 'numeric',

@@ -33,7 +33,7 @@ You are a frontend specialist focused on Tailwind CSS 4 and Astro component styl
 
 ## Best Practices
 
-1. **Use global utilities** - Prefer `.btn-primary`, `.btn`, `.stat-card` from `src/styles/global.css`. For a CTA whose variant comes from content, build the class with `getCtaClass()` from `src/utils/cta.ts`.
+1. **Use global utilities** - Prefer `.btn-primary`, `.btn`, `.stat-card` from `src/styles/global.css`. Render a button link with `CtaLink.astro` (`cta={{ label, href, variant }}`), which resolves the href and handles links that open in a new tab; use `getCtaClass()` from `src/utils/cta.ts` only for a `<button>` or other element CtaLink does not cover.
 2. **Keep spacing consistent** - Use `.container-wide` for page padding.
 3. **Mobile-first grids** - Use `grid grid-cols-2 md:grid-cols-4` patterns.
 4. **Badge styles** - Map difficulty to `badge-beginner`, `badge-intermediate`, `badge-advanced`.

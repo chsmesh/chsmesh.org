@@ -1,5 +1,3 @@
-import { isExternalHref, newTabAttrs } from './siteLinks.ts';
-
 export type CtaSize = 'sm' | 'lg';
 
 /**
@@ -9,6 +7,16 @@ export type CtaSize = 'sm' | 'lg';
 export const CTA_VARIANTS = ['primary', 'secondary', 'outline', 'ghost'] as const;
 
 export type CtaVariant = (typeof CTA_VARIANTS)[number];
+
+/**
+ * A button link as CtaLink.astro takes it: a `ctaSchema` entry as an editor
+ * wrote it, or a label and href a page builds itself (an RSVP or map link).
+ */
+export interface Cta {
+  label: string;
+  href: string;
+  variant?: CtaVariant;
+}
 
 /**
  * Canonical CTA class builder, shared by every page that renders a `ctaSchema`
@@ -26,10 +34,3 @@ export const getCtaClass = (variant?: CtaVariant, size?: CtaSize): string => {
   }
   return `btn-primary${sizeClass}`;
 };
-
-/**
- * `target` and `rel` for a CTA's resolved href, by the same rule the header
- * and footer links use (src/utils/siteLinks.ts): a link to another website
- * opens in a new tab.
- */
-export const getCtaLinkAttrs = (href: string) => newTabAttrs(isExternalHref(href));

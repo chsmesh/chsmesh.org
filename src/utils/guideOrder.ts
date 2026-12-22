@@ -1,8 +1,9 @@
 // The reading order of the guides, and what a guide's page links to from it.
 // Nothing from Astro, so `npm test` can import it directly.
 //
-// The order is the one the guides index and the handbook show: by category as
-// the taxonomy lists them, then by each guide's `order`.
+// Every list of guides uses this order (the guides index, the handbook, the
+// offline page and each guide's previous and next links): by category as the
+// taxonomy lists them, then by each guide's `order`.
 
 export interface GuideLike {
   id: string;
