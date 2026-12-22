@@ -97,11 +97,6 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
     },
   });
   t.mock.method(console, 'error', () => {});
-  // turnstileLoader.ts shares one download between forms. Fail any this page
-  // left pending, which clears it, so the next test starts with none.
-  t.after(() => {
-    for (const script of document.head.querySelectorAll('script')) script.dispatch('error');
-  });
   setUpSubmissionForms({ win });
   const submit = () => form.dispatch('submit', { preventDefault() {} });
   return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, resets: () => resets };
