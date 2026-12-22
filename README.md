@@ -381,7 +381,9 @@ comment and a test that compares the two copies. The submission forms'
 field names, length limits and fixed select options in
 `src/utils/formConfigs.ts` restate the service's `SPECS`
 (`services/submissions/specs.mjs`), and `test/site/form-spec.test.mjs`
-compares them form by form.
+compares them form by form. Each form's Turnstile action comes from `turnstileAction` in
+`src/utils/formContract.ts`, and `test/site/turnstile-action.test.mjs` runs
+it through the service's own token check.
 
 The guide and resource category and difficulty keys follow the same rule.
 `src/content/taxonomies/default.md` owns them: it sets each key's label,
