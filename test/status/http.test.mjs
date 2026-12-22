@@ -9,7 +9,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createService, readConfig, loadInfrastructure, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { createService, readConfig, loadInfrastructure, loadLocations, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
 import { cleanInfrastructure } from '../../services/status/locations.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
@@ -168,12 +168,46 @@ test('one bad infrastructure entry is skipped, not the whole list', (t) => {
   assert.equal(lines.filter((line) => line.startsWith('warn: infrastructure.json: ignoring')).length, 4);
   assert.deepEqual(cleanInfrastructure([{ id: ['!0000000c'] }]), [], 'an id that is not a string is not one');
 
-  fs.writeFileSync(file, JSON.stringify({ sites: { id: '!0000000a' } }));
-  assert.deepEqual(loadInfrastructure(recorder().log, file), [], 'a sites value that is not a list lists nothing');
+  for (const [content, why] of [
+    [{ sites: { id: '!0000000a' } }, 'a sites value that is not a list'],
+    [{ site: [{ id: '!0000000a' }] }, 'a misspelt key'],
+    [[{ id: '!0000000a' }], 'a bare list'],
+    [null, 'null'],
+  ]) {
+    fs.writeFileSync(file, JSON.stringify(content));
+    const noList = recorder();
+    assert.deepEqual(loadInfrastructure(noList.log, file), [], `${why} lists nothing`);
+    assert.deepEqual(noList.lines, ['warn: infrastructure.json has no "sites" list; no infrastructure will be listed.'], why);
+  }
 
   const missing = recorder();
   assert.deepEqual(loadInfrastructure(missing.log, path.join(dir, 'gone.json')), []);
   assert.match(missing.lines.join('\n'), /^warn: gone\.json could not be read \(.*\); no infrastructure will be listed\.$/);
+});
+
+test('the site-locations list can be read from another file; missing, malformed or without the list is none, with a warning', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-locations-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'site-locations.json');
+  const entry = { id: '!0000000a', kind: 'router', lat: 32.8, lon: -79.9 };
+  fs.writeFileSync(file, JSON.stringify({ locations: [entry] }));
+  const ok = recorder();
+  assert.deepEqual(loadLocations(ok.log, file), [entry]);
+  assert.deepEqual(ok.lines, []);
+
+  fs.writeFileSync(file, '{ not json');
+  const malformed = recorder();
+  assert.deepEqual(loadLocations(malformed.log, file), []);
+  assert.match(malformed.lines.join('\n'), /^warn: site-locations\.json could not be read \(.*\); no approximate site locations will be shown\.$/);
+
+  fs.writeFileSync(file, JSON.stringify({ sites: [entry] }));
+  const noList = recorder();
+  assert.deepEqual(loadLocations(noList.log, file), []);
+  assert.deepEqual(noList.lines, ['warn: site-locations.json has no "locations" list; no approximate site locations will be shown.']);
+
+  const missing = recorder();
+  assert.deepEqual(loadLocations(missing.log, path.join(dir, 'gone.json')), []);
+  assert.match(missing.lines.join('\n'), /^warn: gone\.json could not be read/);
 });
 
 test('infrastructure names, areas and roles are cleaned; a bad one is left out and the site kept', (t) => {
@@ -659,6 +693,26 @@ test('persistence round-trips the store through one file', async (t) => {
   fs.writeFileSync(file, JSON.stringify({ version: 99 }));
   createPersistence(b, file, log).loadState();
   assert.match(lines[1], /^warn: .*state\.json is not state this version can read; starting fresh/);
+});
+
+test('a periodic save still being written when the shutdown save runs is dropped, not renamed over it', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chsmesh-status-persist-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  let version = 0;
+  const store = { serialize: () => ({ version: ++version }), load: () => true };
+  const { lines, log } = recorder();
+  const persistence = createPersistence(store, file, log);
+
+  const periodic = persistence.saveState(); // takes version 1, then writes it out asynchronously
+  assert.equal(persistence.saveState(), periodic, 'a second call while one is writing joins it, and starts no write of its own');
+  persistence.saveStateSync(); // version 2, written at once
+  await periodic;
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { version: 2 }, 'the shutdown save wins');
+  assert.deepEqual(fs.readdirSync(dir), ['state.json'], 'the dropped write leaves no temporary file');
+  await persistence.saveState();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { version: 3 }, 'a save started after it writes as usual');
+  assert.deepEqual(lines, []);
 });
 
 test('start() rejects when the port cannot be bound, and stops the broker connection again', async (t) => {

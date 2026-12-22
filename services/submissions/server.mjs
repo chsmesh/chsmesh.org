@@ -39,10 +39,12 @@ import { CALLBACK_JS, createOAuthHandlers } from './oauth.mjs';
  */
 export function readConfig(source = process.env) {
   /**
+   * A variable that is unset or blank (`PORT=` in a compose file) gets the
+   * fallback, as configWarnings() and configErrors() treat it as unset.
    * @param {string} name
    * @param {string} [fallback]
    */
-  const env = (name, fallback = '') => (source[name] ?? fallback).trim();
+  const env = (name, fallback = '') => (source[name] ?? '').trim() || fallback;
   return {
     port: Number(env('PORT', '3000')),
     siteOrigin: env('SITE_ORIGIN').replace(/\/$/, ''),
@@ -140,8 +142,6 @@ export function createServer(config = readConfig(), deps = {}) {
   const verifyTurnstile = createTurnstileVerifier({ secret: config.turnstileSecret, siteOrigin: config.siteOrigin, fetch, log });
   const submit = createSubmitHandler({
     siteOrigin: config.siteOrigin,
-    canOpenPullRequests: Boolean(config.githubToken),
-    canNotifyDiscord: Boolean(config.discordWebhookUrl),
     github,
     discord,
     verifyTurnstile,
@@ -174,7 +174,7 @@ export function createServer(config = readConfig(), deps = {}) {
     } catch (error) {
       // Last resort for a handler bug: logged for the operator, and the
       // client still gets an answer.
-      log.error(`Unhandled error for ${req.method} ${path}: ${error instanceof Error ? error.stack || error.message : error}`);
+      log.error(`Unhandled error for ${req.method} ${path}: ${error instanceof Error ? error.stack || error.message : String(error)}`);
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'internal error' });
     }
   });
@@ -198,7 +198,7 @@ function start() {
   // Last line of defence: log and keep serving rather than exit on a promise
   // nobody awaited. Every handler above already catches its own errors.
   process.on('unhandledRejection', (reason) => {
-    console.error(`Unhandled rejection: ${(reason instanceof Error && reason.stack) || reason}`);
+    console.error(`Unhandled rejection: ${reason instanceof Error ? reason.stack || reason.message : String(reason)}`);
   });
 
   for (const signal of ['SIGINT', 'SIGTERM']) {

@@ -70,8 +70,9 @@ function openedPull(value) {
 }
 
 /**
- * The GitHub client the submit handler uses. `now` is the clock that dates
- * entries.
+ * The GitHub client the submit handler uses. `configured` says whether a
+ * token is set, without which no pull request can be opened. `now` is the
+ * clock that dates entries.
  * @param {{ token: string, repo: string, baseBranch: string,
  *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'>, now?: () => number }} options
  */
@@ -233,10 +234,10 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
    * would reserve the slug and could collide with an editor's draft.
    * @param {ContentKind} kind
    * @param {SubmissionData} data
-   * @param {{ notes: string[], hasContact: boolean }} review
+   * @param {{ notes: string[], discordConfigured: boolean }} review
    * @param {{ file: ContentFile, branch: string, baseSha: string, slug: string }} target
    */
-  async function commitAndOpen(kind, data, { notes, hasContact }, { file, branch, baseSha, slug }) {
+  async function commitAndOpen(kind, data, { notes, discordConfigured }, { file, branch, baseSha, slug }) {
     try {
       const message = `content(${SPECS[kind].collection}): add ${slug} from public submission`;
       if (file.attachments.length) {
@@ -253,7 +254,7 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
           title: pullRequestTitle(kind, file.title),
           head: branch,
           base: baseBranch,
-          body: pullRequestBody(kind, data, { path: file.path, hasContact, notes }),
+          body: pullRequestBody(kind, data, { path: file.path, discordConfigured, notes }),
         },
       });
     } catch (error) {
@@ -286,25 +287,26 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
 
   /**
    * Open the pull request for a validated content submission. `notes` are
-   * what the reviewer should look at; `hasContact` says whether the
-   * submitter's details went to Discord, which the pull request body mentions.
+   * what the reviewer should look at; `discordConfigured` says whether a
+   * Discord webhook is set, so the submitter's details will be sent there
+   * (after the pull request opens), which the pull request body mentions.
    * @param {ContentKind} kind
    * @param {SubmissionData} data
-   * @param {{ notes?: string[], hasContact: boolean }} review
+   * @param {{ notes?: string[], discordConfigured: boolean }} review
    */
-  async function openPullRequest(kind, data, { notes = [], hasContact }) {
+  async function openPullRequest(kind, data, { notes = [], discordConfigured }) {
     const today = zonedDate(now());
     const wanted = slugify(data.title);
     const suffixed = `${wanted}-${crypto.randomBytes(3).toString('hex')}`;
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
     const slug = await createWorkflowBranch(kind, { wanted, suffixed, taken }, baseSha);
     const file = buildFile(kind, data, { slug, today });
-    const pr = openedPull(await commitAndOpen(kind, data, { notes, hasContact }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
+    const pr = openedPull(await commitAndOpen(kind, data, { notes, discordConfigured }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
     // Without a number there is nothing to label; the Discord notice then
     // asks the moderators to add the label by hand.
     const labelled = pr.number !== null && (await labelPullRequest(kind, pr.number));
     return { url: pr.url, number: pr.number, title: file.title, labelled };
   }
 
-  return { countOpenSubmissions, openPullRequest };
+  return { configured: Boolean(token), countOpenSubmissions, openPullRequest };
 }

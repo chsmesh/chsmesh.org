@@ -22,18 +22,25 @@ const STATE_COOKIE = 'chsmesh_oauth_state';
 // How long a sign-in may take between /api/auth and the callback.
 const STATE_MAX_AGE_SECONDS = 600;
 
-export const CALLBACK_JS = `(function () {
-  var el = document.currentScript;
-  var origin = el.dataset.origin, provider = el.dataset.provider;
-  var message = 'authorization:' + provider + ':' + el.dataset.status + ':' + el.dataset.payload;
-  function receive(event) {
-    if (event.origin !== origin || event.data !== 'authorizing:' + provider) return;
+// The callback page's script. It announces itself to the CMS window with
+// `authorizing:<provider>`, sent only to SITE_ORIGIN, and replies with the
+// sign-in outcome once, to the first answer from that origin carrying the
+// same handshake. test/submissions/modules.test.mjs runs it.
+export const CALLBACK_JS = `(() => {
+  const { origin, provider, status, payload } = document.currentScript.dataset;
+  const handshake = \`authorizing:\${provider}\`;
+  const message = \`authorization:\${provider}:\${status}:\${payload}\`;
+  const receive = (event) => {
+    if (event.origin !== origin || event.data !== handshake) return;
     window.removeEventListener('message', receive);
-    window.opener.postMessage(message, event.origin);
+    window.opener.postMessage(message, origin);
+  };
+  if (!window.opener) {
+    document.body.textContent = 'Open this page from the CMS.';
+    return;
   }
-  if (!window.opener) { document.body.textContent = 'Open this page from the CMS.'; return; }
   window.addEventListener('message', receive);
-  window.opener.postMessage('authorizing:' + provider, origin);
+  window.opener.postMessage(handshake, origin);
 })();`;
 
 /**
@@ -131,8 +138,10 @@ export function createOAuthHandlers({ siteOrigin, oauthClientId, oauthClientSecr
         body: JSON.stringify({ client_id: oauthClientId, client_secret: oauthClientSecret, code, redirect_uri: redirectUri }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
-      // GitHub answers a JSON object: access_token on success, error and
-      // error_description otherwise. Anything else is no token.
+      // GitHub answers 200 with a JSON object: access_token on success,
+      // error and error_description otherwise. Anything else is no token;
+      // another status (an outage, a rate limit page) is reported as such.
+      if (!tokenRes.ok) throw new Error(`GitHub responded ${tokenRes.status}`);
       const token = await tokenRes.json();
       /** @type {Record<string, unknown>} */
       const fields = isPlainObject(token) ? token : {};

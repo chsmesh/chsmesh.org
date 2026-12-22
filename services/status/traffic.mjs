@@ -2,16 +2,17 @@
 // gateways upload it, bucketed by hour with its hop count and whether it was
 // a text message. Pure: the caller passes the time in.
 
-import { MAX_HOPS } from './sanitize.mjs';
+import { MAX_HOPS } from './mesh.mjs';
+import { isCount } from './sanitize.mjs';
 import { hourStart } from './time.mjs';
 
 export const HOP_BUCKETS = MAX_HOPS + 1; // hop counts 0..MAX_HOPS
 
 /**
- * A saved count: a whole number of at least 0, else 0.
+ * A saved count (sanitize.mjs isCount), else 0.
  * @param {unknown} n
  */
-const savedCount = (n) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : 0);
+const savedCount = (n) => (isCount(n) ? n : 0);
 
 /**
  * One hour's packets: each counted once, how many were text messages, and

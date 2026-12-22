@@ -14,7 +14,7 @@ import { errorMessage, truncate } from './util.mjs';
  * What the moderators are told about a content submission. `title` and
  * `email` are the submitter's text and are escaped before posting.
  * `prUrl` is null when GitHub's answer did not include it.
- * @typedef {{ kind: ContentKind, title: unknown, email: unknown, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
+ * @typedef {{ kind: ContentKind, title: string | undefined, email: string | undefined, prUrl: string | null, labelled: boolean }} SubmissionNoticeInput
  */
 
 /**
@@ -101,11 +101,14 @@ export function contactNotice({ kind, data, suspect = false }) {
   return {
     // Submitter text must never ping anyone in the moderators' channel.
     allowed_mentions: { parse: [] },
-    embeds: [{ title: `${prefix}${discordText(data.area, DISCORD_TITLE_MAX - prefix.length)}`, fields }],
+    embeds: [{ title: `${prefix}${discordText(data[spec.contactTitle], DISCORD_TITLE_MAX - prefix.length)}`, fields }],
   };
 }
 
 /**
+ * The Discord client the submit handler uses. `configured` says whether a
+ * webhook is set: without one a content submission's notice is skipped and a
+ * contact-only offer cannot be delivered.
  * @param {{ webhookUrl: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'error'> }} options
  */
 export function createDiscordNotifier({ webhookUrl, fetch, log }) {
@@ -122,6 +125,8 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
     });
 
   return {
+    configured: Boolean(webhookUrl),
+
     /**
      * Announce a content submission's pull request. Resolves false when no
      * webhook is configured, Discord refused it, or the call failed or timed
@@ -144,11 +149,12 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
     /**
      * Forward a contact-only offer. Contact-only kinds have no pull request to
      * fall back on: the Discord message is the only record, so a failed
-     * delivery rejects and fails the request.
+     * delivery rejects and fails the request, as does a missing webhook.
      * @param {ContactNoticeInput} notice
      * @returns {Promise<void>}
      */
     async notifyContact(notice) {
+      if (!webhookUrl) throw new Error('Discord webhook is not configured');
       const res = await post(contactNotice(notice), CONTACT_TIMEOUT_MS);
       if (!res.ok) throw new Error(`Discord webhook responded ${res.status}`);
     },
