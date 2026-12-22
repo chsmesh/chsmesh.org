@@ -17,6 +17,7 @@ import { createService, readConfig } from '../../services/status/server.mjs';
 
 const { setUpStatusPage, formatTimeAgo, RENDERER_NAMES } = await import('../../src/client/statusPage.ts');
 const { isPaused, parseSummary } = await import('../../src/client/statusSummary.ts');
+const { STATUS_STAT_KEYS } = await import('../../src/utils/statusStats.ts');
 
 const NOW = Date.now();
 const MIN = 60_000;
@@ -126,7 +127,7 @@ function statusPage(t, { replies = [], elsewhere = true, leave = [] } = {}) {
   const d = (attributes, ...children) => h(document, 'div', attributes, ...children);
   const part = (tag, name, attributes = {}, ...children) => h(document, tag, { 'data-status': name, ...attributes }, ...children);
 
-  const stats = ['activeNodes', 'infrastructure', 'gatewaysOnline', 'packets24h', 'channelUtilization'].map((key) => d({ 'data-stat': key }, '–'));
+  const stats = STATUS_STAT_KEYS.map((key) => d({ 'data-stat': key }, '–'));
   const parts = {
     updated: part('p', 'updated', { tabindex: '-1' }, 'Loading live status…'),
     stats: part('div', 'stats', {}, ...stats),

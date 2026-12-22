@@ -7,65 +7,21 @@ import SubmissionForm from '../../components/SubmissionForm.astro';
 import CtaLink from '../../components/CtaLink.astro';
 import { guideFormConfig } from '../../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
-import { createLabelMap, getTaxonomyData } from '../../utils/taxonomy.ts';
+import { getTaxonomyData } from '../../utils/taxonomy.ts';
 import { getGlobal } from '../../utils/global.ts';
 import { getCtaClass } from '../../utils/cta.ts';
-import { resolveHref } from '../../utils/siteLinks.ts';
+import { sortGuides } from '../../utils/guideOrder.ts';
 import { HANDBOOK_PATH, handbookPdfHref } from '../../utils/downloads.ts';
 
 const allGuides = await getCollection('guides');
 const guidesPage = await getGlobal('guides');
 const handbook = await getGlobal('handbook');
-const site = await getGlobal('site');
-const resolve = (href: string) => resolveHref(href, site.links);
-const taxonomy = await getTaxonomyData();
-const guideCategoryTaxonomy = taxonomy.guideCategories;
-const guideCategoryLabels = createLabelMap(guideCategoryTaxonomy);
+const guideCategoryTaxonomy = (await getTaxonomyData()).guideCategories;
 
-const emptyCta = {
-  ...guidesPage.empty.cta,
-  href: resolve(guidesPage.empty.cta.href),
-};
-const contributeCta = {
-  ...guidesPage.contribute.cta,
-  href: resolve(guidesPage.contribute.cta.href),
-};
-
-// Group guides by category
-const categories = guideCategoryTaxonomy.reduce<Record<string, { label: string; description?: string; icon?: string; guides: typeof allGuides }>>(
-  (acc, cat) => {
-    acc[cat.key] = {
-      label: cat.label,
-      description: cat.description,
-      icon: cat.icon,
-      guides: [] as typeof allGuides,
-    };
-    return acc;
-  },
-  {}
-);
-
-// Sort guides into categories
-allGuides.forEach((guide) => {
-  const key = guide.data.category;
-  if (!categories[key]) {
-    categories[key] = {
-      label: guideCategoryLabels[key] ?? key,
-      description: undefined,
-      icon: undefined,
-      guides: [] as typeof allGuides,
-    };
-  }
-  categories[key].guides.push(guide);
-});
-
-// Sort guides within each category by order
-Object.values(categories).forEach((cat) => {
-  cat.guides.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
-});
-
-// Filter tabs to only show categories with guides
-const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.length > 0);
+const sortedGuides = sortGuides(allGuides, guideCategoryTaxonomy.map((cat) => cat.key));
+const activeTabs = guideCategoryTaxonomy
+  .map((cat) => [cat.key, { ...cat, guides: sortedGuides.filter((guide) => guide.data.category === cat.key) }] as const)
+  .filter(([, cat]) => cat.guides.length > 0);
 ---
 
 <Layout title={guidesPage.pageTitle} description={guidesPage.pageDescription}>
@@ -89,11 +45,10 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
           </svg>
           <h3 class="text-xl font-semibold mb-2">{guidesPage.empty.heading}</h3>
           <p class="text-neutral-600 mb-4">{guidesPage.empty.body}</p>
-          <CtaLink href={emptyCta.href} label={emptyCta.label} variant={emptyCta.variant} />
+          <CtaLink cta={guidesPage.empty.cta} />
         </div>
       ) : (
         <>
-          {/* Category Navigation */}
           <nav class="flex flex-wrap gap-2 mb-12 justify-center">
             {activeTabs.map(([key, cat]) => (
               <a
@@ -108,7 +63,6 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
             ))}
           </nav>
 
-          {/* Category Sections */}
           {activeTabs.map(([key, cat]) => (
             <section id={key} class="mb-16 scroll-mt-24">
               <div class="flex items-center gap-3 mb-6">
@@ -179,7 +133,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.guides.le
     <div class="container-narrow text-center">
       <h2 class="text-2xl font-semibold mb-2">{guidesPage.contribute.heading}</h2>
       <p class="text-neutral-600 mb-6">{guidesPage.contribute.body}</p>
-      <CtaLink href={contributeCta.href} label={contributeCta.label} variant={contributeCta.variant} />
+      <CtaLink cta={guidesPage.contribute.cta} />
     </div>
   </section>
 

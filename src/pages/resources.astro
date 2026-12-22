@@ -9,16 +9,9 @@ import { resourceFormConfig } from '../utils/formConfigs.ts';
 import { getCollection } from 'astro:content';
 import { createLabelMap, getTaxonomyData } from '../utils/taxonomy.ts';
 import { getGlobal } from '../utils/global.ts';
-import { resolveHref } from '../utils/siteLinks.ts';
 
 const allResources = await getCollection('resources');
 const resourcesPage = await getGlobal('resources');
-const site = await getGlobal('site');
-const resolve = (href: string) => resolveHref(href, site.links);
-const emptyCta = {
-  ...resourcesPage.empty.cta,
-  href: resolve(resourcesPage.empty.cta.href),
-};
 const taxonomy = await getTaxonomyData();
 const resourceCategoryTaxonomy = taxonomy.resourceCategories;
 const resourceCategoryLabels = createLabelMap(resourceCategoryTaxonomy);
@@ -100,7 +93,7 @@ const activeTabs = Object.entries(categories).filter(([_, cat]) => cat.resources
           </svg>
           <h3 class="text-xl font-semibold mb-2">{resourcesPage.empty.heading}</h3>
           <p class="text-neutral-600 mb-4">{resourcesPage.empty.body}</p>
-          <CtaLink href={emptyCta.href} label={emptyCta.label} variant={emptyCta.variant} />
+          <CtaLink cta={resourcesPage.empty.cta} />
         </div>
       ) : (
         <>

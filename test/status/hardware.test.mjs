@@ -9,12 +9,12 @@ test('known model numbers map to their Meshtastic names', () => {
   assert.equal(hardwareName(43), 'HELTEC_V3');
   assert.equal(hardwareName(71), 'TRACKER_T1000_E');
   assert.equal(hardwareName(255), 'PRIVATE_HW');
-  assert.equal(hardwareName(0), 'UNSET');
 });
 
 test('a number newer than the table still gets a name, and no number gets none', () => {
   assert.equal(hardwareName(254), 'HW_254');
   assert.equal(hardwareName(9999), 'HW_9999');
+  assert.equal(hardwareName(0), null, 'UNSET is no model');
   assert.equal(hardwareName(undefined), null);
   assert.equal(hardwareName(null), null);
 });

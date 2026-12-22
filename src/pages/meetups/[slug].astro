@@ -1,5 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import CtaLink from '../../components/CtaLink.astro';
+import SiteLink from '../../components/SiteLink.astro';
 import { getCollection, render } from 'astro:content';
 import { getTaxonomyLabels } from '../../utils/taxonomy.ts';
 import { getGlobal } from '../../utils/global.ts';
@@ -124,17 +126,13 @@ const mapsUrl = coordinates
             <p class="text-lg font-medium text-neutral-900">{location}</p>
             {address && <p class="text-neutral-600">{address}</p>}
             {mapsUrl && (
-              <a
+              <SiteLink
                 href={mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                label={meetupsDetail.openMapsLabel}
+                external
                 class="inline-flex items-center gap-1 text-primary-700 hover:text-primary-800 mt-2 text-sm"
-              >
-                {meetupsDetail.openMapsLabel}
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                </svg>
-              </a>
+                iconClass="w-4 h-4"
+              />
             )}
           </div>
         </div>
@@ -144,12 +142,7 @@ const mapsUrl = coordinates
         {(rsvpLink || maxAttendeesLabel) && (
           <div class="mt-8 text-center" data-meetup-when="upcoming" hidden={isPast}>
             {rsvpLink && (
-              <a href={rsvpLink} target="_blank" rel="noopener noreferrer" class="btn-primary btn-lg">
-                {meetupsDetail.rsvpLabel}
-                <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                </svg>
-              </a>
+              <CtaLink cta={{ label: meetupsDetail.rsvpLabel, href: rsvpLink, variant: 'primary' }} size="lg" />
             )}
             {maxAttendeesLabel && (
               <p class="text-sm text-neutral-500 mt-2">{maxAttendeesLabel}</p>
@@ -169,21 +162,14 @@ const mapsUrl = coordinates
     )}
 
     <!-- Map (if coordinates available) -->
-    {coordinates && (
+    {coordinates && mapsUrl && (
       <section class="section-sm bg-neutral-50">
         <div class="container-narrow">
           <h2 class="text-lg font-semibold mb-4">{meetupsDetail.mapHeading}</h2>
           <div class="map-container bg-neutral-200 flex items-center justify-center">
             <div class="text-center p-8">
               <p class="text-neutral-500 mb-4">{meetupsDetail.mapBody}</p>
-              <a
-                href={mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn-primary"
-              >
-                {meetupsDetail.mapCtaLabel}
-              </a>
+              <CtaLink cta={{ label: meetupsDetail.mapCtaLabel, href: mapsUrl, variant: 'primary' }} />
             </div>
           </div>
         </div>

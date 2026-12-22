@@ -4,18 +4,20 @@ import { newTabAttrs } from '../utils/siteLinks.ts';
 import ExternalLinkIcon from './ExternalLinkIcon.astro';
 
 /**
- * A header or footer link as resolveSiteLink (src/utils/siteLinks.ts) returns
- * it. An external one opens in a new tab and carries the icon and the
- * screen-reader note that says so. Any other attribute (class, aria-current)
- * passes through to the anchor.
+ * A text link as resolveSiteLink (src/utils/siteLinks.ts) returns it: the
+ * header and footer links, and the link lists on the status and
+ * troubleshooting pages. An external one opens in a new tab and carries the
+ * icon (sized by `iconClass`) and the screen-reader note that says so. Any
+ * other attribute (class, aria-current) passes through to the anchor.
  */
 interface Props extends Omit<HTMLAttributes<'a'>, 'href' | 'target' | 'rel'> {
   href: string;
   label: string;
   external: boolean;
+  iconClass?: string;
 }
 
-const { href, label, external, ...attrs } = Astro.props;
+const { href, label, external, iconClass = 'w-3 h-3 ml-1 inline', ...attrs } = Astro.props;
 const NEW_TAB_TEXT = '(opens in a new tab)';
 ---
 
@@ -23,7 +25,7 @@ const NEW_TAB_TEXT = '(opens in a new tab)';
   {label}
   {external && (
     <>
-      <ExternalLinkIcon class="w-3 h-3 ml-1 inline" />
+      <ExternalLinkIcon class={iconClass} />
       <span class="sr-only">{NEW_TAB_TEXT}</span>
     </>
   )}

@@ -42,3 +42,11 @@ export function glossaryParagraphs(text: string): string[] {
     .map((p) => p.trim())
     .filter(Boolean);
 }
+
+/**
+ * A sorted copy of `entries`, A to Z by term, ignoring case and accents: the
+ * order /glossary/ and the handbook's glossary list them in.
+ */
+export function sortGlossaryEntries<T extends { data: { term: string } }>(entries: T[]): T[] {
+  return [...entries].sort((a, b) => a.data.term.localeCompare(b.data.term, 'en', { sensitivity: 'base' }));
+}

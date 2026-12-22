@@ -100,9 +100,9 @@ npm run astro ...  # Pass through Astro CLI commands
 ### Component Composition
 - Cards (GuideCard, MeetupCard, ResourceCard) expect collection item objects with `data` and `id` properties
 - Category/difficulty/status labels: resolve them through `getTaxonomyLabels()` in `src/utils/taxonomy.ts`, which reads `src/content/taxonomies/default.md`. Never hand-write a local lookup object — component-private maps drifted from the authored taxonomy (a card said "Device" where the taxonomy says "Devices"). Cards resolve their own labels, so pages do not drill taxonomy props through them
-- Upcoming vs. past meetups: use `isUpcomingMeetup()` / `isPastMeetup()` from `src/utils/meetupDates.ts`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event that has started but not ended still counts as upcoming; a bare `data.date >= now` test would drop it from the listing mid-event. The pages are static, so also emit `data-ends-at` and the `data-meetup-*` attributes described in `src/client/meetupStatus.ts`, which re-decides past/upcoming in the browser
+- Upcoming vs. past meetups: list them with `splitMeetupsByTime()` from `src/utils/meetupDates.ts` (upcoming soonest first, past most recent first), or test one with `isUpcomingMeetup()` / `isPastMeetup()`. They compare against `meetupEndsAt()` (`endDate`, or 3 hours after the start, or the end of the day for a date-only meetup), so an event that has started but not ended still counts as upcoming; a bare `data.date >= now` test would drop it from the listing mid-event. The pages are static, so also emit `data-ends-at` and the `data-meetup-*` attributes described in `src/client/meetupStatus.ts`, which re-decides past/upcoming in the browser
 - Page copy: load it with `getGlobal(type)` from `src/utils/global.ts` rather than `getEntry('global', id)` plus `?? ''` fallbacks. Each entry's file is named after its `type` (`src/content/global/<type>.md`). It throws on a missing entry or a `type` field that does not match the file name, so an authoring mistake fails the build instead of rendering a blank heading
-- CTA buttons: build the class with `getCtaClass(variant, size?)` from `src/utils/cta.ts` rather than hand-writing `btn-*` classes
+- Button links: render them with `<CtaLink cta={{ label, href, variant }} size? />` (`src/components/CtaLink.astro`). Pass a `ctaSchema` entry as it is: CtaLink resolves `@links.*` tokens and the trailing slash itself, and gives a link to another website the new-tab attributes, the icon and the screen-reader note. A plain text link from `resolveSiteLink()` renders with `SiteLink.astro`. For a `<button>` or an internal anchor that needs more than CtaLink offers, build the class with `getCtaClass(variant, size?)` from `src/utils/cta.ts` rather than hand-writing `btn-*` classes. Sort guides with `sortGuides()` (`src/utils/guideOrder.ts`) and glossary entries with `sortGlossaryEntries()` (`src/utils/glossary.ts`)
 - Relay host offers: the form on `/relay-sites/` uses the contact-only `host` kind, which the submissions service forwards to the moderators' Discord and never writes to the repository. Never add a street address field to it, and keep `areas.items` in `relay-sites.md` at neighborhood level
 
 ## Common Patterns & Examples
@@ -110,9 +110,9 @@ npm run astro ...  # Pass through Astro CLI commands
 ### Filtering & Sorting Collections
 ```astro
 const allGuides = await getCollection('guides');
-const featured = allGuides
+const categoryOrder = (await getTaxonomyData()).guideCategories.map((c) => c.key);
+const featured = sortGuides(allGuides, categoryOrder)
   .filter((g) => g.data.category === 'getting-started')
-  .sort((a, b) => a.data.order - b.data.order)
   .slice(0, 3);
 ```
 
@@ -141,9 +141,9 @@ centralized. Reach for these instead of re-deriving them in a component:
 ```astro
 ---
 import { getTaxonomyLabels } from '../utils/taxonomy.ts';
-import { isUpcomingMeetup, isPastMeetup } from '../utils/meetupDates.ts';
+import { splitMeetupsByTime } from '../utils/meetupDates.ts';
 import { getGlobal } from '../utils/global.ts';
-import { getCtaClass } from '../utils/cta.ts';
+import CtaLink from '../components/CtaLink.astro';
 
 // Display labels, straight from src/content/taxonomies/default.md.
 // Shape: { guideCategories, guideDifficulties, resourceCategories,
@@ -152,16 +152,16 @@ const labels = await getTaxonomyLabels();
 const difficultyLabel = labels.guideDifficulties[guide.data.difficulty];
 
 // End-date aware: a running event stays "upcoming" until meetupEndsAt() passes.
-const nowMs = Date.now();
-const upcoming = allMeetups.filter((m) => isUpcomingMeetup(m.data, nowMs));
-const past = allMeetups.filter((m) => isPastMeetup(m.data, nowMs));
+// Upcoming soonest first, past most recent first.
+const { upcoming, past } = splitMeetupsByTime(allMeetups);
 
 // Required page copy; throws if the entry is missing or its `type` disagrees.
 const guidesPage = await getGlobal('guides');
 
-// 'primary' | 'secondary' | 'outline' | 'ghost'; size 'sm' | 'lg' optional.
-const ctaClass = getCtaClass(guidesPage.contribute.cta.variant, 'lg');
 ---
+
+<!-- The CTA as authored: CtaLink resolves its href and handles new tabs. -->
+<CtaLink cta={guidesPage.contribute.cta} size="lg" />
 ```
 
 Badge *color* classes (`badge-beginner` / `badge-intermediate` /
