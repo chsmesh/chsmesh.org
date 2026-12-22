@@ -602,15 +602,30 @@ export function createService(config = readConfig(), deps = {}) {
     saveState();
   }
 
+  /** @type {Promise<http.Server> | null} the first start() call's promise */
+  let starting = null;
+
   /**
    * Load saved state, connect to the broker and listen on `port`. Rejects,
    * with the broker connection and housekeeping stopped again, when the port
-   * cannot be bound (in use, or not allowed).
+   * cannot be bound (in use, or not allowed). Runs once: a later call returns
+   * the first call's promise and does nothing else, so it neither reloads
+   * the saved state over live state nor starts a second housekeeping timer.
    * @param {number} [port]
    * @param {string} [host]
    * @returns {Promise<http.Server>}
    */
   function start(port = config.port, host) {
+    starting ??= listen(port, host);
+    return starting;
+  }
+
+  /**
+   * @param {number} port
+   * @param {string | undefined} host
+   * @returns {Promise<http.Server>}
+   */
+  function listen(port, host) {
     loadState();
     mqtt?.start();
     housekeeping = setInterval(housekeep, SAVE_EVERY_MS);
@@ -644,7 +659,7 @@ export function createService(config = readConfig(), deps = {}) {
     });
   }
 
-  return { server, store, mqtt, start, shutdown, loadState, saveState, saveStateSync };
+  return { server, store, mqtt, start, shutdown, saveState, saveStateSync };
 }
 
 // Only when run as `node server.mjs`, not when a test imports this file.

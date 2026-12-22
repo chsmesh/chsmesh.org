@@ -726,6 +726,18 @@ test('start() rejects when the port cannot be bound, and stops the broker connec
   assert.equal(svc.service.server.listening, false);
 });
 
+test('a second start() returns the first one and does not reload state or connect again', async (t) => {
+  const svc = build(t, { env: { STATUS_MQTT_PASSWORD: 'pw' } });
+  fs.writeFileSync(svc.stateFile, JSON.stringify(createStore({ infrastructure: INFRA, root: ROOT, now: svc.now }).serialize()));
+  const first = svc.service.start(0, '127.0.0.1');
+  const second = svc.service.start(0, '127.0.0.1');
+  assert.equal(second, first);
+  assert.equal(await second, svc.service.server);
+  assert.equal(svc.subscriber().started, 1);
+  assert.equal(svc.lines.filter((line) => line.startsWith('log: Loaded state')).length, 1);
+  assert.equal(svc.lines.filter((line) => line.includes('listening on')).length, 1);
+});
+
 test('an error from the store while building the summary is answered 500 and logged, and the server keeps answering', async (t) => {
   const svc = await started(t);
   svc.service.store.snapshot = () => {
