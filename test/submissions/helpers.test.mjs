@@ -736,3 +736,44 @@ test('validate: every photo is checked and reported in order, and only good ones
   });
   assert.deepEqual(errors, ['photo 1 is not valid base64', 'photo 2 is missing its image data', 'photo 3 must be a JPEG, PNG or WebP image']);
 });
+
+test('every field a content kind accepts reaches its file, so a misspelled key in buildFile cannot drop one', () => {
+  // SubmissionData is keyed by plain strings, so the type checker cannot see
+  // `data.rsvpLnk`; this test can. The email is for the moderators only.
+  const common = { title: 'T', description: 'D', content: '## Body\n\nText.', submitterEmail: 'a@b.example' };
+  const full = {
+    guide: { ...common, category: 'hardware', difficulty: 'beginner', author: 'A', prerequisites: ['P'] },
+    meetup: {
+      ...common,
+      date: '2026-09-12T10:00',
+      endDate: '2026-09-12T12:00',
+      location: 'L',
+      address: 'Addr',
+      coordinates: { lat: 32.7, lng: -80 },
+      rsvpLink: 'https://example.com/rsvp',
+      maxAttendees: 25,
+    },
+    resource: {
+      ...common,
+      category: 'devices',
+      priceRange: '$',
+      links: [{ label: 'Docs', url: 'https://example.com/docs' }],
+      pros: ['Good'],
+      cons: ['Bad'],
+      image: 'https://example.com/i.png',
+    },
+    build: buildPayload({ content: '## Body\n\nText.', nodeName: 'N', mapLink: 'https://example.com/map' }),
+  };
+  assert.deepEqual(Object.keys(full).sort(), [...CONTENT_KINDS].sort());
+  for (const kind of CONTENT_KINDS) {
+    const result = validate(kind, full[kind]);
+    assert.equal(result.ok, true, `${kind}: ${result.errors.join('; ')}`);
+    assert.deepEqual(Object.keys(result.data).sort(), Object.keys(SPECS[kind].fields).sort(), `${kind}: the payload fills every field`);
+    const { content } = buildFile(kind, result.data, { slug: 's', today: '2026-01-01' });
+    for (const field of Object.keys(SPECS[kind].fields)) {
+      if (field === 'submitterEmail') assert.ok(!content.includes('a@b.example'), kind);
+      else if (field === 'content') assert.match(content, /\n## Body\n\nText\.\n$/, kind);
+      else assert.match(content, new RegExp(`^${field}:`, 'm'), `${kind}.${field} is written to the front matter`);
+    }
+  }
+});
