@@ -110,7 +110,10 @@ function showEverything(root: HTMLElement, problems: HTMLElement, flows: HTMLEle
   }
 }
 
-/** `root` is the element holding the problem list and the flows. */
+/**
+ * `root` is the element holding the problem list and the flows. Does nothing
+ * when there are none: the page renders its empty note instead.
+ */
 export function setUpTroubleshooter({ root, win = window }: { root: HTMLElement; win?: Window }) {
   const doc = win.document;
   const problems = root.querySelector<HTMLElement>('[data-ts-problems]');

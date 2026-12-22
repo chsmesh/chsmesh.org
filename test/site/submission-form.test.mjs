@@ -39,7 +39,7 @@ class FakeFormData {
  * One form on a page, set up from its JSON data block. `reply` answers each
  * fetch: a Response, or an Error to reject with.
  */
-function page(t, { online = true, turnstile = false, reply = () => new Response('{}', { status: 201 }) } = {}) {
+function page(t, { online = true, turnstile = false, config = CONFIG, reply = () => new Response('{}', { status: 201 }) } = {}) {
   const document = new FakeDocument();
   const title = h(document, 'input', { name: 'title' });
   title.value = 'My guide';
@@ -63,7 +63,7 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
   form.reset = () => resets++;
   const error = h(document, 'div', { id: 'guide-form-error', class: 'hidden' });
   const success = h(document, 'div', { id: 'guide-form-success', class: 'hidden' }, h(document, 'p', { 'data-success-text': true }));
-  const data = { config: CONFIG, submitUrl: '/api/submit/guide', turnstileSiteKey: turnstile ? 'test-site-key' : '', turnstileAction: 'submit-guide', discordUrl: 'https://discord.gg/example' };
+  const data = { config, submitUrl: '/api/submit/guide', turnstileSiteKey: turnstile ? 'test-site-key' : '', turnstileAction: 'submit-guide', discordUrl: 'https://discord.gg/example' };
   document.body.append(h(document, 'script', { type: 'application/json', 'data-form-config': true }, JSON.stringify(data)), form, error, success);
 
   const requests = [];
@@ -96,10 +96,11 @@ function page(t, { online = true, turnstile = false, reply = () => new Response(
       return answer;
     },
   });
-  t.mock.method(console, 'error', () => {});
+  const errors = [];
+  t.mock.method(console, 'error', (...args) => errors.push(args));
   setUpSubmissionForms({ win });
   const submit = () => form.dispatch('submit', { preventDefault() {} });
-  return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, resets: () => resets };
+  return { document, form, button, error, success, offlineNote, requests, navigator, win, submit, errors, resets: () => resets };
 }
 
 test('a submission sends the reshaped values and shows the thanks', async (t) => {
@@ -114,6 +115,17 @@ test('a submission sends the reshaped values and shows the thanks', async (t) =>
   assert.equal(error.classList.contains('hidden'), true);
   assert.equal(resets(), 1);
   assert.equal(button.getAttribute('aria-disabled'), null, 'the button is available again');
+});
+
+test('a form whose photo picker is missing is not set up, and says why', (t) => {
+  // A required photos field with no picker would otherwise drop out of the
+  // checks and send the form without its photos.
+  const config = { ...CONFIG, fields: [...CONFIG.fields, { name: 'photos', label: 'Photos', type: 'photos', required: true }] };
+  const { form, errors } = page(t, { config });
+  assert.equal(form.listeners.get('submit'), undefined, 'nothing listens for submit');
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0][0], 'Submission form not set up');
+  assert.match(errors[0][2].message, /Photo field markup incomplete: guide-form photos/);
 });
 
 test('offline, nothing is sent and the button says why it is unavailable', async (t) => {

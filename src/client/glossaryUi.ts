@@ -140,7 +140,8 @@ function toggleTappedTooltip(win: PageWindow, event: MouseEvent, pointerType: st
  * letter headings left with nothing under them, and dims those letters in the
  * A-Z bar. A link to an entry that the search has hidden clears the search
  * first, so "Related" links and links from guides always arrive. `root` is
- * the element holding the search box and the list.
+ * the element holding the search box and the list. Does nothing when there
+ * are no entries: the page renders its empty note, and no search box, instead.
  */
 export function setUpGlossarySearch({ root, win = window }: { root: HTMLElement; win?: PageWindow }) {
   const doc = win.document;

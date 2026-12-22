@@ -75,8 +75,8 @@ async function send(win: PageWindow, url: string, payload: Record<string, unknow
   }
 }
 
-// The nodes SubmissionForm renders around a form, by id; null when one is
-// missing.
+// The nodes SubmissionForm renders around a form, by id. The build always
+// renders them, so one missing is a broken template: throw.
 function formNodes(win: PageWindow, id: string) {
   const doc = win.document;
   const form = doc.getElementById(id);
@@ -85,13 +85,9 @@ function formNodes(win: PageWindow, id: string) {
   const submitLoading = doc.getElementById(`${id}-loading`);
   const errorMessage = doc.getElementById(`${id}-error`);
   const successMessage = doc.getElementById(`${id}-success`);
-  if (!(form instanceof win.HTMLFormElement)) {
-    console.warn(`Submission form not found: ${id}`);
-    return null;
-  }
+  if (!(form instanceof win.HTMLFormElement)) throw new Error(`Submission form not found: ${id}`);
   if (!(submitButton instanceof win.HTMLButtonElement) || !submitText || !submitLoading || !errorMessage || !successMessage) {
-    console.warn(`Submission form elements missing for: ${id}`);
-    return null;
+    throw new Error(`Submission form elements missing for: ${id}`);
   }
   return { form, submitButton, submitText, submitLoading, errorMessage, successMessage };
 }
@@ -156,16 +152,11 @@ function initMessages(win: PageWindow, errorMessage: HTMLElement, successMessage
 // setUp* sense (README "Browser entry points"), not an init* widget factory.
 function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turnstileAction, discordUrl }: FormConfigBlock) {
   const doc = win.document;
-  const nodes = formNodes(win, config.id);
-  if (!nodes) return;
-  const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = nodes;
+  const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = formNodes(win, config.id);
 
   const turnstile = initFormTurnstile(win, form, { siteKey: turnstileSiteKey, action: turnstileAction });
   const arrays = initDynamicArrayFields(win, form, config.fields, config.id);
-  const photoFields = config.fields
-    .filter((field) => field.type === 'photos')
-    .map((field) => initPhotoField(win, form, field, config.id))
-    .filter((field): field is PhotoField => field !== null);
+  const photoFields = config.fields.filter((field) => field.type === 'photos').map((field) => initPhotoField(win, form, field, config.id));
   const messages = initMessages(win, errorMessage, successMessage, form.closest<HTMLElement>('.modal'), discordUrl);
   const offlineNote = form.querySelector<HTMLElement>('[data-offline-note]');
 
@@ -284,6 +275,11 @@ export function setUpSubmissionForms({ win = window }: { win?: PageWindow } = {}
       console.error('Invalid submission form config', node.getAttribute('data-form-id'), error);
       return;
     }
-    setUpForm(win, block);
+    // A form whose markup is broken stays as built; the others still work.
+    try {
+      setUpForm(win, block);
+    } catch (error) {
+      console.error('Submission form not set up', node.getAttribute('data-form-id'), error);
+    }
   });
 }

@@ -327,6 +327,14 @@ behaviour to the page's markup:
   keys it uses. When it needs one container element rather than the whole
   page (`setUpTroubleshooter`, `setUpGlossarySearch`), `root` is required,
   and the `<script>` finds the element and passes it.
+- **Missing markup.** Markup the build always renders for a feature (a
+  SubmissionForm's own nodes, the picker of a configured photos field, the
+  status page's blocks) is a broken template when it is missing: the
+  function throws. `setUpSubmissionForms` catches that per form and logs it,
+  so the other forms on the page still work. Markup that is absent on
+  purpose, such as the troubleshooter's flows or the glossary list when
+  there is no content and the page shows its empty note instead, makes the
+  function do nothing.
 - **Other verbs.** `init*` is a factory that builds one widget and returns
   its handle (`initPhotoField`, `initDynamicArrayFields`,
   `initFormTurnstile`). `startPolling` is a timer helper and `track` sends
