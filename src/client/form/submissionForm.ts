@@ -10,6 +10,7 @@ import { initPhotoField } from './photoField.ts';
 import {
   applyFieldRules,
   applyPayloadRules,
+  FORM_UNAVAILABLE_MESSAGE,
   formValues,
   OFFLINE_MESSAGE,
   rejectionMessage,
@@ -154,9 +155,11 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
   const doc = win.document;
   const { form, submitButton, submitText, submitLoading, errorMessage, successMessage } = formNodes(win, config.id);
 
-  const turnstile = initFormTurnstile(win, form, { siteKey: turnstileSiteKey, action: turnstileAction });
   const arrays = initDynamicArrayFields(win, form, config.fields, config.id);
   const photoFields = config.fields.filter((field) => field.type === 'photos').map((field) => initPhotoField(win, form, field, config.id));
+  // After the steps that can throw, so a form that fails to set up does not
+  // load the Cloudflare widget.
+  const turnstile = initFormTurnstile(win, form, { siteKey: turnstileSiteKey, action: turnstileAction });
   const messages = initMessages(win, errorMessage, successMessage, form.closest<HTMLElement>('.modal'), discordUrl);
   const offlineNote = form.querySelector<HTMLElement>('[data-offline-note]');
 
@@ -265,6 +268,24 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
 }
 
 /** Set up every submission form on the page from its JSON data block. */
+/**
+ * Stop a form that failed to set up from sending. As built it is a plain
+ * `<form method="post">` with no action, so without a submit handler the
+ * browser would post every field, email included, to the static page and
+ * lose what was typed. Its button is disabled and its error box says why.
+ */
+function shutForm(win: PageWindow, id: string): void {
+  const doc = win.document;
+  doc.getElementById(id)?.addEventListener('submit', (event) => event.preventDefault());
+  const button = doc.getElementById(`${id}-submit`);
+  if (button instanceof win.HTMLButtonElement) button.disabled = true;
+  const errorMessage = doc.getElementById(`${id}-error`);
+  if (errorMessage) {
+    errorMessage.textContent = FORM_UNAVAILABLE_MESSAGE;
+    errorMessage.classList.remove('hidden');
+  }
+}
+
 export function setUpSubmissionForms({ win = window }: { win?: PageWindow } = {}): void {
   win.document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     // Written by the build (SubmissionForm.astro), which fills in every field.
@@ -275,11 +296,12 @@ export function setUpSubmissionForms({ win = window }: { win?: PageWindow } = {}
       console.error('Invalid submission form config', node.getAttribute('data-form-id'), error);
       return;
     }
-    // A form whose markup is broken stays as built; the others still work.
+    // A form whose markup is broken is shut; the others still work.
     try {
       setUpForm(win, block);
     } catch (error) {
       console.error('Submission form not set up', node.getAttribute('data-form-id'), error);
+      shutForm(win, block.config.id);
     }
   });
 }

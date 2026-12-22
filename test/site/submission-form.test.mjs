@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { FakeDocument, FakeElement, FakeEventTarget, h, setGlobals } from './support/fake-dom.mjs';
 
 const { setUpSubmissionForms, SUBMIT_TIMEOUT_MS } = await import('../../src/client/form/submissionForm.ts');
-const { OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, VERIFICATION_BLOCKED_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
+const { FORM_UNAVAILABLE_MESSAGE, OFFLINE_MESSAGE, UNREACHABLE_MESSAGE, VERIFICATION_BLOCKED_MESSAGE } = await import('../../src/client/form/submissionPayload.ts');
 const { TURNSTILE_SRC } = await import('../../src/client/form/turnstileLoader.ts');
 
 const CONFIG = {
@@ -117,15 +117,25 @@ test('a submission sends the reshaped values and shows the thanks', async (t) =>
   assert.equal(button.getAttribute('aria-disabled'), null, 'the button is available again');
 });
 
-test('a form whose photo picker is missing is not set up, and says why', (t) => {
+test('a form whose photo picker is missing is shut, and says why', async (t) => {
   // A required photos field with no picker would otherwise drop out of the
   // checks and send the form without its photos.
   const config = { ...CONFIG, fields: [...CONFIG.fields, { name: 'photos', label: 'Photos', type: 'photos', required: true }] };
-  const { form, errors } = page(t, { config });
-  assert.equal(form.listeners.get('submit'), undefined, 'nothing listens for submit');
+  const { form, button, error, errors, requests, document } = page(t, { config, turnstile: true });
   assert.equal(errors.length, 1);
   assert.equal(errors[0][0], 'Submission form not set up');
   assert.match(errors[0][2].message, /Photo field markup incomplete: guide-form photos/);
+
+  // Shut, not left to post every field to the static page.
+  await form.dispatch('focusin');
+  assert.equal(document.head.querySelectorAll('script').length, 0, 'no Turnstile widget for a shut form');
+  let prevented = false;
+  await form.dispatch('submit', { preventDefault: () => (prevented = true) });
+  assert.equal(prevented, true, 'the browser does not post the form');
+  assert.equal(requests.length, 0);
+  assert.equal(button.disabled, true);
+  assert.equal(error.classList.contains('hidden'), false);
+  assert.equal(error.textContent, FORM_UNAVAILABLE_MESSAGE);
 });
 
 test('offline, nothing is sent and the button says why it is unavailable', async (t) => {
