@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  POSITION_DECIMALS, FEED_SKEW_MS, MAX_HOPS, cleanNodeId, roundPosition, isCoordinate, inBounds, inRegion, validBounds, hopCount, feedNodeId, feedTime, hasSignal,
+  POSITION_DECIMALS, FEED_SKEW_MS, cleanNodeId, isFiniteNumber, isCount, roundPosition, isCoordinate, inBounds, inRegion, validBounds, hopCount, feedNodeId, feedTime, hasSignal,
 } from '../../services/status/sanitize.mjs';
+import { MAX_HOPS } from '../../services/status/mesh.mjs';
 
 const BOX = { south: 30.5, west: -83.5, north: 35.5, east: -77.5 };
 
@@ -18,8 +19,6 @@ test('positions are rounded to POSITION_DECIMALS, about 1 km', () => {
   assert.equal(roundPosition(32.78456), 32.78);
   assert.equal(roundPosition(-79.93611), -79.94);
   assert.equal(roundPosition(32.78456, 1), 32.8);
-  assert.equal(roundPosition(null), null);
-  assert.equal(roundPosition(undefined), null);
 });
 
 test('coordinates must be finite and on the globe; the region check is optional', () => {
@@ -34,6 +33,15 @@ test('coordinates must be finite and on the globe; the region check is optional'
   assert.equal(inRegion(45, -79, BOX), false);
   assert.equal(inRegion(45, -79, null), true);
   assert.equal(inRegion(Infinity, -79, null), false);
+});
+
+test('saved times must be finite numbers and saved counts whole numbers of at least 0', () => {
+  assert.equal(isFiniteNumber(0), true);
+  assert.equal(isFiniteNumber(-1.5), true);
+  for (const bad of [NaN, Infinity, '1', null, undefined]) assert.equal(isFiniteNumber(bad), false);
+  assert.equal(isCount(0), true);
+  assert.equal(isCount(3), true);
+  for (const bad of [-1, 1.5, NaN, '2', null]) assert.equal(isCount(bad), false);
 });
 
 test('region boxes must be ordered and on the globe', () => {

@@ -3,18 +3,31 @@
 // topics and feeder report fields. Pure: no I/O, no state; tested in
 // test/status/sanitize.test.mjs.
 
-import { nodeId } from './mesh.mjs';
+import { nodeId, MAX_HOPS } from './mesh.mjs';
 import { MINUTE } from './time.mjs';
 
 export const POSITION_DECIMALS = 2; // decimal places kept of a position, about 1 km
 export const NAME_MAX = Object.freeze({ long: 40, short: 8 }); // characters kept of a node's names
 export const FEED_SKEW_MS = 5 * MINUTE; // a feeder clock this far ahead is still believed
-export const MAX_HOPS = 7; // the most hops a Meshtastic packet can travel
 
 // A node id, lower-case: every node is named this way, gateways and listed
 // sites included. Anything else in a gateway slot (part of a channel name
 // containing '/', for example) must never be stored.
 export const NODE_ID = /^![0-9a-f]{8}$/;
+
+/**
+ * A finite number: what a saved time or reading must be.
+ * @param {unknown} x
+ * @returns {x is number}
+ */
+export const isFiniteNumber = (x) => typeof x === 'number' && Number.isFinite(x);
+
+/**
+ * A saved count: a whole number of at least 0.
+ * @param {unknown} x
+ * @returns {x is number}
+ */
+export const isCount = (x) => typeof x === 'number' && Number.isInteger(x) && x >= 0;
 
 /**
  * A region box in degrees, edges included.
@@ -52,26 +65,12 @@ export function cleanName(s, max) {
 }
 
 /**
- * Position rounded to `d` decimal places; null stays null.
- * @overload
+ * Position rounded to `d` decimal places.
  * @param {number} x
  * @param {number} [d]
  * @returns {number}
  */
-/**
- * @overload
- * @param {number | null | undefined} x
- * @param {number} [d]
- * @returns {number | null}
- */
-/**
- * @param {number | null | undefined} x
- * @param {number} [d]
- * @returns {number | null}
- */
-export function roundPosition(x, d = POSITION_DECIMALS) {
-  return x === null || x === undefined ? null : Math.round(x * 10 ** d) / 10 ** d;
-}
+export const roundPosition = (x, d = POSITION_DECIMALS) => Math.round(x * 10 ** d) / 10 ** d;
 
 /**
  * A reported metric (telemetry percent) to one decimal place; null when it is
@@ -82,13 +81,13 @@ export function roundPosition(x, d = POSITION_DECIMALS) {
 export const round1 = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 10) / 10);
 
 /**
- * A real coordinate: finite, latitude -90..90, longitude -180..180.
- * @param {unknown} lat
- * @param {unknown} lon
+ * A real coordinate: finite, latitude -90..90, longitude -180..180. Callers
+ * check that both are numbers first (inRegion does it for its own callers).
+ * @param {number} lat
+ * @param {number} lon
  * @returns {boolean}
  */
-export const isCoordinate = (lat, lon) =>
-  typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+export const isCoordinate = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
 /**
  * Inside `bounds` ({ south, west, north, east }), edges included.

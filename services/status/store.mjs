@@ -18,10 +18,10 @@
 // listed sites are labelled from infrastructure.json (or by id) rather than the mesh,
 // names are cleaned (cleanName) and positions outside the region are dropped.
 
-import { PORTNUM, DEFAULT_KEY, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
+import { PORTNUM, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
 import { cleanInfrastructure, cleanLocations } from './locations.mjs';
-import { NAME_MAX, NODE_ID, cleanNodeId, cleanName, roundPosition, round1, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
+import { NAME_MAX, cleanNodeId, cleanName, roundPosition, round1, isFiniteNumber, isCount, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
 import { savedLink, trimLinks, nextLink, oneHopEvidence, pickRelay } from './links.mjs';
 import { MINUTE, HOUR, DAY, hourStart, blockStart } from './time.mjs';
 import { buildSnapshot } from './summary.mjs';
@@ -152,24 +152,14 @@ export const uploaderOf = (where, envelope) => (where.kind === 'packet' && where
  * @param {MeshPacket} p
  * @returns {MeshData | null}
  */
-export const publicData = (where, p) => (where.channel === 'LongFast' ? (p.decoded ?? decryptPacket(p, DEFAULT_KEY)) : null);
+export const publicData = (where, p) => (where.channel === 'LongFast' ? (p.decoded ?? decryptPacket(p)) : null);
 
 /**
- * A saved reading: a finite number, else null.
+ * A saved time or reading: a finite number, else null.
  * @param {unknown} value
  * @returns {number | null}
  */
-const savedNumber = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-
-/** A saved time: a finite number of milliseconds, else null. */
-const savedTime = savedNumber;
-
-/**
- * A saved count: a whole number of at least 0.
- * @param {unknown} value
- * @returns {value is number}
- */
-const isCount = (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const savedNumber = (value) => (isFiniteNumber(value) ? value : null);
 
 /**
  * A saved role or hardware name, in the shape roleName() and hardwareName()
@@ -188,7 +178,7 @@ const savedLabel = (value) => (typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,3
 function savedTelemetry(value) {
   if (!value || typeof value !== 'object') return null;
   const { channelUtilization, airUtilTx, at } = /** @type {Record<string, unknown>} */ (value);
-  const time = savedTime(at);
+  const time = savedNumber(at);
   return time === null ? null : { channelUtilization: savedNumber(channelUtilization), airUtilTx: savedNumber(airUtilTx), at: time };
 }
 
@@ -216,7 +206,7 @@ function savedUploads(value) {
 function savedPosition(value, bounds) {
   if (!value || typeof value !== 'object') return null;
   const { lat, lon, at } = /** @type {Record<string, unknown>} */ (value);
-  const time = savedTime(at);
+  const time = savedNumber(at);
   if (time === null || typeof lat !== 'number' || typeof lon !== 'number' || !inRegion(lat, lon, bounds)) return null;
   return { lat: roundPosition(lat), lon: roundPosition(lon), at: time };
 }
@@ -234,8 +224,10 @@ function savedPosition(value, bounds) {
 function savedNode(value, opt) {
   if (!value || typeof value !== 'object') return null;
   const n = /** @type {Record<string, unknown>} */ (value);
-  const lastHeard = savedTime(n.lastHeard);
-  if (typeof n.id !== 'string' || !NODE_ID.test(n.id) || lastHeard === null) return null;
+  const lastHeard = savedNumber(n.lastHeard);
+  // A saved id is stored lower-case, so one cleanNodeId() changes is damaged.
+  const id = cleanNodeId(n.id);
+  if (id === null || id !== n.id || lastHeard === null) return null;
   /** @type {HeardBy} */
   const heardBy = {};
   for (const [gw, saved] of Object.entries(n.heardBy ?? {})) {
@@ -244,13 +236,13 @@ function savedNode(value, opt) {
   }
   trimLinks(heardBy, opt.maxHeardBy);
   return {
-    id: n.id,
+    id,
     longName: cleanName(n.longName, NAME_MAX.long) || null,
     shortName: cleanName(n.shortName, NAME_MAX.short) || null,
     role: savedLabel(n.role),
     // hardwareName() once gave model 0 as "UNSET"; it means not known.
     hw: n.hw === 'UNSET' ? null : savedLabel(n.hw),
-    firstHeard: savedTime(n.firstHeard) ?? lastHeard,
+    firstHeard: savedNumber(n.firstHeard) ?? lastHeard,
     lastHeard,
     pos: savedPosition(n.pos, opt.positionBounds),
     telemetry: savedTelemetry(n.telemetry),
@@ -266,9 +258,10 @@ function savedNode(value, opt) {
  */
 function savedGateway(value) {
   if (!Array.isArray(value)) return null;
-  const [id, g] = value;
-  const lastUpload = g && typeof g === 'object' ? savedTime(g.lastUpload) : null;
-  if (typeof id !== 'string' || !NODE_ID.test(id) || lastUpload === null) return null;
+  const [savedId, g] = value;
+  const id = cleanNodeId(savedId);
+  const lastUpload = g && typeof g === 'object' ? savedNumber(g.lastUpload) : null;
+  if (id === null || id !== savedId || lastUpload === null) return null;
   return [id, { lastUpload, uploads: savedUploads(g.uploads) }];
 }
 
@@ -285,7 +278,7 @@ export function restoreTimes(map, saved, accept = () => true) {
   for (const entry of saved) {
     if (!Array.isArray(entry)) continue;
     const [id, ms] = entry;
-    if (typeof id === 'string' && savedTime(ms) !== null && accept(id)) map.set(id, ms);
+    if (typeof id === 'string' && savedNumber(ms) !== null && accept(id)) map.set(id, ms);
   }
 }
 
@@ -821,13 +814,13 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     if (!state || typeof state !== 'object') return false;
     const saved = /** @type {Record<string, unknown>} */ (state);
     if (saved.version !== SAVED_STATE_VERSION) return false;
-    startedAt = savedTime(saved.startedAt) ?? startedAt;
-    lastMessageAt = savedTime(saved.lastMessageAt);
+    startedAt = savedNumber(saved.startedAt) ?? startedAt;
+    lastMessageAt = savedNumber(saved.lastMessageAt);
     restoreNodes(saved.nodes);
     restoreGateways(saved.gateways);
     traffic.restore(saved.hours);
     restoreSiteTimes(saved);
-    lastFeedAt = savedTime(saved.lastFeedAt);
+    lastFeedAt = savedNumber(saved.lastFeedAt);
     prune();
     return true;
   }
