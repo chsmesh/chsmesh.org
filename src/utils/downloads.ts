@@ -41,13 +41,15 @@ export const handbookGlossaryId = (slug: string) => `glossary-${slug}`;
  * between two guides, or from a guide to a glossary term, stays inside the
  * document instead of needing the internet. Returns null for every link that
  * has no counterpart; the caller must still check that the id exists, because
- * not every guide is in the handbook.
+ * not every guide is in the handbook. `fragment` is the link's text after
+ * `#`, still encoded ('' without one), so the caller can look for the
+ * section it names.
  *
  *   /glossary/#lora              -> glossary-lora
  *   /guides/initial-setup/       -> guide-initial-setup
- *   /guides/initial-setup/#step  -> guide-initial-setup (the chapter start)
+ *   /guides/initial-setup/#step  -> guide-initial-setup (the chapter start), fragment "step"
  */
-export function handbookAnchor(href: string | null | undefined): string | null {
+export function handbookAnchor(href: string | null | undefined): { id: string; fragment: string } | null {
   if (!href || !href.startsWith('/') || href.startsWith('//')) return null;
 
   const hashAt = href.indexOf('#');
@@ -55,9 +57,9 @@ export function handbookAnchor(href: string | null | undefined): string | null {
   const hash = hashAt === -1 ? '' : href.slice(hashAt + 1);
 
   if (/^\/glossary\/?$/.test(pathname)) {
-    return hash ? handbookGlossaryId(hash) : null;
+    return hash ? { id: handbookGlossaryId(hash), fragment: hash } : null;
   }
 
   const guide = /^\/guides\/([^/]+)\/?$/.exec(pathname);
-  return guide?.[1] ? handbookGuideId(guide[1]) : null;
+  return guide?.[1] ? { id: handbookGuideId(guide[1]), fragment: hash } : null;
 }

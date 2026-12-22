@@ -28,12 +28,12 @@ export function setUpHandbookLinks({ win = window }: { win?: Window } = {}): voi
   }
 
   for (const link of root.querySelectorAll<HTMLAnchorElement>('.handbook .prose a[href^="/"]')) {
-    const href = link.getAttribute('href') ?? '';
-    const id = handbookAnchor(href);
-    if (!id) continue;
+    const anchor = handbookAnchor(link.getAttribute('href'));
+    if (!anchor) continue;
+    const { id } = anchor;
     // Prefer the exact section of another guide when the link names one. A
     // malformed fragment is left as it is; the other links still get rewritten.
-    const fragment = href.includes('#') ? decodeFragment(href.slice(href.indexOf('#') + 1)) : '';
+    const fragment = decodeFragment(anchor.fragment);
     if (fragment === null) continue;
     const section = fragment ? `${id}--${fragment}` : '';
     if (section && root.getElementById(section)) link.setAttribute('href', `#${section}`);
