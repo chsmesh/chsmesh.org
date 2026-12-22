@@ -1,7 +1,14 @@
 // The parts of the status page's script (src/client/statusPage.ts) that decide
 // when to ask the status service and what to do when part of an answer cannot
 // be shown. Kept free of page markup so test/site/status-polling.test.mjs can
-// run them against fakes.
+// run them against fakes. Like the other browser modules (see dom.ts), they
+// reach timers, the clock, fetch and AbortController through the `win` they
+// are handed, never the globals.
+
+import type { PageWindow } from './dom.ts';
+
+/** The parts of `window` fetchSummary uses. */
+export type FetchWindow = Pick<PageWindow, 'fetch' | 'setTimeout' | 'clearTimeout' | 'AbortController'>;
 
 /**
  * Ask the status service for its summary. Rejects when there is no answer
@@ -10,20 +17,17 @@
  * The answer is unchecked: narrow it with parseSummary (statusSummary.ts)
  * before use.
  */
-export async function fetchSummary(
-  url: string,
-  { timeoutMs = 10_000, fetch: fetchImpl = globalThis.fetch }: { timeoutMs?: number; fetch?: typeof fetch } = {}
-): Promise<unknown> {
+export async function fetchSummary(url: string, { timeoutMs = 10_000, win = window }: { timeoutMs?: number; win?: FetchWindow } = {}): Promise<unknown> {
   // A phone with bars but no working connection never fails a request, it
   // just waits, and the page would sit on "Loading" for ever.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const controller = new win.AbortController();
+  const timer = win.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: controller.signal });
+    const res = await win.fetch(url, { headers: { accept: 'application/json' }, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as unknown;
   } finally {
-    clearTimeout(timer);
+    win.clearTimeout(timer);
   }
 }
 
@@ -59,11 +63,8 @@ export interface PollingOptions {
   /** Told of an error `refresh` let through. Logs it by default. */
   report?: (error: unknown) => void;
   intervalMs?: number;
-  /** The page: whether it is visible, and the connection events. */
-  win?: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'hidden' | 'addEventListener'> };
-  setInterval?: (callback: () => void, ms: number) => unknown;
-  /** Read the time in ms; called on every refresh, so a function, not a value. */
-  clock?: () => number;
+  /** The page: whether it is visible, the connection events, the timer and the clock. */
+  win?: Pick<Window, 'addEventListener' | 'setInterval'> & { Date: Pick<DateConstructor, 'now'>; document: Pick<Document, 'hidden' | 'addEventListener'> };
 }
 
 /**
@@ -77,8 +78,6 @@ export function startPolling({
   report = (error) => console.error('Status: refresh failed', error),
   intervalMs = 60_000,
   win = window,
-  setInterval: setIntervalImpl = globalThis.setInterval,
-  clock = Date.now,
 }: PollingOptions): { refreshNow: () => Promise<unknown> } {
   const doc = win.document;
   let running: Promise<unknown> | null = null;
@@ -87,7 +86,7 @@ export function startPolling({
   /** One refresh at a time: a second call joins the one in flight. */
   const refreshNow = (): Promise<unknown> => {
     if (!running) {
-      lastRun = clock();
+      lastRun = win.Date.now();
       running = Promise.resolve()
         .then(refresh)
         .catch(report)
@@ -98,11 +97,11 @@ export function startPolling({
     return running;
   };
 
-  setIntervalImpl(() => {
+  win.setInterval(() => {
     if (!doc.hidden) refreshNow();
   }, intervalMs);
   doc.addEventListener('visibilitychange', () => {
-    if (!doc.hidden && clock() - lastRun >= intervalMs) refreshNow();
+    if (!doc.hidden && win.Date.now() - lastRun >= intervalMs) refreshNow();
   });
   win.addEventListener('online', refreshNow);
   win.addEventListener('offline', refreshNow);

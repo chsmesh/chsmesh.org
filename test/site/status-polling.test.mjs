@@ -6,13 +6,16 @@ import { fetchSummary, renderEach, startPolling } from '../../src/client/statusP
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
+/** The window fetchSummary is handed: this test's `fetch` and real timers. */
+const fetchWindow = (fetch) => ({ fetch, setTimeout, clearTimeout, AbortController });
+
 test('should return the summary the service answers with', async () => {
   const seen = [];
   const summary = await fetchSummary('/api/status/summary', {
-    fetch: async (url, init) => {
+    win: fetchWindow(async (url, init) => {
       seen.push([url, init.headers.accept]);
       return json({ generatedAt: 'now' });
-    },
+    }),
   });
 
   assert.deepEqual(summary, { generatedAt: 'now' });
@@ -20,10 +23,10 @@ test('should return the summary the service answers with', async () => {
 });
 
 test('should reject an error answer and an answer that is not JSON', async () => {
-  await assert.rejects(fetchSummary('/x', { fetch: async () => json({}, 502) }), /HTTP 502/);
-  await assert.rejects(fetchSummary('/x', { fetch: async () => new Response('<html>', { status: 200 }) }));
+  await assert.rejects(fetchSummary('/x', { win: fetchWindow(async () => json({}, 502)) }), /HTTP 502/);
+  await assert.rejects(fetchSummary('/x', { win: fetchWindow(async () => new Response('<html>', { status: 200 })) }));
   // Its shape is parseSummary's to check (status-page.test.mjs).
-  assert.deepEqual(await fetchSummary('/x', { fetch: async () => json([]) }), []);
+  assert.deepEqual(await fetchSummary('/x', { win: fetchWindow(async () => json([])) }), []);
 });
 
 test('should give up on a request that gets no answer in time', async () => {
@@ -32,7 +35,17 @@ test('should give up on a request that gets no answer in time', async () => {
       signal.addEventListener('abort', () => reject(signal.reason));
     });
 
-  await assert.rejects(fetchSummary('/x', { fetch: hanging, timeoutMs: 20 }), { name: 'AbortError' });
+  const timers = [];
+  const win = {
+    ...fetchWindow(hanging),
+    // The page's timer, not the global one, gives up on the request.
+    setTimeout: (callback, ms) => timers.push([callback, ms]),
+    clearTimeout: () => {},
+  };
+  const pending = fetchSummary('/x', { win, timeoutMs: 20 });
+  assert.deepEqual(timers.map(([, ms]) => ms), [20]);
+  timers[0][0]();
+  await assert.rejects(pending, { name: 'AbortError' });
 });
 
 test('should run every renderer and name the ones that threw', () => {
@@ -71,9 +84,7 @@ function fakePage() {
   page.poller = startPolling({
     refresh: async () => void page.calls++,
     intervalMs: 60_000,
-    win: { addEventListener: on, document: page.document },
-    setInterval: (fn) => void (page.tick = fn),
-    clock: () => page.clock,
+    win: { addEventListener: on, document: page.document, setInterval: (fn) => void (page.tick = fn), Date: { now: () => page.clock } },
   });
   return page;
 }
@@ -140,8 +151,9 @@ test('should run one refresh at a time and survive one that throws', async () =>
     win: {
       addEventListener: (type, listener) => void (listeners[type] = listener),
       document: { hidden: false, addEventListener: () => {} },
+      setInterval: () => {},
+      Date,
     },
-    setInterval: () => {},
   });
   await new Promise((resolve) => setImmediate(resolve));
 

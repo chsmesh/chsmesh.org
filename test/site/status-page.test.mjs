@@ -12,7 +12,6 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { FakeDocument, FakeEventTarget, h } from './support/fake-dom.mjs';
-import { startPolling } from '../../src/client/statusPolling.ts';
 import { createService, readConfig } from '../../services/status/server.mjs';
 
 const { setUpStatusPage, formatTimeAgo, RENDERER_NAMES } = await import('../../src/client/statusPage.ts');
@@ -162,7 +161,8 @@ function statusPage(t, { replies = [], elsewhere = true, leave = [] } = {}) {
   document.body.append(parts.updated, parts.band, parts.main);
   for (const name of leave) document.querySelector(`[data-status="${name}"]`).remove();
 
-  const win = Object.assign(new FakeEventTarget(), { document, navigator: { onLine: true }, innerHeight: 1000, scrollY: 0 });
+  // No polling turns: the tests call refresh by hand.
+  const win = Object.assign(new FakeEventTarget(), { document, navigator: { onLine: true }, innerHeight: 1000, scrollY: 0, setInterval: () => {}, Date });
   const errors = [];
   t.mock.method(console, 'error', (...args) => errors.push(args));
   const asked = [];
@@ -177,7 +177,6 @@ function statusPage(t, { replies = [], elsewhere = true, leave = [] } = {}) {
       if (value instanceof Error) throw value;
       return value;
     },
-    startPolling: (options) => startPolling({ ...options, setInterval: () => {} }),
   });
   return { document, win, parts, stats, blocks, groups, leaflet, errors, asked, refresh: page.refresh };
 }

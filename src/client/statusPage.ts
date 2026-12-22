@@ -4,7 +4,7 @@
 // are passed in, so test/site/status-page.test.mjs can run it against
 // a fake DOM.
 import type * as Leaflet from 'leaflet';
-import { element } from './dom.ts';
+import { element, type PageWindow } from './dom.ts';
 import { fetchSummary, renderEach, startPolling } from './statusPolling.ts';
 import type { StatusStatKey } from '../utils/statusStats.ts';
 import { isPaused, parseSummary, type Summary } from './statusSummary.ts';
@@ -283,7 +283,7 @@ function renderNodes(s: Summary, body: HTMLElement, el: MakeElement) {
 
 interface Options {
   L: typeof Leaflet;
-  win?: Window;
+  win?: PageWindow;
   /** Resolves to the service's answer, unchecked. */
   fetchSummary?: (url: string) => Promise<unknown>;
   startPolling?: typeof startPolling;
@@ -296,7 +296,7 @@ interface Options {
 export function setUpStatusPage({
   L,
   win = window,
-  fetchSummary: fetchSummaryImpl = fetchSummary,
+  fetchSummary: fetchSummaryImpl = (url) => fetchSummary(url, { win }),
   startPolling: startPollingImpl = startPolling,
 }: Options) {
   const doc = win.document;
