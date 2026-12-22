@@ -77,6 +77,17 @@ test('util: truncate cuts to the limit with an ellipsis, never through a surroga
   assert.equal(util.truncate('a😀bc', 4), 'a😀…');
 });
 
+test('validate: isPhoto accepts only a photo with every field it promises', () => {
+  const photo = { type: 'png', ext: 'png', bytes: Buffer.from('x'), width: 1, height: 1 };
+  assert.equal(validation.isPhoto(photo), true);
+  assert.equal(validation.isPhoto({ ...photo, alt: 'A roof' }), true);
+  for (const missing of ['type', 'ext', 'bytes', 'width', 'height']) {
+    const { [missing]: _, ...rest } = photo;
+    assert.equal(validation.isPhoto(rest), false, `a photo without ${missing}`);
+  }
+  for (const value of [null, [], 'x', { bytes: 'not a buffer' }]) assert.equal(validation.isPhoto(value), false);
+});
+
 test('validate: the named length limits sit exactly where they did', () => {
   const resource = (extra) => ({ title: 'T', description: 'D', category: 'devices', submitterEmail: 'a@b.example', ...extra });
   const errorsFor = (extra) => validation.validate('resource', resource(extra)).errors;

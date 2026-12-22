@@ -4,7 +4,8 @@
 
 import { SITE_TIME_ZONE } from './time-zone.mjs';
 import { CONTENT_KINDS, SPECS } from './specs.mjs';
-import { formatBytes, isPhoto, isPlainObject, truncate } from './util.mjs';
+import { formatBytes, isPlainObject, truncate } from './util.mjs';
+import { isPhoto } from './validate.mjs';
 
 /** @import { ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */

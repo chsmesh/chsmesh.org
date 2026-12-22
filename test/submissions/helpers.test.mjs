@@ -6,7 +6,7 @@ import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/su
 import { pullRequestBody, pullRequestLabels, pullRequestTitle, isSubmissionTitle, workflowBranch, summaryRows, CMS_LABEL_PREFIX, CMS_STATUS_LABEL, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
 import { inTimeZone, zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
-import { CONTENT_KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
+import { CONTENT_KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, isKind, trippedHoneypot } from '../../services/submissions/specs.mjs';
 import { contactNotice, submissionNotice } from '../../services/submissions/discord.mjs';
 import { parseRequestTarget } from '../../services/submissions/http.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
@@ -85,7 +85,7 @@ test('validate accepts the payload shape a form sends, coerces coordinates and d
 
 test('node submissions are no longer a kind', () => {
   assert.equal(CONTENT_KINDS.includes('node'), false);
-  assert.equal(validate('node', { name: 'Relay', coordinates: { lat: 1, lng: 2 }, type: 'relay', submitterEmail: 'a@b.co' }).ok, false);
+  assert.equal(isKind('node'), false, 'the submit route answers 404 before validate() is reached');
 });
 
 test('validate rejects missing, malformed and out-of-range values', () => {
@@ -104,7 +104,6 @@ test('validate rejects missing, malformed and out-of-range values', () => {
   for (const fragment of ['title is required', 'date must be', 'coordinates.lat', 'rsvpLink must be', 'maxAttendees must be a whole number', 'submitterEmail must be']) {
     assert.ok(result.errors.some((e) => e.includes(fragment)), `expected an error mentioning "${fragment}", got: ${result.errors.join('; ')}`);
   }
-  assert.equal(validate('unknown', {}).ok, false);
   assert.equal(validate('guide', 'string').ok, false);
 });
 
