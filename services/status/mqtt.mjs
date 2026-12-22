@@ -153,14 +153,14 @@ export function brokerEndpoint(url, { allowPlaintext = false } = {}) {
 
 /**
  * Pull complete MQTT packets off the front of a buffer. Returns
- * { packets: [{ type, flags, body }], rest, need, skipped, skip } where rest
+ * { packets: [{ type, flags, body }], rest, need, skipped, dropBytes } where rest
  * is the unconsumed tail and need is how long rest must grow before another
  * packet can be complete.
  *
  * A packet declaring a remaining length over maxPacketBytes is left out, as
  * soon as its header is read: its declared size is added to skipped, and
- * whatever part of its body is in buf is passed over. skip is how many more
- * bytes of that body are still to come; the caller must drop exactly that many
+ * whatever part of its body is in buf is passed over. dropBytes is how many
+ * more bytes of that body are still to come; the caller must drop exactly that many
  * before parsing again (rest is then empty). Throws on a malformed length.
  * @param {Buffer} buf
  * @param {number} [maxPacketBytes]
@@ -170,7 +170,7 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
   const packets = [];
   /** @type {number[]} */
   const skipped = [];
-  let skip = 0;
+  let dropBytes = 0;
   let pos = 0;
   let need = 2;
   while (buf.length - pos >= 2) {
@@ -195,7 +195,7 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
     }
     if (len > maxPacketBytes) {
       skipped.push(len);
-      skip = Math.max(0, i + len - buf.length);
+      dropBytes = Math.max(0, i + len - buf.length);
       pos = Math.min(i + len, buf.length);
       need = 2;
       continue;
@@ -209,7 +209,7 @@ export function splitPackets(buf, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
     pos = i + len;
     need = 2;
   }
-  return { packets, rest: buf.subarray(pos), need, skipped, skip };
+  return { packets, rest: buf.subarray(pos), need, skipped, dropBytes };
 }
 
 /**
@@ -230,7 +230,7 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
   let chunks = [];
   let pending = 0;
   let need = 2;
-  let skip = 0; // bytes of an oversized packet's body still to arrive
+  let dropBytes = 0; // bytes of an oversized packet's body still to arrive
   /** @returns {{ packets: MqttPacket[], skipped: number[] }} */
   const nothing = () => ({ packets: [], skipped: [] });
   return {
@@ -239,13 +239,13 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
      * @returns {{ packets: MqttPacket[], skipped: number[] }}
      */
     push(chunk) {
-      if (skip > 0) {
-        if (chunk.length <= skip) {
-          skip -= chunk.length;
+      if (dropBytes > 0) {
+        if (chunk.length <= dropBytes) {
+          dropBytes -= chunk.length;
           return nothing();
         }
-        chunk = chunk.subarray(skip);
-        skip = 0;
+        chunk = chunk.subarray(dropBytes);
+        dropBytes = 0;
       }
       chunks.push(chunk);
       pending += chunk.length;
@@ -263,7 +263,7 @@ export function createPacketReader(maxPacketBytes = DEFAULT_MAX_PACKET_BYTES) {
       chunks = split.rest.length ? [Buffer.from(split.rest)] : [];
       pending = split.rest.length;
       need = split.need;
-      skip = split.skip;
+      dropBytes = split.dropBytes;
       return { packets: split.packets, skipped: split.skipped };
     },
   };
@@ -329,6 +329,35 @@ export function parsePublish(flags, body) {
  * @extends {EventEmitter<SubscriberEvents>}
  */
 export class MqttSubscriber extends EventEmitter {
+  // Connection settings and reconnect bookkeeping: read only by the class.
+  /** @type {() => number} */
+  #now;
+  /** @type {typeof tls.connect} */
+  #connectTls;
+  /** @type {number} */
+  #maxPacketBytes;
+  /** @type {string} */
+  #username;
+  /** @type {string} */
+  #password;
+  /** @type {string} */
+  #clientId;
+  /** @type {number} */
+  #keepalive;
+  /** @type {number} */
+  #minBackoffMs;
+  /** @type {number} */
+  #maxBackoffMs;
+  /** @type {tls.ConnectionOptions} */
+  #tlsOptions;
+  /** @type {number} */
+  #backoff;
+  #stopped = false;
+  /** @type {net.Socket | null} */
+  #socket = null;
+  /** @type {NodeJS.Timeout[]} */
+  #timers = [];
+
   /**
    * Throws when the URL is not mqtts:// (or mqtt:// with allowPlaintext), so a
    * mistyped scheme fails at start-up instead of connecting without TLS, and
@@ -338,60 +367,55 @@ export class MqttSubscriber extends EventEmitter {
   constructor({ url, username = '', password = '', topics, clientId, keepalive = 60, minBackoffMs = 2000, maxBackoffMs = 60000, tlsOptions = {}, allowPlaintext = false, maxPacketBytes = DEFAULT_MAX_PACKET_BYTES, now = () => Date.now(), connectTls = tls.connect }) {
     super();
     this.endpoint = brokerEndpoint(url, { allowPlaintext });
-    this.now = now;
-    this.connectTls = connectTls;
-    this.maxPacketBytes = Number.isInteger(maxPacketBytes) && maxPacketBytes > 0 ? maxPacketBytes : DEFAULT_MAX_PACKET_BYTES;
-    this.username = username;
-    this.password = password;
+    this.#now = now;
+    this.#connectTls = connectTls;
+    this.#maxPacketBytes = Number.isInteger(maxPacketBytes) && maxPacketBytes > 0 ? maxPacketBytes : DEFAULT_MAX_PACKET_BYTES;
+    this.#username = username;
+    this.#password = password;
     if (!Array.isArray(topics) || !topics.length || !topics.every((t) => typeof t === 'string' && t)) {
       throw new TypeError('topics must be a non-empty list of MQTT topic filters');
     }
     this.topics = [...topics];
-    this.clientId = clientId ?? `chsmesh-status-${Math.random().toString(16).slice(2, 10)}`;
-    this.keepalive = keepalive;
-    this.minBackoffMs = minBackoffMs;
-    this.maxBackoffMs = maxBackoffMs;
-    this.tlsOptions = tlsOptions;
-    this.backoff = minBackoffMs;
+    this.#clientId = clientId ?? `chsmesh-status-${Math.random().toString(16).slice(2, 10)}`;
+    this.#keepalive = keepalive;
+    this.#minBackoffMs = minBackoffMs;
+    this.#maxBackoffMs = maxBackoffMs;
+    this.#tlsOptions = tlsOptions;
+    this.#backoff = minBackoffMs;
     this.connected = false;
-    this.stopped = false;
-    /** @type {net.Socket | null} */
-    this.socket = null;
-    /** @type {NodeJS.Timeout[]} */
-    this.timers = [];
     this.messages = 0;
     this.oversized = 0; // packets over maxPacketBytes dropped unread
   }
 
   /** Connect, and keep reconnecting until stop(). Does nothing if already running. */
   start() {
-    if (this.socket || this.timers.length) return this;
-    this.stopped = false;
+    if (this.#socket || this.#timers.length) return this;
+    this.#stopped = false;
     this.#open();
     return this;
   }
 
   /** Close the connection and cancel any reconnect. Emits no 'close'. */
   stop() {
-    this.stopped = true;
+    this.#stopped = true;
     this.#teardown('stopped');
   }
 
   #open() {
     const { secure, host, port } = this.endpoint;
     const socket = secure
-      ? this.connectTls({ host, port, servername: host, ...this.tlsOptions })
+      ? this.#connectTls({ host, port, servername: host, ...this.#tlsOptions })
       : net.connect({ host, port });
-    this.socket = socket;
-    const reader = createPacketReader(this.maxPacketBytes);
-    let lastRx = this.now();
+    this.#socket = socket;
+    const reader = createPacketReader(this.#maxPacketBytes);
+    let lastRx = this.#now();
 
     socket.once(secure ? 'secureConnect' : 'connect', () => {
-      socket.write(connectPacket({ clientId: this.clientId, username: this.username, password: this.password, keepalive: this.keepalive }));
+      socket.write(connectPacket({ clientId: this.#clientId, username: this.#username, password: this.#password, keepalive: this.#keepalive }));
     });
 
     socket.on('data', (chunk) => {
-      lastRx = this.now();
+      lastRx = this.#now();
       let split;
       try {
         split = reader.push(chunk);
@@ -414,10 +438,10 @@ export class MqttSubscriber extends EventEmitter {
 
     socket.on('error', (err) => this.emit('error', err));
     socket.on('close', () => {
-      if (this.socket === socket) this.#teardown('connection closed');
+      if (this.#socket === socket) this.#teardown('connection closed');
     });
 
-    this.timers = this.#watch(socket, () => lastRx);
+    this.#timers = this.#watch(socket, () => lastRx);
   }
 
   // Timers for one connection: PINGREQ at half the keepalive, giving up if the
@@ -428,11 +452,11 @@ export class MqttSubscriber extends EventEmitter {
    * @returns {NodeJS.Timeout[]}
    */
   #watch(socket, lastRx) {
-    const keepaliveMs = this.keepalive * MS_PER_SECOND;
+    const keepaliveMs = this.#keepalive * MS_PER_SECOND;
     const silenceLimitMs = keepaliveMs * SILENCE_LIMIT_KEEPALIVES;
     const ping = setInterval(() => {
       if (!this.connected) return;
-      if (this.now() - lastRx() > silenceLimitMs) {
+      if (this.#now() - lastRx() > silenceLimitMs) {
         this.emit('error', new Error('broker stopped responding'));
         socket.destroy();
         return;
@@ -463,7 +487,7 @@ export class MqttSubscriber extends EventEmitter {
         return;
       }
       this.connected = true;
-      this.backoff = this.minBackoffMs;
+      this.#backoff = this.#minBackoffMs;
       socket.write(subscribePacket(1, this.topics));
       this.emit('connect');
     } else if (type === TYPE.SUBACK) {
@@ -494,15 +518,15 @@ export class MqttSubscriber extends EventEmitter {
    * @param {string} reason
    */
   #teardown(reason) {
-    for (const t of this.timers) {
+    for (const t of this.#timers) {
       clearInterval(t);
       clearTimeout(t);
     }
-    this.timers = [];
+    this.#timers = [];
     const wasConnected = this.connected;
     this.connected = false;
-    const socket = this.socket;
-    this.socket = null;
+    const socket = this.#socket;
+    this.#socket = null;
     if (socket && !socket.destroyed) {
       try {
         if (wasConnected) socket.write(Buffer.from([TYPE.DISCONNECT << 4, 0]));
@@ -512,12 +536,12 @@ export class MqttSubscriber extends EventEmitter {
       }
       socket.destroy();
     }
-    if (this.stopped) return;
-    const delay = this.backoff;
-    this.backoff = Math.min(this.backoff * 2, this.maxBackoffMs);
+    if (this.#stopped) return;
+    const delay = this.#backoff;
+    this.#backoff = Math.min(this.#backoff * 2, this.#maxBackoffMs);
     const retry = setTimeout(() => this.#open(), delay);
     retry.unref();
-    this.timers.push(retry);
+    this.#timers.push(retry);
     // After the retry is scheduled, so a listener's stop() cancels it and its
     // start() finds the subscriber already running.
     this.emit('close', reason);

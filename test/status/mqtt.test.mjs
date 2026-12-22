@@ -90,11 +90,28 @@ test('subscriber connects, subscribes and delivers messages from a broker', asyn
   assert.equal(sub.messages, 1);
 });
 
-// Start `sub` (built with minBackoffMs: 20) against a broker that drops every
-// connection, and follow it through the first drop and one retry. The retry
-// timer is under the test's control, so nothing here waits on the clock or
-// depends on how busy the machine is. `connects()` is the broker's count.
-async function dropAndRetry(t, sub, connects) {
+// Subscriber options that reach a plain-TCP test broker on `port` through the
+// connectTls hook, so each connection attempt is counted the moment the
+// subscriber makes it (the broker only sees it later): `opened()` is that
+// count. Lets a test check from outside that no attempt was made.
+function counted(port) {
+  let opened = 0;
+  /** @type {typeof tls.connect} */
+  const connectTls = ({ host, port: p }) => {
+    opened++;
+    const sock = net.connect({ host, port: p });
+    sock.once('connect', () => sock.emit('secureConnect'));
+    return sock;
+  };
+  return { options: { url: `mqtts://127.0.0.1:${port}`, connectTls }, opened: () => opened };
+}
+
+// Start a subscriber (built from `counted(port).options` with minBackoffMs:
+// 20) against a broker that drops every connection, and follow it through the
+// first drop and one retry. The retry timer is under the test's control, so
+// nothing here waits on the clock or depends on how busy the machine is.
+// `connects()` is the broker's count, `opened()` the subscriber's attempts.
+async function dropAndRetry(t, sub, connects, opened) {
   t.after(() => sub.stop());
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const once = (emitter, name) => new Promise((resolve) => emitter.once(name, resolve));
@@ -103,15 +120,16 @@ async function dropAndRetry(t, sub, connects) {
   await firstDrop;
   assert.equal(connects(), 1);
   t.mock.timers.tick(19);
-  assert.equal(sub.socket, null, 'it waits out the backoff before trying again');
+  assert.equal(opened(), 1, 'it waits out the backoff before trying again');
   const secondDrop = once(sub, 'close');
   t.mock.timers.tick(1);
+  assert.equal(opened(), 2);
   await secondDrop;
   assert.equal(connects(), 2, 'it reconnects after the backoff');
   sub.stop();
   // Stopped: no further attempt however long it is left.
   t.mock.timers.tick(60_000);
-  assert.equal(sub.socket, null);
+  assert.equal(opened(), 2);
   assert.equal(connects(), 2);
 }
 
@@ -131,13 +149,13 @@ test('a malformed PUBLISH is reported and the connection retried rather than thr
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
+  const { options, opened } = counted(server.address().port);
+  const sub = new MqttSubscriber({ ...options, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   let messages = 0;
   sub.on('error', (e) => errors.push(e.message));
   sub.on('message', () => messages++);
-  await dropAndRetry(t, sub, () => connects);
+  await dropAndRetry(t, sub, () => connects, opened);
   server.close();
   assert.equal(errors.filter((m) => /malformed PUBLISH/.test(m)).length, 2, 'once per connection');
   assert.equal(messages, 0);
@@ -152,11 +170,11 @@ test('a refused login is reported and retried rather than thrown', async (t) => 
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
+  const { options, opened } = counted(server.address().port);
+  const sub = new MqttSubscriber({ ...options, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
-  await dropAndRetry(t, sub, () => attempts);
+  await dropAndRetry(t, sub, () => attempts, opened);
   server.close();
   assert.equal(errors.filter((m) => /not authorized/.test(m)).length, 2, 'once per attempt');
   assert.equal(sub.connected, false);
@@ -209,16 +227,16 @@ test('a packet declaring more than the size limit is skipped from its header alo
   assert.equal(DEFAULT_MAX_PACKET_BYTES, 1024 * 1024);
   // PUBLISH declaring 268 MB (the MQTT maximum), with none of the body sent.
   const huge = splitPackets(Buffer.from([0x30, 0xff, 0xff, 0xff, 0x7f]));
-  assert.deepEqual([huge.packets.length, huge.rest.length, huge.skipped, huge.skip, huge.need], [0, 0, [268435455], 268435455, 2]);
+  assert.deepEqual([huge.packets.length, huge.rest.length, huge.skipped, huge.dropBytes, huge.need], [0, 0, [268435455], 268435455, 2]);
   // One byte over a custom limit is skipped, the limit itself is not.
   const over = splitPackets(Buffer.from([0x30, 0x65, 1, 2, 3]), 100);
-  assert.deepEqual([over.packets.length, over.rest.length, over.skipped, over.skip], [0, 0, [101], 98]);
+  assert.deepEqual([over.packets.length, over.rest.length, over.skipped, over.dropBytes], [0, 0, [101], 98]);
   const ok = splitPackets(Buffer.concat([Buffer.from([0x30, 0x64]), Buffer.alloc(100)]), 100);
-  assert.deepEqual([ok.packets.length, ok.skipped, ok.skip], [1, [], 0]);
+  assert.deepEqual([ok.packets.length, ok.skipped, ok.dropBytes], [1, [], 0]);
   // Wholly inside the buffer: passed over, and the packets around it are returned.
   const mixed = splitPackets(Buffer.concat([publishPacket('t/a', Buffer.from('1')), oversizedPacket(40), oversizedPacket(50), publishPacket('t/b', Buffer.from('2')), Buffer.from([0x30])]), 32);
   assert.deepEqual(mixed.packets.map((p) => parsePublish(p.flags, p.body).topic), ['t/a', 't/b']);
-  assert.deepEqual([mixed.skipped, mixed.skip, mixed.rest.length, mixed.need], [[40, 50], 0, 1, 2]);
+  assert.deepEqual([mixed.skipped, mixed.dropBytes, mixed.rest.length, mixed.need], [[40, 50], 0, 1, 2]);
   // A real-sized packet still waits for its body, and says how much it needs.
   const partial = splitPackets(Buffer.from([0x30, 0xac, 0x02, 1, 2, 3]));
   assert.equal(partial.packets.length, 0);
@@ -317,10 +335,11 @@ test('an oversized packet followed by a partial normal packet waits for the rest
 
 test('a malformed length encoding still drops the connection, which is then retried', async (t) => {
   const broker = await fakeBroker((sock) => sock.write(Buffer.from([0x30, 0xff, 0xff, 0xff, 0xff, 0x01, 0x00])));
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${broker.port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
+  const { options, opened } = counted(broker.port);
+  const sub = new MqttSubscriber({ ...options, topics: ['t/#'], minBackoffMs: 20, maxBackoffMs: 40 });
   const errors = [];
   sub.on('error', (e) => errors.push(e.message));
-  await dropAndRetry(t, sub, broker.connects);
+  await dropAndRetry(t, sub, broker.connects, opened);
   broker.server.close();
   assert.equal(errors.filter((m) => /malformed remaining length/.test(m)).length, 2, errors.join('; '));
   assert.equal(sub.oversized, 0);
@@ -488,7 +507,9 @@ test('stop() emits no close, connected, waiting to retry, or never started', asy
   const refuser = net.createServer((sock) => sock.destroy());
   await new Promise((r) => refuser.listen(0, '127.0.0.1', r));
   t.after(() => refuser.close());
-  const retrying = new MqttSubscriber({ url: `mqtt://127.0.0.1:${refuser.address().port}`, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 60_000 });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { options, opened } = counted(refuser.address().port);
+  const retrying = new MqttSubscriber({ ...options, topics: ['t/#'], minBackoffMs: 60_000 });
   retrying.on('error', () => {});
   const dropped = new Promise((resolve) => retrying.once('close', resolve));
   retrying.start();
@@ -496,52 +517,60 @@ test('stop() emits no close, connected, waiting to retry, or never started', asy
   retrying.on('close', (reason) => closes.push(reason));
   retrying.stop();
   assert.deepEqual(closes, []);
-  assert.deepEqual(retrying.timers, [], 'the retry is cancelled');
+  t.mock.timers.tick(120_000);
+  assert.equal(opened(), 1, 'the retry is cancelled');
 });
 
 test('a close listener can stop the subscriber or start it again without a second socket', async (t) => {
   const refuser = net.createServer((sock) => sock.destroy());
   await new Promise((r) => refuser.listen(0, '127.0.0.1', r));
   t.after(() => refuser.close());
-  const url = `mqtt://127.0.0.1:${refuser.address().port}`;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const port = refuser.address().port;
 
-  const stopping = new MqttSubscriber({ url, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 60_000 });
+  const s = counted(port);
+  const stopping = new MqttSubscriber({ ...s.options, topics: ['t/#'], minBackoffMs: 60_000 });
   stopping.on('error', () => {});
   const stopped = new Promise((resolve) => stopping.once('close', () => resolve(stopping.stop())));
   stopping.start();
   await stopped;
-  assert.deepEqual(stopping.timers, [], "stop() in a 'close' listener cancels the reconnect");
-  assert.equal(stopping.socket, null);
+  t.mock.timers.tick(120_000);
+  assert.equal(s.opened(), 1, "stop() in a 'close' listener cancels the reconnect");
 
-  const restarting = new MqttSubscriber({ url, allowPlaintext: true, topics: ['t/#'], minBackoffMs: 60_000 });
+  const r = counted(port);
+  const restarting = new MqttSubscriber({ ...r.options, topics: ['t/#'], minBackoffMs: 60_000 });
   t.after(() => restarting.stop());
   restarting.on('error', () => {});
   const restarted = new Promise((resolve) => restarting.once('close', () => resolve(restarting.start())));
   restarting.start();
   await restarted;
-  assert.equal(restarting.socket, null, "start() in a 'close' listener leaves the scheduled retry to reconnect");
-  assert.equal(restarting.timers.length, 1);
+  assert.equal(r.opened(), 1, "start() in a 'close' listener opens no second socket");
+  t.mock.timers.tick(59_999);
+  assert.equal(r.opened(), 1);
+  t.mock.timers.tick(1);
+  assert.equal(r.opened(), 2, 'the scheduled retry reconnects, once');
 });
 
 test('a second start() while running opens no second connection', async (t) => {
   const { server, port, connects } = await fakeBroker(() => {});
   t.after(() => server.close());
-  const sub = new MqttSubscriber({ url: `mqtt://127.0.0.1:${port}`, allowPlaintext: true, topics: ['t/#'] });
+  const { options, opened } = counted(port);
+  const sub = new MqttSubscriber({ ...options, topics: ['t/#'] });
   t.after(() => sub.stop());
   const connected = new Promise((resolve) => sub.once('connect', resolve));
   assert.equal(sub.start(), sub);
   assert.equal(sub.start(), sub);
+  assert.equal(opened(), 1);
   await connected;
-  // Give a second socket, had one been opened, time to log in too.
-  await new Promise((r) => setTimeout(r, 100));
+  sub.start();
+  assert.equal(opened(), 1, 'nor once connected');
   assert.equal(connects(), 1);
-  assert.equal(sub.timers.length, 2, 'one ping timer and one CONNACK timer');
   sub.stop();
-  assert.equal(sub.socket, null);
   // Stopped, it can be started again.
   const again = new Promise((resolve) => sub.once('connect', resolve));
   sub.start();
   await again;
+  assert.equal(opened(), 2);
   assert.equal(connects(), 2);
 });
 
