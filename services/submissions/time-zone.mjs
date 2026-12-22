@@ -119,13 +119,16 @@ export function zonedDate(epochMs = Date.now(), timeZone = SITE_TIME_ZONE) {
   return `${pad(f.year, 4)}-${pad(f.month)}-${pad(f.day)}`;
 }
 
-// Calendar date and clock fields of a regex match, as the epoch ms they
-// would be in UTC, or null if the calendar does not have them (2026-02-30
-// would otherwise roll into March) or they predate MIN_YEAR. Both patterns
-// always capture the date, so its NaN defaults are never used.
-/** @param {RegExpExecArray} match */
+/**
+ * Calendar date and clock fields of a regex match, as the epoch ms they
+ * would be in UTC, or null if the calendar does not have them (2026-02-30
+ * would otherwise roll into March) or they predate MIN_YEAR. Both patterns
+ * always capture the date; a missing time of day is midnight.
+ * @param {RegExpExecArray} match
+ */
 function wallFromMatch(match) {
-  const [year = NaN, month = NaN, day = NaN, hour = 0, minute = 0, second = 0] = match.slice(1, 7).map((part) => (part === undefined ? undefined : Number(part)));
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const [hour, minute, second] = [Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0)];
   if (year < MIN_YEAR || hour > 23 || minute > 59 || second > 59) return null;
   const wall = utcFromFields({ year, month, day, hour, minute, second });
   const check = new Date(wall);
@@ -166,11 +169,11 @@ export function zonedDateTime(input, timeZone = SITE_TIME_ZONE) {
     .sort((a, b) => a - b);
 
   const [first] = instants;
-  if (instants.length === 1 && first !== undefined) return { value: formatZoned(first, timeZone), note: null };
-  if (instants.length > 1 && first !== undefined) {
+  if (first !== undefined) {
     const value = formatZoned(first, timeZone);
-    return { value, note: `${input} happens twice in ${timeZone} (clocks fall back); stored the first occurrence, ${value}` };
+    return { value, note: instants.length > 1 ? `${input} happens twice in ${timeZone} (clocks fall back); stored the first occurrence, ${value}` : null };
   }
+  // No instant has this wall time: it falls in the spring-forward gap.
   const value = formatZoned(wall - offsetBefore * 60000, timeZone);
   return { value, note: `${input} does not exist in ${timeZone} (clocks spring forward); stored as ${value}` };
 }

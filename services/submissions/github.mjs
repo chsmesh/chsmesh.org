@@ -4,20 +4,18 @@
 
 import crypto from 'node:crypto';
 import { zonedDate } from './time-zone.mjs';
-import { KINDS, SPECS } from './specs.mjs';
+import { SPECS } from './specs.mjs';
 import { buildFile, slugify } from './content-file.mjs';
-import { pullRequestBody, pullRequestLabels, workflowBranch } from './pull-request.mjs';
+import { isSubmissionTitle, pullRequestBody, pullRequestLabels, pullRequestTitle, workflowBranch } from './pull-request.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
-import { errorMessage, errorStatus, isPlainObject } from './util.mjs';
+import { errorMessage, isPlainObject } from './util.mjs';
 
-/** @import { Kind } from './specs.mjs' */
+/** @import { ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
 /** @import { ContentFile } from './content-file.mjs' */
 
 export const GITHUB_API = 'https://api.github.com';
 const GITHUB_API_VERSION = '2022-11-28';
-// GitHub refuses pull request titles over 256 characters.
-const PR_TITLE_MAX = 250;
 // Open pull requests are counted from one page of this size, the most GitHub
 // returns at once.
 const OPEN_PULLS_PAGE = 100;
@@ -25,8 +23,21 @@ const OPEN_PULLS_PAGE = 100;
 // CMS Workflow view.
 const LABEL_ATTEMPTS = 2;
 
-// Pull request titles this service writes, `<Label> submission: <title>`.
-const SUBMISSION_TITLE_RE = new RegExp(`^(${KINDS.map((kind) => SPECS[kind].label).join('|')}) submission: `);
+/**
+ * A GitHub call that GitHub answered with an error. `status` is GitHub's
+ * response status, never one to pass on to the visitor.
+ */
+class GitHubError extends Error {
+  /**
+   * @param {string} message
+   * @param {number} status
+   */
+  constructor(message, status) {
+    super(message);
+    this.name = 'GitHubError';
+    this.status = status;
+  }
+}
 
 /**
  * The `sha` of a Git object in a GitHub response. A response without one
@@ -59,22 +70,39 @@ function openedPull(value) {
 }
 
 /**
- * @param {{ token: string, repo: string, baseBranch: string, hasContact: boolean,
+ * The GitHub client the submit handler uses. `now` is the clock that dates
+ * entries.
+ * @param {{ token: string, repo: string, baseBranch: string,
  *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'>, now?: () => number }} options
- *   `hasContact` says whether the submitter's details go to Discord, which
- *   the pull request body mentions. `now` is the clock that dates entries.
  */
-export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, now = Date.now }) {
+export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.now }) {
   const repoPath = `/repos/${repo}`;
   const baseRef = encodeURIComponent(baseBranch);
 
   /**
-   * One REST call. A GET answered 404 is null; any other failure throws with `status`.
+   * One REST call. A GET answered 404 is null; any other error status throws
+   * a GitHubError. Every failure, a timeout or an unreadable answer too, says
+   * which call failed.
    * @param {string} path
    * @param {{ method?: string, body?: unknown }} [options]
    * @returns {Promise<unknown>}
    */
   async function request(path, { method = 'GET', body } = {}) {
+    try {
+      return await call(path, method, body);
+    } catch (error) {
+      if (error instanceof GitHubError) throw error;
+      throw new Error(`GitHub ${method} ${path} failed: ${errorMessage(error)}`, { cause: error });
+    }
+  }
+
+  /**
+   * @param {string} path
+   * @param {string} method
+   * @param {unknown} body
+   * @returns {Promise<unknown>}
+   */
+  async function call(path, method, body) {
     const res = await fetch(`${GITHUB_API}${path}`, {
       method,
       headers: {
@@ -90,15 +118,16 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, 
     if (res.status === 404 && method === 'GET') return null;
     if (!res.ok) {
       const text = (await res.text()).slice(0, 300);
-      throw Object.assign(new Error(`GitHub ${method} ${path} responded ${res.status}: ${text}`), { status: res.status });
+      throw new GitHubError(`GitHub ${method} ${path} responded ${res.status}: ${text}`, res.status);
     }
     return res.status === 204 ? null : res.json();
   }
 
-  // Write the entry and its attachments (photos) to `branch` as one commit on
-  // top of `baseSha`, through the Git data API: the contents API takes one file
-  // per commit and would leave a half-written entry if a later upload failed.
   /**
+   * Write the entry and its attachments (photos) to `branch` as one commit on
+   * top of `baseSha`, through the Git data API: the contents API takes one
+   * file per commit and would leave a half-written entry if a later upload
+   * failed.
    * @param {string} branch
    * @param {string} baseSha
    * @param {ContentFile} file
@@ -127,28 +156,31 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, 
     await request(`${repoPath}/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: shaOf(commit, 'the new commit') } });
   }
 
-  // How many public submissions are waiting for review. Read from GitHub so the
-  // figure survives a restart, and recognised by the title this service gives
-  // its pull requests rather than by label: labelling can fail, and an
-  // unlabelled submission is still public. A count that cannot be read throws,
-  // so the submission is refused rather than let past the cap.
+  /**
+   * How many public submissions are waiting for review. Read from GitHub so
+   * the figure survives a restart, and recognised by the title this service
+   * gives its pull requests rather than by label: labelling can fail, and an
+   * unlabelled submission is still public. A count that cannot be read
+   * throws, so the submission is refused rather than let past the cap.
+   * @returns {Promise<number>}
+   */
   async function countOpenSubmissions() {
     const open = await request(`${repoPath}/pulls?state=open&base=${baseRef}&per_page=${OPEN_PULLS_PAGE}`);
     if (!Array.isArray(open)) throw new Error('could not list open pull requests');
-    return open.filter((pr) => isPlainObject(pr) && SUBMISSION_TITLE_RE.test(typeof pr.title === 'string' ? pr.title : '')).length;
+    return open.filter((pr) => isPlainObject(pr) && isSubmissionTitle(pr.title)).length;
   }
 
-  // The CMS ties a branch to its entry by slug, so the slug must be free both
-  // on the base branch and among open workflow branches (another pending
-  // submission or CMS draft with the same title). Photos are named after the
-  // slug too. The commit would silently replace a file already at one of
-  // those paths (an editor's upload, say), so a taken photo name moves the
-  // slug the same way a taken entry name does. Each path is asked for by name
-  // (at most six): a directory listing stops at 1000 entries and would miss a
-  // collision in a large gallery. Returns the base branch's commit and whether
-  // the slug is taken.
   /**
-   * @param {Kind} kind
+   * Is `slug` free, and what is the base branch's commit? The CMS ties a
+   * branch to its entry by slug, so the slug must be free both on the base
+   * branch and among open workflow branches (another pending submission or
+   * CMS draft with the same title). Photos are named after the slug too. The
+   * commit would silently replace a file already at one of those paths (an
+   * editor's upload, say), so a taken photo name moves the slug the same way
+   * a taken entry name does. Each path is asked for by name (at most six): a
+   * directory listing stops at 1000 entries and would miss a collision in a
+   * large gallery.
+   * @param {ContentKind} kind
    * @param {SubmissionData} data
    * @param {string} slug
    * @param {string} today
@@ -167,41 +199,44 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, 
     return { baseSha, taken: Boolean(existingFile || existingBranch || existingPhotos.some(Boolean)) };
   }
 
-  // Create the workflow branch for `slug`, or for `slug-<shortId>` when the
-  // name is taken. Returns the slug the branch was created for.
   /**
-   * @param {Kind} kind
-   * @param {string} slug
-   * @param {string} shortId
+   * Create the workflow branch for `wanted`, or for `suffixed` when the probe
+   * found `wanted` taken or the branch turns out to exist already. Returns
+   * the slug the branch was created for.
+   * @param {ContentKind} kind
+   * @param {{ wanted: string, suffixed: string, taken: boolean }} slugs
    * @param {string} baseSha
    * @returns {Promise<string>}
    */
-  async function createWorkflowBranch(kind, slug, shortId, baseSha) {
-    /** @param {string} name */
-    const createBranch = (name) => request(`${repoPath}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${name}`, sha: baseSha } });
+  async function createWorkflowBranch(kind, { wanted, suffixed, taken }, baseSha) {
+    /** @param {string} slug */
+    const createBranch = (slug) => request(`${repoPath}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${workflowBranch(kind, slug)}`, sha: baseSha } });
+    if (taken) {
+      await createBranch(suffixed);
+      return suffixed;
+    }
     try {
-      await createBranch(workflowBranch(kind, slug));
-      return slug;
+      await createBranch(wanted);
+      return wanted;
     } catch (error) {
       // 422: a simultaneous submission with the same title took the slug
       // between the probe and now.
-      if (errorStatus(error) !== 422 || slug.endsWith(`-${shortId}`)) throw error;
-      const suffixed = `${slug}-${shortId}`;
-      await createBranch(workflowBranch(kind, suffixed));
+      if (!(error instanceof GitHubError && error.status === 422)) throw error;
+      await createBranch(suffixed);
       return suffixed;
     }
   }
 
-  // Commit the file to `branch` and open its pull request. On any failure the
-  // branch is deleted: a branch without a pull request in the CMS's namespace
-  // would reserve the slug and could collide with an editor's draft.
   /**
-   * @param {Kind} kind
+   * Commit the file to `branch` and open its pull request. On any failure the
+   * branch is deleted: a branch without a pull request in the CMS's namespace
+   * would reserve the slug and could collide with an editor's draft.
+   * @param {ContentKind} kind
    * @param {SubmissionData} data
-   * @param {string[]} notes
+   * @param {{ notes: string[], hasContact: boolean }} review
    * @param {{ file: ContentFile, branch: string, baseSha: string, slug: string }} target
    */
-  async function commitAndOpen(kind, data, notes, { file, branch, baseSha, slug }) {
+  async function commitAndOpen(kind, data, { notes, hasContact }, { file, branch, baseSha, slug }) {
     try {
       const message = `content(${SPECS[kind].collection}): add ${slug} from public submission`;
       if (file.attachments.length) {
@@ -215,7 +250,7 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, 
       return await request(`${repoPath}/pulls`, {
         method: 'POST',
         body: {
-          title: `${SPECS[kind].label} submission: ${file.title}`.slice(0, PR_TITLE_MAX),
+          title: pullRequestTitle(kind, file.title),
           head: branch,
           base: baseBranch,
           body: pullRequestBody(kind, data, { path: file.path, hasContact, notes }),
@@ -229,12 +264,13 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, 
     }
   }
 
-  // Add the CMS status labels. A failure is logged, not thrown: the pull
-  // request is open and public either way, and the Discord notice tells the
-  // moderators to add the label by hand when this returns false.
   /**
-   * @param {Kind} kind
+   * Add the CMS status labels. A failure is logged, not thrown: the pull
+   * request is open and public either way, and the Discord notice tells the
+   * moderators to add the label by hand when this returns false.
+   * @param {ContentKind} kind
    * @param {number} number
+   * @returns {Promise<boolean>}
    */
   async function labelPullRequest(kind, number) {
     for (let attempt = 1; attempt <= LABEL_ATTEMPTS; attempt++) {
@@ -249,24 +285,26 @@ export function createGitHub({ token, repo, baseBranch, hasContact, fetch, log, 
   }
 
   /**
-   * Open the pull request for a validated content submission.
-   * @param {Kind} kind
+   * Open the pull request for a validated content submission. `notes` are
+   * what the reviewer should look at; `hasContact` says whether the
+   * submitter's details went to Discord, which the pull request body mentions.
+   * @param {ContentKind} kind
    * @param {SubmissionData} data
-   * @param {string[]} [notes]
+   * @param {{ notes?: string[], hasContact: boolean }} review
    */
-  async function openPullRequest(kind, data, notes = []) {
+  async function openPullRequest(kind, data, { notes = [], hasContact }) {
     const today = zonedDate(now());
-    const shortId = crypto.randomBytes(3).toString('hex');
     const wanted = slugify(data.title);
+    const suffixed = `${wanted}-${crypto.randomBytes(3).toString('hex')}`;
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
-    const slug = await createWorkflowBranch(kind, taken ? `${wanted}-${shortId}` : wanted, shortId, baseSha);
+    const slug = await createWorkflowBranch(kind, { wanted, suffixed, taken }, baseSha);
     const file = buildFile(kind, data, { slug, today });
-    const pr = openedPull(await commitAndOpen(kind, data, notes, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
+    const pr = openedPull(await commitAndOpen(kind, data, { notes, hasContact }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
     // Without a number there is nothing to label; the Discord notice then
     // asks the moderators to add the label by hand.
     const labelled = pr.number !== null && (await labelPullRequest(kind, pr.number));
     return { url: pr.url, number: pr.number, title: file.title, labelled };
   }
 
-  return { request, countOpenSubmissions, openPullRequest };
+  return { countOpenSubmissions, openPullRequest };
 }

@@ -8,12 +8,18 @@ export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/si
 // Cloudflare documents a token as at most 2048 characters.
 const TOKEN_MAX_LENGTH = 2048;
 
-// Interpret a Cloudflare Turnstile siteverify response. `success` alone is
-// not enough: the token must have been minted for this site's hostname and
-// for the expected form action, otherwise a token harvested on another page
-// (or another site sharing the key) could be replayed here.
-// https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
 /**
+ * The outcome of a Turnstile check: the token is good, the token was refused,
+ * or Cloudflare could not be asked (an outage on our side, not the visitor's).
+ * @typedef {'ok' | 'rejected' | 'unavailable'} TurnstileOutcome
+ */
+
+/**
+ * Interpret a Cloudflare Turnstile siteverify response. `success` alone is
+ * not enough: the token must have been minted for this site's hostname and
+ * for the expected form action, otherwise a token harvested on another page
+ * (or another site sharing the key) could be replayed here.
+ * @see https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
  * @param {unknown} result
  * @param {{ hostname: string, action: string }} expected
  * @returns {{ ok: true } | { ok: false, reason: string }}
@@ -34,10 +40,12 @@ export function turnstileVerdict(result, { hostname, action }) {
 
 /**
  * Server-side Turnstile check. The returned `verify(token, ip, kind)`
- * resolves true when the token is valid (or Turnstile is not configured,
- * which server.mjs allows only without a GITHUB_TOKEN), false otherwise; the reason is logged, never sent to the client. `kind`
- * must match the `submit-<kind>` action the form renders the widget with
- * (see SubmissionForm.astro).
+ * resolves 'ok' when the token is valid (or Turnstile is not configured,
+ * which server.mjs allows only without a GITHUB_TOKEN), 'rejected' when it is
+ * missing or refused, and 'unavailable' when siteverify could not be reached
+ * or did not answer with a verdict. It never rejects, and the reason is
+ * logged, never sent to the client. `kind` must match the `submit-<kind>`
+ * action the form renders the widget with (see SubmissionForm.astro).
  *
  * @param {{ secret: string, siteOrigin: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'log' | 'error'> }} options
  */
@@ -48,13 +56,13 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
    * @param {unknown} token
    * @param {string} ip
    * @param {string} kind
-   * @returns {Promise<boolean>}
+   * @returns {Promise<TurnstileOutcome>}
    */
   return async function verify(token, ip, kind) {
-    if (!secret) return true;
+    if (!secret) return 'ok';
     if (typeof token !== 'string' || !token || token.length > TOKEN_MAX_LENGTH) {
       log.log(`Turnstile: missing token (${kind}) from ${ip}`);
-      return false;
+      return 'rejected';
     }
     let result;
     try {
@@ -64,16 +72,19 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
         body: JSON.stringify({ secret, response: token, remoteip: ip }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
+      // siteverify answers 200 with a verdict, even for a bad token.
+      if (!res.ok) throw new Error(`siteverify responded ${res.status}`);
       result = await res.json();
     } catch (error) {
       log.error(`Turnstile: siteverify request failed: ${errorMessage(error)}`);
-      return false;
+      return 'unavailable';
     }
     const verdict = turnstileVerdict(result, {
       hostname,
       action: `submit-${kind}`,
     });
-    if (!verdict.ok) log.log(`Turnstile: rejected (${kind}) from ${ip}: ${verdict.reason}`);
-    return verdict.ok;
+    if (verdict.ok) return 'ok';
+    log.log(`Turnstile: rejected (${kind}) from ${ip}: ${verdict.reason}`);
+    return 'rejected';
   };
 }

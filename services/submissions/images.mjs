@@ -37,9 +37,9 @@ const startsWith = (buf, offset, ascii) =>
 // ---------------------------------------------------------------------------
 // JPEG
 
-// Read the Orientation tag out of an Exif APP1 payload. Dropping EXIF would
-// otherwise turn every photo taken with the phone held upright on its side.
 /**
+ * Read the Orientation tag out of an Exif APP1 payload. Dropping EXIF would
+ * otherwise turn every photo taken with the phone held upright on its side.
  * @param {Buffer} payload
  * @returns {number}
  */
@@ -70,8 +70,10 @@ function exifOrientation(payload) {
   return 1;
 }
 
-// A minimal Exif APP1 segment holding only the Orientation tag.
-/** @param {number} orientation */
+/**
+ * A minimal Exif APP1 segment holding only the Orientation tag.
+ * @param {number} orientation
+ */
 function orientationSegment(orientation) {
   return Buffer.from([
     0xff, 0xe1, 0x00, 0x22, // APP1, length 34
@@ -97,19 +99,23 @@ function keepJpegSegment(marker, payload) {
   return false;
 }
 
-// RST0-RST7: markers with no length, which may appear inside scan data.
-/** @param {number} marker */
+/**
+ * RST0-RST7: markers with no length, which may appear inside scan data.
+ * @param {number} marker
+ */
 const isRestartMarker = (marker) => marker >= 0xd0 && marker <= 0xd7;
 
-// SOF0-SOF15, the frame headers that carry the image size. 0xC4 (DHT), 0xC8
-// (reserved) and 0xCC (DAC) share the range but are not frame headers.
-/** @param {number} marker */
+/**
+ * SOF0-SOF15, the frame headers that carry the image size. 0xC4 (DHT), 0xC8
+ * (reserved) and 0xCC (DAC) share the range but are not frame headers.
+ * @param {number} marker
+ */
 const isFrameHeader = (marker) => marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 
-// Where the entropy-coded data that starts at `pos` ends: at the next real
-// marker, 0xFF followed by anything but a stuffed zero, a restart marker or
-// a fill byte.
 /**
+ * Where the entropy-coded data that starts at `pos` ends: at the next real
+ * marker, 0xFF followed by anything but a stuffed zero, a restart marker or
+ * a fill byte.
  * @param {Buffer} buf
  * @param {number} pos
  * @returns {number}
@@ -174,7 +180,7 @@ function sanitizeJpeg(buf) {
   if (!scans || !width || !height) fail('is not a complete JPEG');
   if (orientation !== 1) {
     // After the JFIF header when there is one, where decoders expect it.
-    const at = out.length > 1 && out[1]?.[1] === 0xe0 ? 2 : 1;
+    const at = out[1]?.[1] === 0xe0 ? 2 : 1;
     out.splice(at, 0, orientationSegment(orientation));
   }
   // Orientations 5-8 are rotated a quarter turn when displayed.
@@ -225,9 +231,9 @@ function sanitizePng(buf) {
 // ---------------------------------------------------------------------------
 // WebP
 
-// The frame size a lossy (VP8) bitstream decodes to, after checking its
-// start code.
 /**
+ * The frame size a lossy (VP8) bitstream decodes to, after checking its
+ * start code.
  * @param {Buffer} data
  * @returns {[number, number]}
  */
@@ -236,9 +242,9 @@ function vp8Size(data) {
   return [data.readUInt16LE(6) & 0x3fff, data.readUInt16LE(8) & 0x3fff];
 }
 
-// The frame size a lossless (VP8L) bitstream decodes to, after checking its
-// signature byte.
 /**
+ * The frame size a lossless (VP8L) bitstream decodes to, after checking its
+ * signature byte.
  * @param {Buffer} data
  * @returns {[number, number]}
  */
