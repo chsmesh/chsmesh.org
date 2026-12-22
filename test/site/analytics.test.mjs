@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { ANALYTICS_SRC, shouldLoadAnalytics, trackingOptedOut } from '../../src/client/analytics.ts';
+import { ANALYTICS_SRC, setUpAnalytics, shouldLoadAnalytics, track, trackingOptedOut } from '../../src/client/analytics.ts';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 
@@ -45,16 +45,14 @@ test('should load the tracker only on the live site', () => {
 // tag, and one id shared by a form's "open" and "submit" events.
 
 /**
- * A fresh copy of the module (it keeps its queue in module state) in a fake
- * page: just the globals loadAnalytics() and track() touch. Returns the
- * script elements the module appended to <head>.
+ * A fake page: just the parts of `window` setUpAnalytics() and track() touch.
+ * `appended` holds the script elements added to <head>.
  */
-async function page(t, { hostname = 'chsmesh.org', nav = {} } = {}) {
+function page({ hostname = 'chsmesh.org', nav = {} } = {}) {
   const appended = [];
-  const fakes = {
+  const win = {
     location: { hostname },
     navigator: nav,
-    window: {},
     document: {
       createElement: (tag) => {
         const listeners = {};
@@ -63,84 +61,94 @@ async function page(t, { hostname = 'chsmesh.org', nav = {} } = {}) {
       head: { append: (node) => appended.push(node) },
     },
   };
-  for (const [name, value] of Object.entries(fakes)) {
-    const before = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-    t.after(() => (before ? Object.defineProperty(globalThis, name, before) : delete globalThis[name]));
-  }
-  page.copies = (page.copies ?? 0) + 1;
-  const module = await import(`../../src/client/analytics.ts?copy=${page.copies}`);
-  return { ...module, appended, window: fakes.window };
+  return { win, appended };
 }
 
 /** A stand-in for the tracker's global, recording what it is sent. */
 const umami = (sent = []) => ({ sent, track: (name, data) => sent.push([name, data]) });
 
-test('should add the tracker script on the live site, with the website id', async (t) => {
-  const { loadAnalytics, appended } = await page(t);
-  loadAnalytics();
+test('should add the tracker script on the live site, with the website id, once', () => {
+  const { win, appended } = page();
+  setUpAnalytics({ win });
   assert.equal(appended.length, 1);
   assert.equal(appended[0].tag, 'script');
   assert.equal(appended[0].src, ANALYTICS_SRC);
   assert.equal(appended[0].defer, true);
   assert.match(appended[0].dataset.websiteId, /^[0-9a-f-]{36}$/);
+  setUpAnalytics({ win });
+  assert.equal(appended.length, 1, 'a second call does not add a second tracker');
 });
 
-test('should never contact the analytics origin for an opted-out or off-site visitor', async (t) => {
+test('should never contact the analytics origin for an opted-out or off-site visitor', () => {
   for (const options of [{ nav: { doNotTrack: '1' } }, { nav: { globalPrivacyControl: true } }, { hostname: 'localhost' }, { hostname: 'preview.chsmesh.org' }]) {
-    const { loadAnalytics, track, appended, window } = await page(t, options);
-    loadAnalytics();
+    const { win, appended } = page(options);
+    setUpAnalytics({ win });
     assert.deepEqual(appended, [], JSON.stringify(options));
     // With no tracker coming, events are dropped rather than queued for ever.
-    track('form-open', { form: 'guide-form' });
-    window.umami = umami();
-    track('later');
-    assert.deepEqual(window.umami.sent, [['later', undefined]]);
+    track(win, 'form-open', { form: 'guide-form' });
+    win.umami = umami();
+    track(win, 'later');
+    assert.deepEqual(win.umami.sent, [['later', undefined]]);
   }
 });
 
-test('should hold events while the tracker loads and send them, in order, once it arrives', async (t) => {
-  const { loadAnalytics, track, appended, window } = await page(t);
-  loadAnalytics();
-  track('form-open', { form: 'guide-form' });
-  track('form-submit', { form: 'guide-form' });
-  window.umami = umami();
+test('should hold events while the tracker loads and send them, in order, once it arrives', () => {
+  const { win, appended } = page();
+  setUpAnalytics({ win });
+  track(win, 'form-open', { form: 'guide-form' });
+  track(win, 'form-submit', { form: 'guide-form' });
+  win.umami = umami();
   appended[0].fire('load');
-  assert.deepEqual(window.umami.sent, [
+  assert.deepEqual(win.umami.sent, [
     ['form-open', { form: 'guide-form' }],
     ['form-submit', { form: 'guide-form' }],
   ]);
   // Sent once: a later event is not preceded by the queue again.
-  track('form-open', { form: 'meetup-form' });
-  assert.equal(window.umami.sent.length, 3);
+  track(win, 'form-open', { form: 'meetup-form' });
+  assert.equal(win.umami.sent.length, 3);
 });
 
-test('should cap the queue and drop it when the tracker fails to load', async (t) => {
-  const capped = await page(t);
-  capped.loadAnalytics();
-  for (let i = 0; i < 50; i++) capped.track(`event-${i}`);
-  capped.window.umami = umami();
+test('should keep each page’s queue to itself', () => {
+  const first = page();
+  const second = page();
+  setUpAnalytics({ win: first.win });
+  setUpAnalytics({ win: second.win });
+  track(first.win, 'first');
+  second.win.umami = umami();
+  second.appended[0].fire('load');
+  assert.deepEqual(second.win.umami.sent, []);
+});
+
+test('should cap the queue and drop it when the tracker fails to load', () => {
+  const capped = page();
+  setUpAnalytics({ win: capped.win });
+  for (let i = 0; i < 50; i++) track(capped.win, `event-${i}`);
+  capped.win.umami = umami();
   capped.appended[0].fire('load');
-  assert.equal(capped.window.umami.sent.length, 20);
-  assert.equal(capped.window.umami.sent[0][0], 'event-0');
+  assert.equal(capped.win.umami.sent.length, 20);
+  assert.equal(capped.win.umami.sent[0][0], 'event-0');
 
-  const blocked = await page(t);
-  blocked.loadAnalytics();
-  blocked.track('form-open');
+  const blocked = page();
+  setUpAnalytics({ win: blocked.win });
+  track(blocked.win, 'form-open');
   blocked.appended[0].fire('error');
-  blocked.window.umami = umami();
-  blocked.track('after');
-  assert.deepEqual(blocked.window.umami.sent, [['after', undefined]]);
+  blocked.win.umami = umami();
+  track(blocked.win, 'after');
+  assert.deepEqual(blocked.win.umami.sent, [['after', undefined]]);
 });
 
-test('should never throw into the page, whatever the tracker does', async (t) => {
-  const { track, window } = await page(t);
-  window.umami = {
+test('should never throw into the page, whatever the tracker does', () => {
+  const { win } = page();
+  win.umami = {
     track: () => {
       throw new Error('tracker bug');
     },
   };
-  assert.doesNotThrow(() => track('form-open', { form: 'guide-form' }));
-  delete globalThis.window;
-  assert.doesNotThrow(() => track('no window at all'));
+  assert.doesNotThrow(() => track(win, 'form-open', { form: 'guide-form' }));
+  const broken = Object.defineProperty({}, 'umami', {
+    get() {
+      throw new Error('blocked');
+    },
+  });
+  assert.doesNotThrow(() => track(broken, 'unreadable tracker'));
 });

@@ -34,44 +34,59 @@ export function shouldLoadAnalytics(hostname: string, nav: TrackingNavigator, wi
 
 // Events recorded while the tracker is still downloading, sent once it loads.
 const MAX_PENDING = 20;
-let pending: [string, Record<string, string> | undefined][] = [];
-let loading = false;
+
+type TrackEvent = [name: string, data: Record<string, string> | undefined];
+
+/** The page once the tracker has loaded: it defines `umami`. */
+type AnalyticsWindow = Window & { umami?: { track: (name: string, data?: Record<string, string>) => void } };
+
+/**
+ * The tracker each page is waiting for, keyed by its window. Only a page that
+ * setUpAnalytics started loading the tracker in has an entry.
+ */
+const loadingTrackers = new WeakMap<Window, { loading: boolean; pending: TrackEvent[] }>();
 
 /**
  * Load the tracker on the live site unless the visitor opted out. An
- * opted-out browser never contacts the analytics origin at all.
+ * opted-out browser never contacts the analytics origin at all. A second call
+ * for the same page does nothing.
  */
-export function loadAnalytics() {
+export function setUpAnalytics({ win = window }: { win?: Window } = {}) {
+  if (loadingTrackers.has(win)) return;
   // lib.dom no longer declares window.doNotTrack, which older Safari and IE set.
-  if (!shouldLoadAnalytics(location.hostname, navigator, window as TrackingWindow)) return;
-  const script = document.createElement('script');
+  if (!shouldLoadAnalytics(win.location.hostname, win.navigator, win as TrackingWindow)) return;
+  const tracker = { loading: true, pending: [] as TrackEvent[] };
+  loadingTrackers.set(win, tracker);
+  const script = win.document.createElement('script');
   script.defer = true;
   script.src = ANALYTICS_SRC;
   script.dataset.websiteId = ANALYTICS_WEBSITE_ID;
-  loading = true;
   script.addEventListener('load', () => {
-    loading = false;
-    const queued = pending;
-    pending = [];
-    queued.forEach(([name, data]) => track(name, data));
+    tracker.loading = false;
+    for (const [name, data] of tracker.pending.splice(0)) track(win, name, data);
   });
   script.addEventListener('error', () => {
-    loading = false;
-    pending = [];
+    tracker.loading = false;
+    tracker.pending = [];
   });
-  document.head.append(script);
+  win.document.head.append(script);
 }
 
 /**
- * Record a custom event. Events sent while the tracker is still loading are
- * held and sent when it arrives. Does nothing when the tracker is not in use
- * (opted out, blocked, or not the live site), and never throws into the caller.
+ * Record a custom event from the page in `win`. Events sent while the tracker
+ * is still loading are held and sent when it arrives. Does nothing when the
+ * tracker is not in use (opted out, blocked, or not the live site), and never
+ * throws into the caller.
  */
-export function track(name: string, data?: Record<string, string>): void {
+export function track(win: Window, name: string, data?: Record<string, string>): void {
   try {
-    const { umami } = window as Window & { umami?: { track: (name: string, data?: Record<string, string>) => void } };
-    if (umami) umami.track(name, data);
-    else if (loading && pending.length < MAX_PENDING) pending.push([name, data]);
+    const { umami } = win as AnalyticsWindow;
+    if (umami) {
+      umami.track(name, data);
+      return;
+    }
+    const tracker = loadingTrackers.get(win);
+    if (tracker?.loading && tracker.pending.length < MAX_PENDING) tracker.pending.push([name, data]);
   } catch {
     // Analytics must never break the page.
   }

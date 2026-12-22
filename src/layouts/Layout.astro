@@ -232,13 +232,13 @@ const canonicalUrl = new URL(currentPath, Astro.site);
          so nothing here depends on the header surviving from one page to the
          next (as it would not under Astro's ClientRouter). -->
     <script>
-      import { loadAnalytics } from '../client/analytics.ts';
+      import { setUpAnalytics } from '../client/analytics.ts';
       import { setUpMobileMenu } from '../client/mobileMenu.ts';
       import { setUpOffline } from '../client/offlineUi.ts';
 
       // Umami analytics (self-hosted, cookieless). Loaded from a script so
       // visitors who send Do Not Track or Global Privacy Control are skipped.
-      loadAnalytics();
+      setUpAnalytics();
 
       // Offline reading: registers the service worker and shows the offline
       // banner and the "available offline" badges. `astro dev` has no sw.js.

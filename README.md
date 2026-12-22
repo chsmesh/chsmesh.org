@@ -285,10 +285,13 @@ Edge cases:
   `formContract.ts` (`SubmissionForm.astro` and `src/client/form/`) are
   examples.
 - **Only pages use it.** Shared still means `src/utils/`: `formConfigs.ts`
-  is read only by the pages that render a form, and `glossary.ts` reads its
-  JSON with `node:fs`. A `src/utils/` module with Node imports must never be
-  imported from `src/client/` or an Astro `<script>` block, directly or
-  through another module; `test/site/module-layout.test.mjs` checks this too.
+  is read only by the pages that render a form. A `src/utils/` module that
+  imports a Node built-in or an `astro:*` virtual module (`astro:content`
+  runs only while pages render) must never be imported from `src/client/`
+  or an Astro `<script>` block, directly or through another module;
+  `test/site/module-layout.test.mjs` checks this too. Reading files with
+  `node:fs` at build time belongs in `src/build/` (`glossaryTerms.ts` reads
+  the glossary entries for `astro.config.mjs`).
 - **Small data next to a renderer.** `appIconPaths.ts` (icon names and URLs)
   stays in `src/utils/`, apart from `src/build/appIcons.ts`, so
   `Layout.astro` can link an icon without loading the renderer.
@@ -322,9 +325,9 @@ behaviour to the page's markup:
   and the `<script>` finds the element and passes it.
 - **Other verbs.** `init*` is a factory that builds one widget and returns
   its handle (`initPhotoField`, `initDynamicArrayFields`,
-  `initFormTurnstile`). `loadAnalytics` adds a third-party script and
-  `startPolling` is a timer helper. They attach nothing to the markup, so
-  they keep names that say what they do.
+  `initFormTurnstile`). `startPolling` is a timer helper and `track` sends
+  one analytics event. They attach nothing to the markup, so they keep names
+  that say what they do.
 
 ### TypeScript and plain JavaScript
 

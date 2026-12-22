@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { validate } from '../../services/submissions/validate.mjs';
 import { slugify, buildFile, yamlLines, renderMarkdown } from '../../services/submissions/content-file.mjs';
-import { pullRequestBody, pullRequestLabels, workflowBranch, summaryRows, CMS_LABEL_PREFIX, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
+import { pullRequestBody, pullRequestLabels, pullRequestTitle, isSubmissionTitle, workflowBranch, summaryRows, CMS_LABEL_PREFIX, CMS_STATUS_LABEL, SUBMISSION_STATUS } from '../../services/submissions/pull-request.mjs';
 import { turnstileVerdict } from '../../services/submissions/turnstile.mjs';
 import { inTimeZone, zonedDate, zonedDateTime, zoneOffsetMinutes } from '../../services/submissions/time-zone.mjs';
-import { KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
+import { CONTENT_KINDS, CONTACT_KINDS, SPECS, HONEYPOT_FIELD, trippedHoneypot } from '../../services/submissions/specs.mjs';
 import { contactNotice, submissionNotice } from '../../services/submissions/discord.mjs';
-import { parseRequestTarget } from '../../services/submissions/request.mjs';
+import { parseRequestTarget } from '../../services/submissions/http.mjs';
 import { SECRETS, jpeg, png } from './fixtures.mjs';
 
 test('turnstile verdict requires success, matching hostname and action', () => {
@@ -84,7 +84,7 @@ test('validate accepts the payload shape a form sends, coerces coordinates and d
 });
 
 test('node submissions are no longer a kind', () => {
-  assert.equal(KINDS.includes('node'), false);
+  assert.equal(CONTENT_KINDS.includes('node'), false);
   assert.equal(validate('node', { name: 'Relay', coordinates: { lat: 1, lng: 2 }, type: 'relay', submitterEmail: 'a@b.co' }).ok, false);
 });
 
@@ -171,7 +171,7 @@ test('resource and meetup bodies fall back to the description', () => {
 });
 
 test('pull request body never includes the submitter email', () => {
-  for (const kind of KINDS) {
+  for (const kind of CONTENT_KINDS) {
     const body = pullRequestBody(kind, { title: 'T', name: 'N', submitterEmail: 'secret@example.com', content: 'private draft' }, { path: 'x', hasContact: true });
     assert.ok(!body.includes('secret@example.com'), `${kind} body leaked the email`);
     assert.ok(!body.includes('private draft'), `${kind} body dumped the content field`);
@@ -276,7 +276,7 @@ test('submission branches and labels are ones the CMS workflow recognises', () =
       .map((block) => [block.match(/^\S+/)[0], block.match(/^ {4}folder: (\S+)$/m)?.[1]])
   );
 
-  for (const kind of KINDS) {
+  for (const kind of CONTENT_KINDS) {
     const { path, attachments } = buildFile(kind, { title: 'T' }, { slug: 'my-entry', today: '2026-01-01' });
     assert.equal(path, `src/content/${SPECS[kind].collection}/my-entry.md`, `${kind} entries go in the collection SPECS names`);
     assert.deepEqual(attachments, [], `${kind} without photos has no attachments`);
@@ -290,9 +290,9 @@ test('submission branches and labels are ones the CMS workflow recognises', () =
 
 test('relay host offers are contact-only and never become repository content', () => {
   assert.deepEqual(CONTACT_KINDS, ['host']);
-  assert.ok(!KINDS.includes('host'), 'host must not be a pull-request kind');
+  assert.ok(!CONTENT_KINDS.includes('host'), 'host is a contact kind');
   assert.equal(SPECS.host.collection, undefined);
-  assert.throws(() => buildFile('host', { name: 'N' }, { slug: 'x', today: '2026-01-01' }), /Unknown submission kind/);
+  assert.throws(() => buildFile('host', { name: 'N' }, { slug: 'x', today: '2026-01-01' }), /Unknown content kind host/);
   // The page promises a neighborhood is all that is asked for.
   for (const field of Object.keys(SPECS.host.fields)) assert.doesNotMatch(field, /address|street|lat|lng|coord/i);
   // Every accepted field reaches the moderators.
@@ -326,6 +326,28 @@ test('validate accepts the payload the host form sends and rejects bad ones', ()
   assert.ok(bad.errors.includes('notes is longer than 1000 characters'));
 });
 
+test('pull request titles are written and recognised in one place', () => {
+  assert.equal(pullRequestTitle('guide', 'Mounting a Relay'), 'Guide submission: Mounting a Relay');
+  for (const kind of CONTENT_KINDS) assert.ok(isSubmissionTitle(pullRequestTitle(kind, 'T')), kind);
+  for (const title of ['fix: typo', 'Relay host offer submission: C', 'Guide submission:', undefined]) assert.equal(isSubmissionTitle(title), false, String(title));
+  assert.ok(pullRequestTitle('guide', 'x'.repeat(300)).length <= 250);
+});
+
+test('the notice for an unlabelled pull request names the CMS status label', () => {
+  const notice = submissionNotice({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: false });
+  assert.ok(notice.embeds[0].fields.some((field) => field.value.includes(`\`${CMS_STATUS_LABEL}\``)));
+  assert.equal(CMS_STATUS_LABEL, `${CMS_LABEL_PREFIX}${SUBMISSION_STATUS}`);
+  assert.equal(pullRequestLabels('guide')[0], CMS_STATUS_LABEL);
+});
+
+test('a submission notice without a pull request URL is still a valid embed', () => {
+  const notice = submissionNotice({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: null, labelled: false });
+  const [embed] = notice.embeds;
+  assert.equal('url' in embed, false);
+  for (const field of embed.fields) assert.ok(typeof field.value === 'string' && field.value !== '', field.name);
+  assert.equal(submissionNotice({ kind: 'guide', title: 'T', email: 'a@b.example', prUrl: 'https://x', labelled: true }).embeds[0].url, 'https://x');
+});
+
 test('host notice carries the contact details, fits Discord limits and cannot ping', () => {
   const notice = contactNotice({
     kind: 'host',
@@ -343,7 +365,6 @@ test('host notice carries the contact details, fits Discord limits and cannot pi
   assert.deepEqual(embed.fields.map((f) => f.name), ['Name', 'Kind of site', 'Neighborhood', 'Notes', 'Email']);
   assert.equal(embed.fields.at(-1).value, 'jordan@example.com');
   assert.ok(embed.fields.every((f) => f.value.length <= 1024));
-  assert.throws(() => contactNotice({ kind: 'node', data: {} }), /not a contact-only kind/);
 
   // Markdown is escaped, so a masked link shows as typed instead of rendering.
   const masked = contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: '[Verify](https://evil.example) `x`' } });
@@ -356,8 +377,17 @@ test('host notice carries the contact details, fits Discord limits and cannot pi
     assert.ok(cut.length <= 1024);
     assert.doesNotMatch(cut, /(?<!\\)(\\\\)*\\…$|[\uD800-\uDBFF]…$/);
   }
+  // A cut that falls after a whole escaped backslash keeps it.
+  assert.equal(contactNotice({ kind: 'host', data: { name: 'N', area: 'A', notes: `x${'\\'.repeat(999)}` } }).embeds[0].fields.at(-1).value, `x${'\\'.repeat(1022)}…`);
   // A honeypot hit is still delivered, flagged.
   assert.match(contactNotice({ kind: 'host', data: { name: 'N', area: 'A' }, suspect: true }).embeds[0].title, /^Possible spam - /);
+  // A long title is cut the same careful way, within Discord's 256.
+  for (const filler of ['(', '😀']) {
+    const { title } = contactNotice({ kind: 'host', data: { name: 'N', area: filler.repeat(120) }, suspect: true }).embeds[0];
+    assert.ok(title.length <= 256, `${title.length}`);
+    assert.match(title, /^Possible spam - Relay host offer: .*…$/);
+    assert.doesNotMatch(title, /(?<!\\)(\\\\)*\\…$|[\uD800-\uDBFF]…$/);
+  }
 });
 
 test('the trap field trips on text, and only on its own name', () => {
@@ -372,7 +402,7 @@ test('the trap field trips on text, and only on its own name', () => {
   assert.equal(trippedHoneypot({ website: 'https://example.com' }), false);
   // A trap field is never part of what gets published.
   assert.equal(HONEYPOT_FIELD in SPECS.guide.fields, false);
-  for (const kind of [...KINDS, ...CONTACT_KINDS]) assert.equal(HONEYPOT_FIELD in SPECS[kind].fields, false, kind);
+  for (const kind of [...CONTENT_KINDS, ...CONTACT_KINDS]) assert.equal(HONEYPOT_FIELD in SPECS[kind].fields, false, kind);
 });
 
 // ---------------------------------------------------------------------------
@@ -391,7 +421,7 @@ const buildPayload = (overrides = {}) => ({
 });
 
 test('build is a pull-request kind with its own, larger body limit', () => {
-  assert.ok(KINDS.includes('build'));
+  assert.ok(CONTENT_KINDS.includes('build'));
   assert.equal(SPECS.build.collection, 'builds');
   const { maxItems, maxBytes } = SPECS.build.fields.photos;
   // Every photo at its limit, base64-encoded, still fits the request body.

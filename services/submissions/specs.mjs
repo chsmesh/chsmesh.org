@@ -1,6 +1,6 @@
 // What each public form may send: the field specs for every submission kind,
-// which kinds become pull requests and which are only forwarded, and the
-// honeypot trap field. Data only; validate.mjs applies the specs.
+// which kinds become pull requests (content kinds) and which are only
+// forwarded (contact kinds), and the honeypot trap field. Data only; validate.mjs applies the specs.
 
 import { SITE_TIME_ZONE } from './time-zone.mjs';
 import { isPlainObject } from './util.mjs';
@@ -27,22 +27,40 @@ import { isPlainObject } from './util.mjs';
  */
 
 /**
- * What one public form may send. A content kind names the `collection` its
- * entries go to; a contact-only kind is forwarded to Discord under
- * `contactLabels`, in that order. `maxBodyBytes` overrides the request body
- * cap.
- * @typedef {object} KindSpec
+ * What a content kind's form may send: its entries go to `collection` and
+ * open a pull request. `maxBodyBytes` overrides the request body cap.
+ * @typedef {object} ContentKindSpec
  * @property {string} label
- * @property {string} [collection]
- * @property {boolean} [contactOnly]
+ * @property {string} collection
+ * @property {undefined} [contactOnly]
  * @property {number} [maxBodyBytes]
  * @property {Record<string, FieldSpec>} fields
- * @property {Record<string, string>} [contactLabels]
+ */
+
+/**
+ * What a contact-only kind's form may send: it is forwarded to Discord under
+ * `contactLabels`, in that order, and never published.
+ * @typedef {object} ContactKindSpec
+ * @property {string} label
+ * @property {true} contactOnly
+ * @property {number} [maxBodyBytes]
+ * @property {Record<string, FieldSpec>} fields
+ * @property {Record<string, string>} contactLabels
+ */
+
+/**
+ * A kind that becomes a content file and a pull request.
+ * @typedef {'guide' | 'meetup' | 'resource' | 'build'} ContentKind
+ */
+
+/**
+ * A kind that is only forwarded to the moderators.
+ * @typedef {'host'} ContactKind
  */
 
 /**
  * A submission kind: the last segment of /api/submit/<kind>.
- * @typedef {'guide' | 'meetup' | 'resource' | 'build' | 'host'} Kind
+ * @typedef {ContentKind | ContactKind} Kind
  */
 
 /**
@@ -78,7 +96,7 @@ const oneOf = (values, extra = {}) => ({ type: 'enum', values, ...extra });
  */
 const stringList = (maxItems = 20, maxLen = 200, extra = {}) => ({ type: 'stringList', maxItems, maxLen, ...extra });
 
-/** @type {Record<Kind, KindSpec>} */
+/** @type {{ [K in ContentKind]: ContentKindSpec } & { [K in ContactKind]: ContactKindSpec }} */
 export const SPECS = {
   guide: {
     label: 'Guide',
@@ -191,11 +209,29 @@ export const SPECS = {
  */
 export const isKind = (value) => typeof value === 'string' && Object.hasOwn(SPECS, value);
 
+/**
+ * Is `kind` only forwarded to the moderators, rather than published?
+ * @param {Kind} kind
+ * @returns {kind is ContactKind}
+ */
+export const isContactKind = (kind) => SPECS[kind].contactOnly === true;
+
+/**
+ * Does `kind` become a content file and a pull request?
+ * @param {Kind} kind
+ * @returns {kind is ContentKind}
+ */
+export const isContentKind = (kind) => !isContactKind(kind);
+
 /** Every kind, in SPECS order. */
 const ALL_KINDS = Object.keys(SPECS).filter(isKind);
 
-// Kinds that become a content file and a pull request.
-export const KINDS = ALL_KINDS.filter((kind) => SPECS[kind].collection);
+/** Kinds that become a content file and a pull request, in SPECS order. */
+export const CONTENT_KINDS = ALL_KINDS.filter(isContentKind);
+
+/** Kinds that are only forwarded to the moderators; nothing is published. */
+export const CONTACT_KINDS = ALL_KINDS.filter(isContactKind);
+
 /**
  * Name of the form's trap field (SubmissionForm.astro renders it off-screen).
  * People never see it; a bot that fills every input does. Deliberately not a
@@ -213,6 +249,3 @@ export function trippedHoneypot(payload) {
   const value = isPlainObject(payload) ? payload[HONEYPOT_FIELD] : undefined;
   return typeof value === 'string' && value.trim() !== '';
 }
-
-// Kinds that are only forwarded to the moderators; nothing is published.
-export const CONTACT_KINDS = ALL_KINDS.filter((kind) => SPECS[kind].contactOnly);

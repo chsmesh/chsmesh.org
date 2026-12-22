@@ -26,8 +26,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { send, sendText } from './http.mjs';
-import { parseRequestTarget } from './request.mjs';
+import { parseRequestTarget, sendJson, sendText } from './http.mjs';
 import { createGitHub } from './github.mjs';
 import { createDiscordNotifier } from './discord.mjs';
 import { createTurnstileVerifier } from './turnstile.mjs';
@@ -133,35 +132,50 @@ export function createServer(config = readConfig(), deps = {}) {
     token: config.githubToken,
     repo: config.githubRepo,
     baseBranch: config.githubBaseBranch,
-    hasContact: Boolean(config.discordWebhookUrl),
     fetch,
     log,
     now,
   });
   const discord = createDiscordNotifier({ webhookUrl: config.discordWebhookUrl, fetch, log });
   const verifyTurnstile = createTurnstileVerifier({ secret: config.turnstileSecret, siteOrigin: config.siteOrigin, fetch, log });
-  const submit = createSubmitHandler(config, { github, discord, verifyTurnstile, log, now });
-  const oauth = createOAuthHandlers(config, { fetch });
+  const submit = createSubmitHandler({
+    siteOrigin: config.siteOrigin,
+    githubToken: config.githubToken,
+    discordWebhookUrl: config.discordWebhookUrl,
+    github,
+    discord,
+    verifyTurnstile,
+    log,
+    now,
+  });
+  const oauth = createOAuthHandlers({
+    siteOrigin: config.siteOrigin,
+    oauthClientId: config.oauthClientId,
+    oauthClientSecret: config.oauthClientSecret,
+    oauthScope: config.oauthScope,
+    fetch,
+    log,
+  });
 
   const server = http.createServer(async (req, res) => {
     // A target that does not parse must be answered, not thrown: an exception
     // here is outside the try below and would take the whole process down.
     const target = parseRequestTarget(req.url);
-    if (!target) return send(res, 400, { ok: false, error: 'bad request' });
+    if (!target) return sendJson(res, 400, { ok: false, error: 'bad request' });
     const { url, path } = target;
     try {
-      if (path === '/healthz') return send(res, 200, { ok: true });
+      if (path === '/healthz') return sendJson(res, 200, { ok: true });
       if (path === '/api/auth') return oauth.start(req, res, url);
       if (path === '/api/auth/callback') return await oauth.callback(req, res, url);
       if (path === '/api/auth/callback.js') return sendText(res, 200, CALLBACK_JS, 'text/javascript; charset=utf-8');
       const submitPath = path.match(/^\/api\/submit\/([a-z]+)$/);
       if (submitPath) return await submit.handle(req, res, submitPath[1]);
-      return send(res, 404, { ok: false, error: 'not found' });
+      return sendJson(res, 404, { ok: false, error: 'not found' });
     } catch (error) {
       // Last resort for a handler bug: logged for the operator, and the
       // client still gets an answer.
       log.error(`Unhandled error for ${req.method} ${path}: ${error instanceof Error ? error.stack || error.message : error}`);
-      if (!res.headersSent) send(res, 500, { ok: false, error: 'internal error' });
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'internal error' });
     }
   });
 

@@ -14,6 +14,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+/** The page the dialogs are in; its own HTMLElement, CustomEvent and timer are used. */
+type ModalWindow = Window & typeof globalThis;
+
 // How long after opening focus moves into the dialog.
 export const FOCUS_DELAY_MS = 100;
 
@@ -33,12 +36,12 @@ function getFocusable(modal: HTMLElement): HTMLElement[] {
 // makes the browser do it, for pointer, keyboard and screen reader alike.
 // The modal is not a child of <body>, so this walks up from it and takes
 // every sibling on the way.
-function makeBackgroundInert(modal: HTMLElement) {
+function makeBackgroundInert(win: ModalWindow, modal: HTMLElement) {
   const inerted: HTMLElement[] = [];
   const { body } = modal.ownerDocument;
   for (let node: HTMLElement = modal; node !== body && node.parentElement; node = node.parentElement) {
     for (const sibling of Array.from(node.parentElement.children)) {
-      if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
+      if (sibling === node || !(sibling instanceof win.HTMLElement) || sibling.inert) continue;
       if (['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(sibling.tagName)) continue;
       sibling.inert = true;
       inerted.push(sibling);
@@ -62,16 +65,20 @@ function nameDialog(modal: HTMLElement) {
   modal.setAttribute('aria-labelledby', title.id);
 }
 
-export function openModal(modal: HTMLElement) {
+// Does nothing to a dialog that is already open (a second call would take an
+// element inside it for the opener, and find nothing left to make inert).
+// Returns whether it opened the dialog.
+function openModal(win: ModalWindow, modal: HTMLElement): boolean {
+  if (!modal.classList.contains('hidden')) return false;
   const opener = modal.ownerDocument.activeElement;
-  if (opener instanceof HTMLElement) openerByModal.set(modal, opener);
+  if (opener instanceof win.HTMLElement) openerByModal.set(modal, opener);
   else openerByModal.delete(modal);
 
   modal.classList.remove('hidden');
   modal.ownerDocument.body.classList.add('modal-open');
-  makeBackgroundInert(modal);
+  makeBackgroundInert(win, modal);
   // For what the dialog holds: a form clears the messages of its last visit.
-  modal.dispatchEvent(new CustomEvent('modal:open'));
+  modal.dispatchEvent(new win.CustomEvent('modal:open'));
 
   // Move focus into the dialog: first visible form control if there is one,
   // else the first focusable element (the close button), else the dialog itself.
@@ -81,16 +88,18 @@ export function openModal(modal: HTMLElement) {
   if (target === modal && !modal.hasAttribute('tabindex')) {
     modal.setAttribute('tabindex', '-1');
   }
-  setTimeout(() => target.focus(), FOCUS_DELAY_MS);
+  win.setTimeout(() => target.focus(), FOCUS_DELAY_MS);
+  return true;
 }
 
-export function closeModal(modal: HTMLElement) {
+// Does nothing to a dialog that is already closed.
+function closeModal(win: ModalWindow, modal: HTMLElement) {
   if (modal.classList.contains('hidden')) return;
   modal.classList.add('hidden');
   modal.ownerDocument.body.classList.remove('modal-open');
   // Before focus goes back: the opener is inert until this runs.
   restoreBackground(modal);
-  modal.dispatchEvent(new CustomEvent('modal:close'));
+  modal.dispatchEvent(new win.CustomEvent('modal:close'));
 
   const opener = openerByModal.get(modal);
   openerByModal.delete(modal);
@@ -98,7 +107,7 @@ export function closeModal(modal: HTMLElement) {
 }
 
 // Keep Tab / Shift+Tab inside the open dialog.
-function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
+function trapFocus(win: ModalWindow, modal: HTMLElement, e: KeyboardEvent) {
   const focusable = getFocusable(modal);
   const first = focusable[0];
   const last = focusable.at(-1);
@@ -109,7 +118,7 @@ function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
 
   const active = modal.ownerDocument.activeElement;
 
-  if (!(active instanceof HTMLElement) || !modal.contains(active)) {
+  if (!(active instanceof win.HTMLElement) || !modal.contains(active)) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
     return;
@@ -124,8 +133,11 @@ function trapFocus(modal: HTMLElement, e: KeyboardEvent) {
   }
 }
 
-/** Dialogs are found by id in `win`'s page, and Escape and Tab are heard anywhere in it. */
-export function setUpModals({ win = window }: { win?: Window } = {}) {
+/**
+ * Dialogs are found by id in `win`'s page, and Escape and Tab are heard
+ * anywhere in it. Everything here reaches the page through `win`.
+ */
+export function setUpModals({ win = window }: { win?: ModalWindow } = {}) {
   const doc = win.document;
   doc.querySelectorAll<HTMLElement>('.modal[role="dialog"]').forEach(nameDialog);
 
@@ -133,11 +145,10 @@ export function setUpModals({ win = window }: { win?: Window } = {}) {
     trigger.addEventListener('click', () => {
       const modalId = trigger.getAttribute('data-modal-open');
       const modal = modalId ? doc.getElementById(modalId) : null;
-      if (modal) {
-        openModal(modal);
+      if (modal && openModal(win, modal)) {
         // Same id that SubmissionForm sends with form-submit, so the two match up.
         const form = modal.querySelector('form');
-        if (form) track('form-open', { form: form.id });
+        if (form) track(win, 'form-open', { form: form.id });
       }
     });
   });
@@ -147,7 +158,7 @@ export function setUpModals({ win = window }: { win?: Window } = {}) {
     trigger.addEventListener('click', () => {
       const modalId = trigger.getAttribute('data-modal-close');
       const modal = modalId ? doc.getElementById(modalId) : null;
-      if (modal) closeModal(modal);
+      if (modal) closeModal(win, modal);
     });
   });
 
@@ -159,9 +170,9 @@ export function setUpModals({ win = window }: { win?: Window } = {}) {
     if (!openModalEl) return;
 
     if (e.key === 'Escape') {
-      closeModal(openModalEl);
+      closeModal(win, openModalEl);
     } else {
-      trapFocus(openModalEl, e);
+      trapFocus(win, openModalEl, e);
     }
   });
 }

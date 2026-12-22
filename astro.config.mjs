@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { unified } from '@astrojs/markdown-remark';
 import { siteRehypePlugins } from './src/build/rehypePlugins.ts';
-import { loadGlossaryTerms } from './src/utils/glossary.ts';
+import { loadGlossaryTerms } from './src/build/glossaryTerms.ts';
 import { HANDBOOK_PATH } from './src/utils/downloads.ts';
 import offline, { OFFLINE_PATH } from './src/integrations/offline.ts';
 

@@ -1,12 +1,12 @@
-// The pull request a content submission opens: the branch and labels the CMS
-// Workflow view recognises, and the body a moderator reviews. Pure, no I/O.
+// The pull request a content submission opens: its title, the branch and
+// labels the CMS Workflow view recognises, and the body a moderator reviews.
+// Pure, no I/O.
 
 import { SITE_TIME_ZONE } from './time-zone.mjs';
-import { SPECS } from './specs.mjs';
-import { formatBytes, isPlainObject } from './util.mjs';
-import { isPhoto } from './validate.mjs';
+import { CONTENT_KINDS, SPECS } from './specs.mjs';
+import { formatBytes, isPhoto, isPlainObject, truncate } from './util.mjs';
 
-/** @import { Kind } from './specs.mjs' */
+/** @import { ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
 
 // Sveltia CMS lists a pull request in its Workflow view only when the head
@@ -15,9 +15,35 @@ import { isPhoto } from './validate.mjs';
 // with `cms_label_prefix` in public/admin/config.yml.
 export const CMS_LABEL_PREFIX = 'cms/';
 export const SUBMISSION_STATUS = 'pending_review';
+/** The label that puts a pull request under In review in the CMS. */
+export const CMS_STATUS_LABEL = `${CMS_LABEL_PREFIX}${SUBMISSION_STATUS}`;
+
+// GitHub refuses pull request titles over 256 characters.
+const PR_TITLE_MAX = 250;
+// Longest field value shown in the pull request body's table.
+const SUMMARY_VALUE_MAX = 300;
+
+// Pull request titles this service writes, `<Label> submission: <title>`.
+const SUBMISSION_TITLE_RE = new RegExp(`^(${CONTENT_KINDS.map((kind) => SPECS[kind].label).join('|')}) submission: `);
 
 /**
- * @param {Kind} kind
+ * The title of a submission's pull request, `<Label> submission: <title>`.
+ * isSubmissionTitle() recognises it.
+ * @param {ContentKind} kind
+ * @param {string | undefined} title the entry's title
+ * @returns {string}
+ */
+export const pullRequestTitle = (kind, title) => truncate(`${SPECS[kind].label} submission: ${title}`, PR_TITLE_MAX);
+
+/**
+ * Was a pull request with this title opened by this service?
+ * @param {unknown} title
+ * @returns {boolean}
+ */
+export const isSubmissionTitle = (title) => typeof title === 'string' && SUBMISSION_TITLE_RE.test(title);
+
+/**
+ * @param {ContentKind} kind
  * @param {string} slug
  */
 export function workflowBranch(kind, slug) {
@@ -25,18 +51,20 @@ export function workflowBranch(kind, slug) {
 }
 
 /**
- * @param {Kind} kind
+ * @param {ContentKind} kind
  * @returns {string[]}
  */
 export function pullRequestLabels(kind) {
-  return [`${CMS_LABEL_PREFIX}${SUBMISSION_STATUS}`, 'submission', kind];
+  return [CMS_STATUS_LABEL, 'submission', kind];
 }
 
-// Submitter text goes into the pull request as an inline code span, so GitHub
-// renders it literally: no @mentions, no issue references or closing
-// keywords, no masked links. The fence is one backtick longer than any run in
-// the text, and pipes are escaped for the table cell.
-/** @param {unknown} value */
+/**
+ * Submitter text as an inline code span, so GitHub renders it literally: no
+ * @mentions, no issue references or closing keywords, no masked links. The
+ * fence is one backtick longer than any run in the text, and pipes are
+ * escaped for the table cell.
+ * @param {unknown} value
+ */
 function codeSpan(value) {
   const text = String(value).replace(/\s+/g, ' ').trim();
   if (!text) return '';
@@ -68,14 +96,13 @@ export function summaryRows(data) {
       : isPlainObject(value)
         ? Object.entries(value).map(([k, v]) => `${k}=${v}`).join(', ')
         : String(value);
-    const shown = text.length > 300 ? `${text.slice(0, 299).replace(/[\uD800-\uDBFF]$/, '')}…` : text;
-    rows.push([key, codeSpan(shown)]);
+    rows.push([key, codeSpan(truncate(text, SUMMARY_VALUE_MAX))]);
   }
   return rows;
 }
 
 /**
- * @param {Kind} kind
+ * @param {ContentKind} kind
  * @param {SubmissionData} data
  * @param {{ path: string, hasContact: boolean, notes?: string[] }} context
  * @returns {string}

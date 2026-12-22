@@ -8,7 +8,7 @@
 // safety net for inbound links rather than load-bearing for our own nav.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeHref } from '../../src/utils/href.ts';
+import { decodeFragment, normalizeHref } from '../../src/utils/href.ts';
 
 test('should add the trailing slash that directory-format pages publish', () => {
   for (const [input, expected] of [
@@ -65,4 +65,11 @@ test('should pass through empty and relative hrefs unchanged', () => {
   // Relative hrefs are not used by the content schemas; if one appears, leaving
   // it alone is safer than guessing what it is relative to.
   assert.equal(normalizeHref('about'), 'about');
+});
+
+test('decodes a URL fragment, and gives null for a malformed one', () => {
+  assert.equal(decodeFragment('caf%C3%A9'), 'café');
+  assert.equal(decodeFragment('plain-id'), 'plain-id');
+  assert.equal(decodeFragment(''), '');
+  assert.equal(decodeFragment('%E0%A4%A'), null);
 });

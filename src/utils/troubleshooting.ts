@@ -8,6 +8,8 @@
  * other by id.
  */
 
+import { decodeFragment } from './href.ts';
+
 export interface FlowLink {
   label: string;
   href: string;
@@ -63,12 +65,7 @@ export const stepAnchor = (flowId: string, stepId: string): string => `${flowId}
  * "that flow, from its first question". `hash` may have the leading `#` or not.
  */
 export function parseAnchor(hash: string): { flowId: string; stepId: string | null } | null {
-  let anchor = hash.startsWith('#') ? hash.slice(1) : hash;
-  try {
-    anchor = decodeURIComponent(anchor);
-  } catch {
-    return null;
-  }
+  const anchor = decodeFragment(hash.startsWith('#') ? hash.slice(1) : hash);
   if (!anchor) return null;
   const at = anchor.indexOf(SEPARATOR);
   if (at === -1) return { flowId: anchor, stepId: null };

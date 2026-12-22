@@ -15,21 +15,25 @@ function fakeCard(dataset) {
     addEventListener: (_type, listener) => (button.click = listener),
     closest: () => ({ querySelector: () => status }),
   };
-  return { button, status, root: { querySelectorAll: () => [button] } };
+  return { button, status, document: { querySelectorAll: () => [button] } };
 }
 
+/** A window with `clipboard`, whose timers go into `timers`. */
+const fakeWindow = (document, clipboard, timers = []) => ({ document, navigator: { clipboard }, setTimeout: (callback) => timers.push(callback) });
+
 test('should leave the buttons hidden where the browser cannot copy', () => {
-  const { button, root } = fakeCard({ copy: 'AQ==' });
-  assert.equal(setUpCopyButtons({ root, clipboard: {} }), 0);
+  const { button, document } = fakeCard({ copy: 'AQ==' });
+  assert.equal(setUpCopyButtons({ win: fakeWindow(document, {}) }), 0);
+  assert.equal(setUpCopyButtons({ win: fakeWindow(document, undefined) }), 0);
   assert.equal(button.hidden, true);
 });
 
 test('should copy the value, say so, then put the label back', async () => {
-  const { button, status, root } = fakeCard({ copy: 'AQ==', copiedLabel: 'Copied' });
+  const { button, status, document } = fakeCard({ copy: 'AQ==', copiedLabel: 'Copied' });
   const copied = [];
   const timers = [];
   const clipboard = { writeText: async (text) => void copied.push(text) };
-  assert.equal(setUpCopyButtons({ root, clipboard, setTimeout: (callback) => timers.push(callback) }), 1);
+  assert.equal(setUpCopyButtons({ win: fakeWindow(document, clipboard, timers) }), 1);
   assert.equal(button.hidden, false);
 
   await button.click();
@@ -43,13 +47,13 @@ test('should copy the value, say so, then put the label back', async () => {
 });
 
 test('should say when the browser refuses to copy', async () => {
-  const { button, status, root } = fakeCard({ copy: 'AQ==', copiedLabel: 'Copied', copyFailedLabel: 'Could not copy' });
+  const { button, status, document } = fakeCard({ copy: 'AQ==', copiedLabel: 'Copied', copyFailedLabel: 'Could not copy' });
   const clipboard = {
     writeText: async () => {
       throw new Error('denied');
     },
   };
-  setUpCopyButtons({ root, clipboard, setTimeout: () => {} });
+  setUpCopyButtons({ win: fakeWindow(document, clipboard) });
   await button.click();
   assert.equal(button.textContent, 'Could not copy');
   assert.equal(status.textContent, 'Could not copy');
