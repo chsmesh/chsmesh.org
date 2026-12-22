@@ -263,15 +263,17 @@ module, and put it in the folder for that answer:
 | --- | --- | --- |
 | `src/client/` | Code that ships to the browser: modules an Astro `<script>` block imports, and their browser-only helpers. The submission form's modules sit together in `src/client/form/`. | `src/utils/` |
 | `src/build/` | Code that runs only while the site is built and never ships: the rehype plugins (`astro.config.mjs` loads `rehypePlugins.ts`), and the renderers for share images, app icons and QR codes (Satori, resvg, qrcode-generator). | `src/utils/` |
+| `src/integrations/` | Astro integrations, the build hooks `astro.config.mjs` registers (`offline.ts` writes the service worker and its file list). Build-only, like `src/build/`. | `src/utils/`, `src/build/` |
 | `src/utils/` | Everything shared: the content and data helpers that pages and components call while rendering, and any module that more than one runtime imports. | `src/utils/` only |
 
-Neither `src/client/` nor `src/build/` imports the other, and `src/utils/`
+Neither `src/client/` nor `src/build/` imports the other, `src/client/` does
+not import `src/integrations/` or the reverse, and `src/utils/`
 imports nothing outside itself (save the one service file described under
 "Code shared with the services"), so a build-only dependency cannot reach the
 browser bundle by way of a shared helper. A schema building block a
 `src/utils/` module needs, such as the CTA variants, lives in `src/utils/`
 and `src/content.config.ts` imports it, not the other way round. An Astro `<script>` block is browser code, so it
-may not import `src/build/` either; `test/site/module-layout.test.mjs` checks
+may not import `src/build/` or `src/integrations/` either; `test/site/module-layout.test.mjs` checks
 all of this. Astro components stay in `src/components/`, and
 `src/integrations/` keeps its name because Astro calls these hooks
 integrations.
