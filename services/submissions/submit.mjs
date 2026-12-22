@@ -160,7 +160,7 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
         log.warn(`Refused ${kind} submission: ${MAX_OPEN_SUBMISSIONS} submissions are already waiting for review`);
         return refundAllAndSend(503, { ok: false, error: 'our review queue is full right now, please try again in a few days' });
       }
-      pr = await github.openPullRequest(kind, data, { title, notes, discordConfigured: discord.configured });
+      pr = await github.openPullRequest(kind, data, { title, notes });
     } catch (error) {
       // Logged for the operator; the visitor gets a generic 502.
       log.error(`Submission failed (${kind}): ${errorMessage(error)}`);

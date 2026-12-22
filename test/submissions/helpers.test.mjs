@@ -199,7 +199,7 @@ test('resource and meetup bodies fall back to the description', () => {
 
 test('pull request body never includes the submitter email', () => {
   for (const kind of CONTENT_KINDS) {
-    const body = pullRequestBody(kind, { title: 'T', name: 'N', submitterEmail: 'secret@example.com', content: 'private draft' }, { path: 'x', discordConfigured: true });
+    const body = pullRequestBody(kind, { title: 'T', name: 'N', submitterEmail: 'secret@example.com', content: 'private draft' }, { path: 'x' });
     assert.ok(!body.includes('secret@example.com'), `${kind} body leaked the email`);
     assert.ok(!body.includes('private draft'), `${kind} body dumped the content field`);
   }
@@ -283,10 +283,10 @@ test('validate zones meetup dates, rewrites other offsets, and surfaces DST note
   assert.equal(edge.notes.length, 1);
   assert.match(edge.notes[0], /^date: /);
 
-  const body = pullRequestBody('meetup', edge.data, { path: 'x', discordConfigured: true, notes: edge.notes });
+  const body = pullRequestBody('meetup', edge.data, { path: 'x', notes: edge.notes });
   assert.match(body, /### Needs a look\n\n- date: 2026-03-08T02:30 does not exist/);
   assert.match(body, /Charleston time.*America\/New_York time/);
-  assert.ok(!pullRequestBody('meetup', plain.data, { path: 'x', discordConfigured: true }).includes('Needs a look'));
+  assert.ok(!pullRequestBody('meetup', plain.data, { path: 'x' }).includes('Needs a look'));
 });
 
 test('submission branches and labels are ones the CMS workflow recognises', () => {
@@ -338,11 +338,10 @@ test('every content kind requires a title and a submitter email, which submit.mj
 });
 
 test('the pull request body does not claim the Discord notice arrived', () => {
-  const sent = pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: true });
-  assert.ok(sent.includes("Submitter contact details go to the moderators' channel and are deliberately not recorded here; if no Discord notice arrived, check the service logs."));
-  assert.doesNotMatch(sent, /were posted/);
-  const unsent = pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: false });
-  assert.ok(unsent.includes('Submitter contact details were not forwarded (no DISCORD_WEBHOOK_URL configured); check the service logs.'));
+  // One line, true whether or not a webhook is set or the notice got through.
+  const body = pullRequestBody('guide', { title: 'T' }, { path: 'p' });
+  assert.ok(body.includes("Submitter contact details are deliberately not recorded here. They go to the moderators' Discord channel, or to the service logs when no Discord notice could be sent."));
+  assert.doesNotMatch(body, /were posted|arrived/);
 });
 
 test('validate accepts the payload the host form sends and rejects bad ones', () => {
@@ -564,12 +563,12 @@ test('build files reference their photos the way the builds collection and the C
 
 test('build pull requests summarise the photos and ask for a privacy review', () => {
   const { data } = validate('build', buildPayload());
-  const body = pullRequestBody('build', data, { path: 'src/content/builds/solar-relay.md', discordConfigured: true });
+  const body = pullRequestBody('build', data, { path: 'src/content/builds/solar-relay.md' });
   assert.match(body, /\| photos \| 2 \(jpeg 1200x1600, \d+ kB; png 800x600, \d+ kB\), metadata stripped \|/);
   assert.match(body, /\| hardware \| `Heltec V3, 6W solar panel` \|/);
   assert.match(body, /No photo gives away a private address/);
   assert.ok(!body.includes('jordan@example.com'));
-  assert.ok(!pullRequestBody('guide', { title: 'T' }, { path: 'p', discordConfigured: true }).includes('private address'));
+  assert.ok(!pullRequestBody('guide', { title: 'T' }, { path: 'p' }).includes('private address'));
   assert.deepEqual(pullRequestLabels('build'), ['cms/pending_review', 'submission', 'build']);
 });
 

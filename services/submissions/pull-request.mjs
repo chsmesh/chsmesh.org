@@ -2,7 +2,6 @@
 // labels the CMS Workflow view recognises, and the body a moderator reviews.
 // Pure, no I/O.
 
-import { SITE_TIME_ZONE } from './time-zone.mjs';
 import { CONTENT_KINDS, SPECS } from './specs.mjs';
 import { formatBytes, isPlainObject, truncate } from './util.mjs';
 import { isPhoto } from './validate.mjs';
@@ -103,15 +102,15 @@ export function summaryRows(data) {
 }
 
 /**
- * The pull request body. `discordConfigured` says whether a Discord webhook
- * is set; the notice is sent after the pull request opens and may still
- * fail, so the body does not claim it arrived.
+ * The pull request body. The Discord notice is sent after the pull request
+ * opens and may fail or not be configured, so the body does not claim it
+ * arrived.
  * @param {ContentKind} kind
  * @param {SubmissionData} data
- * @param {{ path: string, discordConfigured: boolean, notes?: string[] }} context
+ * @param {{ path: string, notes?: string[] }} context
  * @returns {string}
  */
-export function pullRequestBody(kind, data, { path, discordConfigured, notes = [] }) {
+export function pullRequestBody(kind, data, { path, notes = [] }) {
   const rows = summaryRows(data)
     .map(([key, value]) => `| ${key} | ${value} |`)
     .join('\n');
@@ -132,22 +131,10 @@ export function pullRequestBody(kind, data, { path, discordConfigured, notes = [
     '- [ ] Content is accurate, appropriate, and not a duplicate',
     '- [ ] Links resolve and point where they claim to',
     '- [ ] The body has no raw HTML beyond plain formatting',
-    ...(kind === 'meetup'
-      ? [`- [ ] Date and time are right. The form asks for Charleston time; the service stored it as ${SITE_TIME_ZONE} time with that date's UTC offset`]
-      : []),
-    ...(kind === 'build'
-      ? [
-          "- [ ] Photos are the submitter's own and show the build",
-          '- [ ] No photo gives away a private address: house numbers, street signs, licence plates, a recognisable view of a home',
-          '- [ ] Nobody identifiable appears who has not plainly agreed to',
-          '- [ ] The area, if given, is a neighborhood and not an address',
-        ]
-      : []),
+    ...(SPECS[kind].reviewChecklist ?? []).map((item) => `- [ ] ${item}`),
     '- [ ] `npm run check` passes on this branch (CI runs it)',
     '',
-    discordConfigured
-      ? "Submitter contact details go to the moderators' channel and are deliberately not recorded here; if no Discord notice arrived, check the service logs."
-      : 'Submitter contact details were not forwarded (no DISCORD_WEBHOOK_URL configured); check the service logs.',
+    "Submitter contact details are deliberately not recorded here. They go to the moderators' Discord channel, or to the service logs when no Discord notice could be sent.",
     '',
     '🤖 Opened automatically by the chsmesh.org submissions service.',
   ].join('\n');

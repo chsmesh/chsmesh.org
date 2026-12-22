@@ -148,6 +148,10 @@ test('settings come from the environment with the documented defaults', () => {
   assert.deepEqual(readConfig({ PORT: '', GITHUB_REPO: ' ', GITHUB_BASE_BRANCH: '', GITHUB_OAUTH_SCOPE: '' }), readConfig({}));
 
   assert.equal(configWarnings(readConfig({})).length, 3);
+  // Each says which kinds it stops: a host offer needs only the webhook.
+  assert.deepEqual(configWarnings(readConfig({ ...CONFIG, GITHUB_TOKEN: '' })), [
+    'GITHUB_TOKEN is unset; guide, meetup, resource, build submissions will be rejected with 503.',
+  ]);
   assert.deepEqual(configWarnings(readConfig({ ...CONFIG, TURNSTILE_SECRET: 's' })), []);
 });
 

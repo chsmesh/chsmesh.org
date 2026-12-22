@@ -290,24 +290,26 @@ function sanitizeWebp(buf) {
     const end = pos + 8 + length;
     if (end > declaredEnd) fail('is not a complete WebP');
     const data = buf.subarray(pos + 8, end);
-    // Chunks are padded to an even length.
-    const padded = Buffer.concat([buf.subarray(pos, end), Buffer.alloc(length % 2)]);
+    // A copy of the chunk, padded to an even length: made only for the
+    // chunks that are kept.
+    const copy = () => Buffer.concat([buf.subarray(pos, end), Buffer.alloc(length % 2)]);
     if (type === 'VP8X') {
       if (length < 10) fail('is not a complete WebP');
       if (data.readUInt8(0) & 0x02) fail('is animated; send a still photo');
-      padded[8] = padded.readUInt8(8) & ~0x0c; // clear the "has EXIF" and "has XMP" flags
+      const vp8x = copy();
+      vp8x[8] = vp8x.readUInt8(8) & ~0x0c; // clear the "has EXIF" and "has XMP" flags
       canvasWidth = 1 + data.readUIntLE(4, 3);
       canvasHeight = 1 + data.readUIntLE(7, 3);
       hasCanvas = true;
-      out.push(padded);
+      out.push(vp8x);
     } else if (type === 'VP8 ' || type === 'VP8L') {
       // One bitstream per still image.
       if (hasData) fail('is not a complete WebP');
       [frameWidth, frameHeight] = type === 'VP8 ' ? vp8Size(data) : vp8lSize(data);
       hasData = true;
-      out.push(padded);
+      out.push(copy());
     } else if (type === 'ALPH' || type === 'ICCP') {
-      out.push(padded);
+      out.push(copy());
     }
     // EXIF, XMP and unknown chunks are dropped.
     pos = end + (length % 2);

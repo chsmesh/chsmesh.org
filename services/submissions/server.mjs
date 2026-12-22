@@ -31,6 +31,7 @@ import { createGitHubClient } from './github.mjs';
 import { createDiscordNotifier } from './discord.mjs';
 import { createTurnstileVerifier } from './turnstile.mjs';
 import { createSubmitHandler } from './submit.mjs';
+import { CONTENT_KINDS } from './specs.mjs';
 import { CALLBACK_JS, createOAuthHandlers } from './oauth.mjs';
 import { errorStack } from './util.mjs';
 
@@ -68,7 +69,7 @@ export function readConfig(source = process.env) {
 export function configWarnings(config) {
   const warnings = [];
   if (!config.siteOrigin) warnings.push('SITE_ORIGIN is unset; cross-origin submissions will not be rejected and OAuth is disabled.');
-  if (!config.githubToken) warnings.push('GITHUB_TOKEN is unset; submissions will be rejected with 503.');
+  if (!config.githubToken) warnings.push(`GITHUB_TOKEN is unset; ${CONTENT_KINDS.join(', ')} submissions will be rejected with 503.`);
   if (!config.discordWebhookUrl) warnings.push('DISCORD_WEBHOOK_URL is unset; relay host offers will be rejected with 503.');
   return warnings;
 }
