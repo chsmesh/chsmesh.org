@@ -7,7 +7,7 @@ import { getCtaClass } from '../utils/cta.ts';
 import { resolveSiteLink } from '../utils/siteLinks.ts';
 import CtaLink from '../components/CtaLink.astro';
 import SiteLink from '../components/SiteLink.astro';
-import { parseAnchor, stepAnchor, validateFlows } from '../utils/troubleshooting.ts';
+import { stepAnchor, validateFlows } from '../utils/troubleshooting.ts';
 
 const page = await getGlobal('troubleshooting');
 const site = await getGlobal('site');
