@@ -27,6 +27,18 @@ test('the rate limiter refuses a key at its limit, expires hits, and stays bound
   assert.ok(limiter.size <= 3);
 });
 
+test('a full limiter drops the least recently used key, not an active one', () => {
+  const limiter = createRateLimiter({ windowMs: 1000, max: 2, maxKeys: 2, now: () => 0 });
+  limiter.take('active');
+  limiter.take('idle');
+  // `active` was first in, but used since: `idle` is the one to go.
+  limiter.take('active');
+  limiter.take('new');
+  assert.equal(limiter.size, 2);
+  assert.equal(limiter.take('active'), null, 'the active key keeps its count and stays limited');
+  assert.equal(typeof limiter.take('idle'), 'function', 'the idle key was dropped and starts afresh');
+});
+
 test('sweep drops keys whose hits have all expired', () => {
   let t = 0;
   const limiter = createRateLimiter({ windowMs: 1000, max: 2, now: () => t });
