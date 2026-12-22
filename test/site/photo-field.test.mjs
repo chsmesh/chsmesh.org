@@ -17,7 +17,7 @@ const file = (name, { width = 4000, height = 3000, bytes = 200_000, broken = fal
  * by the quality asked for, so a test can make a photo too large. Decoding
  * waits for `held`, when given, so a test can act while photos are prepared.
  */
-function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap', held = null } = {}) {
+function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap', held = Promise.resolve() } = {}) {
   const document = new FakeDocument();
   const canvases = [];
   const createElement = document.createElement.bind(document);
@@ -56,7 +56,7 @@ function picker(t, { name = 'photos', max, required = false, decoder = 'bitmap',
       decoder === 'bitmap'
         ? async (source, options) => {
             // A slow phone: decoding waits until the test lets it finish.
-            if (held) await held;
+            await held;
             if (source.broken) throw new Error('not an image');
             assert.deepEqual(options, { imageOrientation: 'from-image' }, 'the photo is turned upright');
             return { file: source, width: source.width, height: source.height, close: () => closed.push(source.name) };
