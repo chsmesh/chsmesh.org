@@ -1,9 +1,9 @@
 // Lets a unit test import the site's TypeScript utilities that read content
 // collections. Importing this file registers two module hooks:
 //
-//   - `astro:content`, which only exists inside an Astro build, resolves to a
-//     stand-in whose getEntry() and getCollection() serve what the test put
-//     there with setContent();
+//   - `astro:content`, which only exists inside an Astro build, resolves to
+//     astro-content-stub.mjs, whose getEntry() and getCollection() serve what
+//     the test put there with setContent();
 //   - an import without a file extension from a .ts file (`./meetups`), which
 //     Vite resolves but Node does not, is retried with `.ts`.
 //
@@ -12,20 +12,9 @@
 // loaded with `await import(...)` after this one.
 import { registerHooks } from 'node:module';
 
-const CONTENT_URL = 'chsmesh-test:astro-content';
+const CONTENT_URL = new URL('./astro-content-stub.mjs', import.meta.url).href;
 const STORE = Symbol.for('chsmesh.test.astro-content');
 globalThis[STORE] ??= new Map();
-
-const CONTENT_SOURCE = `
-const collections = globalThis[Symbol.for('chsmesh.test.astro-content')];
-const entries = (collection) => Object.entries(collections.get(collection) ?? {}).map(([id, data]) => ({ id, collection, data }));
-export async function getCollection(collection, filter) {
-  return filter ? entries(collection).filter(filter) : entries(collection);
-}
-export async function getEntry(collection, id) {
-  return entries(collection).find((entry) => entry.id === id);
-}
-`;
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -37,10 +26,6 @@ registerHooks({
       if (error.code !== 'ERR_MODULE_NOT_FOUND' || !fromTypeScript) throw error;
       return nextResolve(`${specifier}.ts`, context);
     }
-  },
-  load(url, context, nextLoad) {
-    if (url === CONTENT_URL) return { format: 'module', source: CONTENT_SOURCE, shortCircuit: true };
-    return nextLoad(url, context);
   },
 });
 

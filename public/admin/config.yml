@@ -520,6 +520,7 @@ collections:
                 fields:
                   - { name: label, label: Label, widget: string }
                   - { name: href, label: Href, widget: string }
+                  - { name: external, label: Opens in new tab, widget: boolean, required: false }
           - name: meetupsSection
             label: Meetups section
             widget: object
