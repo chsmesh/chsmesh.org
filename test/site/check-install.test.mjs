@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { installProblems, readJson, staleInstall } from '../../scripts/check-install.mjs';
+import { installProblems, readJson, lockfileMismatches } from '../../scripts/check-install.mjs';
 
 const locked = {
   packages: {
@@ -31,30 +31,30 @@ const installed = (changes = {}) => {
 
 test('should accept an install that matches the lockfile', () => {
   // The optional package for another platform is not installed, and that is fine.
-  assert.deepEqual(staleInstall(locked, installed()), []);
+  assert.deepEqual(lockfileMismatches(locked, installed()), []);
 });
 
 test('should name a package installed at another version', () => {
-  assert.deepEqual(staleInstall(locked, installed({ 'node_modules/astro': '6.1.0' })), [
+  assert.deepEqual(lockfileMismatches(locked, installed({ 'node_modules/astro': '6.1.0' })), [
     'astro: installed 6.1.0, the lockfile has 7.4.13',
   ]);
-  assert.deepEqual(staleInstall(locked, installed({ 'node_modules/unified': '10.1.2' })), [
+  assert.deepEqual(lockfileMismatches(locked, installed({ 'node_modules/unified': '10.1.2' })), [
     'unified: installed 10.1.2, the lockfile has 11.0.5',
   ]);
-  assert.deepEqual(staleInstall(locked, installed({ 'node_modules/astro/node_modules/vite': '6.0.0' })), [
+  assert.deepEqual(lockfileMismatches(locked, installed({ 'node_modules/astro/node_modules/vite': '6.0.0' })), [
     'vite: installed 6.0.0, the lockfile has 7.1.0',
   ]);
 });
 
 test('should name a direct dependency that is not installed', () => {
-  assert.deepEqual(staleInstall(locked, installed({ 'node_modules/typescript': null })), [
+  assert.deepEqual(lockfileMismatches(locked, installed({ 'node_modules/typescript': null })), [
     'typescript: not installed, the lockfile has 6.0.3',
   ]);
 });
 
 test('should report a missing node_modules, and stay quiet without a lockfile', () => {
-  assert.equal(staleInstall(locked, null).length, 1);
-  assert.deepEqual(staleInstall(null, null), []);
+  assert.equal(lockfileMismatches(locked, null).length, 1);
+  assert.deepEqual(lockfileMismatches(null, null), []);
 });
 
 test('should fail on a malformed lockfile instead of passing it', (t) => {
