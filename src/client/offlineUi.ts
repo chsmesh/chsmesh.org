@@ -43,7 +43,7 @@ export const pageKey = (pathname: string): string => (pathname.endsWith('/') ? p
  * worker still keeps a copy of a live-only page a visitor has opened, but it
  * does not get the "available offline" badge.
  */
-export const readableOffline = (pathname: string): boolean => !LIVE_ONLY_PAGES.some((prefix) => pageKey(pathname).startsWith(prefix));
+export const isReadableOffline = (pathname: string): boolean => !LIVE_ONLY_PAGES.some((prefix) => pageKey(pathname).startsWith(prefix));
 
 /**
  * The site was slow or failing and the worker answered from the cache. Offline
@@ -61,7 +61,7 @@ function showFallback(fallback: ServedFallback | null, win: Window) {
 async function updateIndicator(win: Window) {
   try {
     const { pathname } = win.location;
-    if (!readableOffline(pathname)) return;
+    if (!isReadableOffline(pathname)) return;
     // A saved copy only opens offline if a worker is there to serve it.
     const registration = await win.navigator.serviceWorker.getRegistration();
     const saved = registration?.active && (await win.caches.match(pageKey(pathname)));

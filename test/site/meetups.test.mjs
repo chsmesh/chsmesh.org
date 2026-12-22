@@ -19,7 +19,7 @@ import {
   parseMeetupDate,
   splitMeetupsByTime,
 } from '../../src/utils/meetupDates.ts';
-import { meetupHasEnded, nextMeetupEnd } from '../../src/client/meetupStatus.ts';
+import { meetupHasEnded, msUntilNextMeetupEnd } from '../../src/client/meetupStatus.ts';
 
 const iso = (value) => parseMeetupDate(value)?.toISOString() ?? null;
 const meetup = (date, endDate) => ({ date: parseMeetupDate(date), ...(endDate ? { endDate: parseMeetupDate(endDate) } : {}) });
@@ -166,9 +166,9 @@ test('should decide in the browser what the build would', () => {
 
 test('should wait for the next meetup on the page to end', () => {
   const now = Date.parse('2026-05-15T22:00:00Z');
-  assert.equal(nextMeetupEnd(['2026-05-10T00:00:00Z', '2026-05-16T01:00:00Z', '2026-05-15T23:00:00Z', undefined, 'soon'], now), 60 * 60 * 1000);
-  assert.equal(nextMeetupEnd(['2026-05-10T00:00:00Z'], now), null);
-  assert.equal(nextMeetupEnd([], now), null);
+  assert.equal(msUntilNextMeetupEnd(['2026-05-10T00:00:00Z', '2026-05-16T01:00:00Z', '2026-05-15T23:00:00Z', undefined, 'soon'], now), 60 * 60 * 1000);
+  assert.equal(msUntilNextMeetupEnd(['2026-05-10T00:00:00Z'], now), null);
+  assert.equal(msUntilNextMeetupEnd([], now), null);
 });
 
 test('should list upcoming meetups soonest first and past ones most recent first', () => {
