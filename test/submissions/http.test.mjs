@@ -144,6 +144,8 @@ test('settings come from the environment with the documented defaults', () => {
   const config = readConfig({ PORT: ' 8080 ', SITE_ORIGIN: ' https://example.test/ ', GITHUB_TOKEN: 't' });
   assert.equal(config.port, 8080);
   assert.equal(config.siteOrigin, 'https://example.test', 'a trailing slash would never equal an Origin header');
+  // A blank variable (`PORT=${PORT}` with nothing set) is unset, not port 0.
+  assert.deepEqual(readConfig({ PORT: '', GITHUB_REPO: ' ', GITHUB_BASE_BRANCH: '', GITHUB_OAUTH_SCOPE: '' }), readConfig({}));
 
   assert.equal(configWarnings(readConfig({})).length, 3);
   assert.deepEqual(configWarnings(readConfig({ ...CONFIG, TURNSTILE_SECRET: 's' })), []);
