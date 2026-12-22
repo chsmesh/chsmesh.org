@@ -104,6 +104,8 @@ const asBytes = (v) => (Buffer.isBuffer(v) ? v : undefined);
 // ---------------------------------------------------------------------------
 // Constants
 
+export const MAX_HOPS = 7; // the most hops a Meshtastic packet can travel
+
 export const PORTNUM = Object.freeze({
   TEXT_MESSAGE_APP: 1,
   POSITION_APP: 3,
@@ -127,8 +129,10 @@ const ROLES = Object.freeze([
  */
 export const roleName = (n) => ROLES[n] ?? `ROLE_${n}`;
 
-/** The public default channel key ("AQ==" expanded), used by LongFast. */
-export const DEFAULT_KEY = Buffer.from('d4f1bb3a20290759f0bcffabcf4e6901', 'hex');
+// The public default channel key ("AQ==" expanded), used by LongFast. Not
+// exported: a Buffer's bytes can be changed in place, so no other module
+// gets a reference that could alter decryption for the whole process.
+const DEFAULT_KEY = Buffer.from('d4f1bb3a20290759f0bcffabcf4e6901', 'hex');
 
 /**
  * @param {number} num
@@ -312,7 +316,7 @@ export function decodeMapReport(buf) {
  * Returns the decoded Data, or null when the key does not fit: a wrong key
  * yields bytes that fail to parse or carry no plausible port number.
  * @param {Pick<MeshPacket, 'id' | 'from' | 'encrypted'> | null | undefined} packet
- * @param {Buffer} [key]
+ * @param {Buffer} [key] the channel key; the public default (LongFast) when left out
  * @returns {MeshData | null}
  */
 export function decryptPacket(packet, key = DEFAULT_KEY) {

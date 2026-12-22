@@ -81,7 +81,8 @@ export function readConfig(source = process.env, log = globalThis.console) {
   function envInt(name, fallback, max = Number.MAX_SAFE_INTEGER) {
     const raw = env(name);
     if (!raw) return fallback;
-    if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= max) return Number(raw);
+    const n = Number(raw);
+    if (/^\d+$/.test(raw) && n >= 1 && n <= max) return n;
     log.warn(`${name}: ignoring "${raw}", not a positive whole number${max < Number.MAX_SAFE_INTEGER ? ` up to ${max}` : ''}; using ${fallback}.`);
     return fallback;
   }
@@ -149,21 +150,24 @@ export function readConfig(source = process.env, log = globalThis.console) {
  * @returns {unknown[]}
  */
 function readSiteList(file, key, consequence, log) {
+  /** @type {unknown} */
+  let raw;
   try {
-    /** @type {Record<string, unknown> | null} */
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const list = raw?.[key];
-    return Array.isArray(list) ? list : [];
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (err) {
     log.warn(`${path.basename(file)} could not be read (${errorMessage(err)}); ${consequence}.`);
     return [];
   }
+  const list = raw && typeof raw === 'object' && !Array.isArray(raw) ? /** @type {Record<string, unknown>} */ (raw)[key] : undefined;
+  if (Array.isArray(list)) return list;
+  log.warn(`${path.basename(file)} has no "${key}" list; ${consequence}.`);
+  return [];
 }
 
 /**
- * The listed infrastructure sites from infrastructure.json, raw: the store
- * checks them (locations.mjs cleanInfrastructure). Missing or unreadable
- * means none.
+ * The listed infrastructure sites from infrastructure.json (or `file`), raw:
+ * the store checks them (locations.mjs cleanInfrastructure). Missing,
+ * unreadable or without a `sites` list means none, with a warning.
  * @param {Pick<Console, 'warn'>} [log]
  * @param {string} [file]
  * @returns {unknown[]}
@@ -173,14 +177,16 @@ export function loadInfrastructure(log = globalThis.console, file = path.join(he
 }
 
 /**
- * Owner-opted-in approximate locations from site-locations.json, raw: the
- * store checks and rounds them (locations.mjs cleanLocations). Missing or
- * unreadable means none.
+ * Owner-opted-in approximate locations from site-locations.json (or `file`),
+ * raw: the store checks and rounds them (locations.mjs cleanLocations).
+ * Missing, unreadable or without a `locations` list means none, with a
+ * warning.
  * @param {Pick<Console, 'warn'>} [log]
+ * @param {string} [file]
  * @returns {unknown[]}
  */
-export function loadLocations(log = globalThis.console) {
-  return readSiteList(path.join(here, 'site-locations.json'), 'locations', 'no approximate site locations will be shown', log);
+export function loadLocations(log = globalThis.console, file = path.join(here, 'site-locations.json')) {
+  return readSiteList(file, 'locations', 'no approximate site locations will be shown', log);
 }
 
 /**
@@ -209,8 +215,13 @@ function send(res, status, body, headers = {}) {
 /**
  * Persistence: a single JSON file, written atomically. A missing or
  * unwritable data directory only costs history across restarts. The periodic
- * save writes without blocking the event loop; only the save on shutdown is
- * synchronous. A file that cannot be read or written is a warning about the
+ * save (saveState) writes without blocking the event loop, one write at a
+ * time: a call while a write is running starts no second one and returns
+ * that write's promise. The save on shutdown (saveStateSync) is synchronous,
+ * and a periodic save still writing its temporary file when it runs skips
+ * its rename, so it does not replace the newer shutdown state with older
+ * state. (A rename already handed to the file system by then can still land
+ * after it; that window is the rename call itself.) A file that cannot be read or written is a warning about the
  * file; an error from the store while serialising or restoring is a bug, and
  * is logged as an error with its stack.
  * @param {Pick<Store, 'load' | 'serialize'>} store
@@ -254,31 +265,42 @@ export function createPersistence(store, stateFile, log = globalThis.console) {
   }
 
   let saveWarned = false;
-  let saving = false;
+  /** @type {Promise<void> | null} the periodic write in flight */
+  let pending = null;
+  let syncSaves = 0; // saveStateSync() calls so far: a write started before the latest one is stale
   /** @param {unknown} err */
   function saveFailed(err) {
     if (!saveWarned) log.warn(`Could not save state to ${stateFile}: ${errorMessage(err)} (history will not survive a restart)`);
     saveWarned = true;
   }
-  async function saveState() {
-    if (saving) return; // the previous write is still running; the next round saves again
+  async function write() {
+    const startedAfter = syncSaves;
     const json = stateJson();
     if (json === null) return;
-    saving = true;
+    const tmp = `${stateFile}.tmp`;
     try {
-      const tmp = `${stateFile}.tmp`;
       await fs.promises.writeFile(tmp, json);
+      if (syncSaves !== startedAfter) {
+        await fs.promises.rm(tmp, { force: true });
+        return;
+      }
       await fs.promises.rename(tmp, stateFile);
       saveWarned = false;
     } catch (err) {
       saveFailed(err);
-    } finally {
-      saving = false;
     }
   }
+  /** @returns {Promise<void>} */
+  function saveState() {
+    pending ??= write().finally(() => {
+      pending = null;
+    });
+    return pending;
+  }
   // On shutdown. Its own temporary file, so it cannot collide with a periodic
-  // save that is still being written.
+  // save that is still being written, and counted, so that one skips its rename.
   function saveStateSync() {
+    syncSaves++;
     const json = stateJson();
     if (json === null) return;
     try {
