@@ -9,7 +9,8 @@
 // sender meant it. A node with no role field is a CLIENT (role 0), and one
 // with no hardware model is UNSET (0, which hardwareName reports as null).
 // Where 0 would be a false reading the decoder gives null instead: a
-// position at 0,0, and any telemetry metric not sent (so a LocalStats value
+// latitude or longitude of exactly 0 (each axis on its own; the store then
+// drops the position), and any telemetry metric not sent (so a LocalStats value
 // of exactly 0, which proto3 does not send, also reads as null). The MeshPacket fields a
 // gateway adds on receipt (rxTime, rxSnr, rxRssi, relayNode) are undefined
 // when absent, as the MeshPacket type says.
@@ -212,7 +213,10 @@ function decodeMeshPacket(buf) {
   return packet;
 }
 
-/** @param {Buffer} buf */
+/**
+ * Throws on malformed input (see readFields).
+ * @param {Buffer} buf
+ */
 export function decodeServiceEnvelope(buf) {
   const f = readFields(buf);
   const packet = asBytes(last(f, 1));
@@ -223,7 +227,10 @@ export function decodeServiceEnvelope(buf) {
   };
 }
 
-/** @param {Buffer} buf */
+/**
+ * Throws on malformed input (see readFields).
+ * @param {Buffer} buf
+ */
 export function decodeUser(buf) {
   const f = readFields(buf);
   return {
@@ -235,7 +242,10 @@ export function decodeUser(buf) {
   };
 }
 
-/** @param {Buffer} buf */
+/**
+ * Throws on malformed input (see readFields).
+ * @param {Buffer} buf
+ */
 export function decodePosition(buf) {
   const f = readFields(buf);
   const latI = asSfixed32(last(f, 1));
@@ -260,7 +270,10 @@ export function decodePosition(buf) {
  *   noiseFloor: number | null }} LocalStats
  */
 
-/** @param {Buffer} buf */
+/**
+ * Throws on malformed input (see readFields).
+ * @param {Buffer} buf
+ */
 export function decodeTelemetry(buf) {
   const f = readFields(buf);
   /** @type {{ time: number | null, device: DeviceMetrics | null, local: LocalStats | null }} */
@@ -289,7 +302,10 @@ export function decodeTelemetry(buf) {
   return out;
 }
 
-/** @param {Buffer} buf */
+/**
+ * Throws on malformed input (see readFields).
+ * @param {Buffer} buf
+ */
 export function decodeMapReport(buf) {
   const f = readFields(buf);
   const latI = asSfixed32(last(f, 9));

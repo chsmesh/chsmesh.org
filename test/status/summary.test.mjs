@@ -4,7 +4,7 @@ import { HOUR, DAY, hourStart, BLOCK_HOURS, blockStart } from '../../services/st
 import { round1 } from '../../services/status/sanitize.mjs';
 import {
   ACTIVITY_BLOCKS, median, siteStatus, lastDayBuckets, hourlySeries, hopHistogram, activityBlocks,
-  infrastructureRow, locationRow, siteHealth, gatewayRows, roleCounts, nodesToList,
+  infrastructureRow, locationRow, siteHealth, gatewayRows, roleCounts, nodesToList, siteIcon,
 } from '../../services/status/summary.mjs';
 import { areaRadiusM } from '../../services/status/locations.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
@@ -126,4 +126,11 @@ test('role counts and the cut node list', () => {
   assert.deepEqual(nodesToList(nodes, 3, () => false).map((n) => n.id), ['n5', 'n4', 'n3']);
   assert.deepEqual(nodesToList(nodes, 3, (id) => id === 'n1').map((n) => n.id), ['n5', 'n4', 'n1'], 'a site stays on a cut list');
   assert.deepEqual(nodesToList(nodes, 1, (id) => id === 'n1' || id === 'n2').map((n) => n.id), ['n2', 'n1'], 'sites stay even past the cap');
+});
+
+test('icon: router, smaller gateway, and a router that is also a gateway gets a badge', () => {
+  assert.deepEqual(siteIcon('router'), { icon: 'router', badge: false });
+  assert.deepEqual(siteIcon('router', true), { icon: 'router', badge: true }, 'a listed router seen uploading to MQTT');
+  assert.deepEqual(siteIcon('both'), { icon: 'router', badge: true });
+  assert.deepEqual(siteIcon('gateway', true), { icon: 'gateway', badge: false });
 });

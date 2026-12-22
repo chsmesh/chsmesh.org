@@ -1,7 +1,8 @@
 // Checks applied to self-reported, unauthenticated mesh input before the store
 // keeps any of it: node and gateway ids, names, coordinates, metrics, upload
-// topics and feeder report fields. Pure: no I/O, no state; tested in
-// test/status/sanitize.test.mjs.
+// topics and feeder report fields. Also the home of metric rounding
+// (roundPosition, round1), shared by the store and the snapshot. Pure: no
+// I/O, no state; tested in test/status/sanitize.test.mjs.
 
 import { nodeId, MAX_HOPS } from './mesh.mjs';
 import { MINUTE } from './time.mjs';
@@ -200,4 +201,4 @@ export function feedTime(seconds, t, maxAgeMs) {
  * @param {unknown} x
  * @returns {boolean}
  */
-export const hasSignal = (x) => typeof x === 'number' && Number.isFinite(x) && x !== 0;
+export const hasSignal = (x) => isFiniteNumber(x) && x !== 0;

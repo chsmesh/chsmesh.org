@@ -9,7 +9,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { createService, readConfig, loadInfrastructure, loadLocations, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
+import { createService, readConfig, loadInfrastructure, loadLocations, mqttState, createPersistence, createMessageHandler, createStoreErrorLogger, createRequestErrorLogger, createOversizeLogger, createThrottledLogger, createRequestHandler } from '../../services/status/server.mjs';
 import { cleanInfrastructure } from '../../services/status/locations.mjs';
 import { createStore } from '../../services/status/store.mjs';
 import { DEFAULTS } from '../../services/status/store.mjs';
@@ -139,7 +139,7 @@ test('settings: trailing slashes, feed topics and limits are tidied, with a warn
 test('the infrastructure list is read from the service folder and holds only node ids', () => {
   const { lines, log } = recorder();
   const raw = loadInfrastructure(log);
-  const sites = cleanInfrastructure(raw, (m) => log.warn(m));
+  const sites = cleanInfrastructure(raw, { warn: (m) => log.warn(m) });
   assert.ok(sites.length > 0);
   assert.equal(sites.length, raw.length, 'every entry is usable');
   for (const site of sites) assert.match(site.id, /^![0-9a-f]{8}$/);
@@ -161,12 +161,17 @@ test('one bad infrastructure entry is skipped, not the whole list', (t) => {
   fs.writeFileSync(file, JSON.stringify({ sites: [{ id: '!0000000a', name: 'A' }, null, 'x', { id: 7 }, { id: 'nope' }, { id: '!0000000B', name: 'B' }] }));
   const { lines, log } = recorder();
   assert.deepEqual(
-    cleanInfrastructure(loadInfrastructure(log, file), (m) => log.warn(m)).map((site) => site.id),
+    cleanInfrastructure(loadInfrastructure(log, file), { warn: (m) => log.warn(m) }).map((site) => site.id),
     ['!0000000a', '!0000000b'],
     'ids are lower-cased once, here'
   );
   assert.equal(lines.filter((line) => line.startsWith('warn: infrastructure.json: ignoring')).length, 4);
   assert.deepEqual(cleanInfrastructure([{ id: ['!0000000c'] }]), [], 'an id that is not a string is not one');
+
+  // A repeated id keeps the first entry, with a warning, as site-locations.json does.
+  const repeats = [];
+  assert.deepEqual(cleanInfrastructure([{ id: '!0000000a', name: 'First' }, { id: '!0000000A', name: 'Second' }], { warn: (m) => repeats.push(m) }), [{ id: '!0000000a', name: 'First' }]);
+  assert.deepEqual(repeats, ['infrastructure.json: !0000000a is listed twice; the first entry is used.']);
 
   for (const [content, why] of [
     [{ sites: { id: '!0000000a' } }, 'a sites value that is not a list'],
@@ -227,7 +232,7 @@ test('infrastructure names, areas and roles are cleaned; a bad one is left out a
     }),
   );
   const { lines, log } = recorder();
-  assert.deepEqual(cleanInfrastructure(loadInfrastructure(log, file), (m) => log.warn(m)), [
+  assert.deepEqual(cleanInfrastructure(loadInfrastructure(log, file), { warn: (m) => log.warn(m) }), [
     { id: '!0000000a', name: 'Tower A', area: 'Downtown', role: 'ROUTER' },
     { id: '!0000000b' },
     { id: '!0000000c' },
@@ -625,6 +630,20 @@ test('store errors are logged at most once a minute, with the count since the la
   assert.match(lines[1], /^error: Could not record 3 message\(s\); the latest, on d: Error: fourth/);
 });
 
+test('request errors are logged at most once a minute, with the count since the last', () => {
+  let t = START;
+  const { lines, log } = recorder();
+  const onRequestError = createRequestErrorLogger(() => t, log);
+  onRequestError(new Error('first'), '/a');
+  t += 59_999;
+  onRequestError(new Error('second'), '/b');
+  t += 1;
+  onRequestError(new Error('third'), '/c');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^error: Could not answer 1 request\(s\); the latest, for \/a: Error: first/);
+  assert.match(lines[1], /^error: Could not answer 2 request\(s\); the latest, for \/c: Error: third/);
+});
+
 test('the oversize logger writes at most one line a minute, with the count since the last', () => {
   let t = START;
   const { lines, log } = recorder();
@@ -724,6 +743,18 @@ test('start() rejects when the port cannot be bound, and stops the broker connec
   assert.equal(svc.subscriber().started, 1);
   assert.equal(svc.subscriber().stopped, 1);
   assert.equal(svc.service.server.listening, false);
+});
+
+test('a second start() returns the first one and does not reload state or connect again', async (t) => {
+  const svc = build(t, { env: { STATUS_MQTT_PASSWORD: 'pw' } });
+  fs.writeFileSync(svc.stateFile, JSON.stringify(createStore({ infrastructure: INFRA, root: ROOT, now: svc.now }).serialize()));
+  const first = svc.service.start(0, '127.0.0.1');
+  const second = svc.service.start(0, '127.0.0.1');
+  assert.equal(second, first);
+  assert.equal(await second, svc.service.server);
+  assert.equal(svc.subscriber().started, 1);
+  assert.equal(svc.lines.filter((line) => line.startsWith('log: Loaded state')).length, 1);
+  assert.equal(svc.lines.filter((line) => line.includes('listening on')).length, 1);
 });
 
 test('an error from the store while building the summary is answered 500 and logged, and the server keeps answering', async (t) => {
