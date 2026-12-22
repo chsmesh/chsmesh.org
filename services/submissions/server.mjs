@@ -27,7 +27,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseRequestTarget, sendJson, sendText } from './http.mjs';
-import { createGitHub } from './github.mjs';
+import { createGitHubClient } from './github.mjs';
 import { createDiscordNotifier } from './discord.mjs';
 import { createTurnstileVerifier } from './turnstile.mjs';
 import { createSubmitHandler } from './submit.mjs';
@@ -132,7 +132,7 @@ export function createServer(config = readConfig(), deps = {}) {
   const log = deps.log ?? globalThis.console;
   const now = deps.now ?? Date.now;
 
-  const github = createGitHub({
+  const github = createGitHubClient({
     token: config.githubToken,
     repo: config.githubRepo,
     baseBranch: config.githubBaseBranch,
@@ -152,9 +152,9 @@ export function createServer(config = readConfig(), deps = {}) {
   });
   const oauth = createOAuthHandlers({
     siteOrigin: config.siteOrigin,
-    oauthClientId: config.oauthClientId,
-    oauthClientSecret: config.oauthClientSecret,
-    oauthScope: config.oauthScope,
+    clientId: config.oauthClientId,
+    clientSecret: config.oauthClientSecret,
+    scope: config.oauthScope,
     fetch,
     log,
   });

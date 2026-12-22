@@ -10,6 +10,15 @@ export function isPlainObject(value) {
 }
 
 /**
+ * The hostname of readConfig()'s `siteOrigin`, or '' when it is unset.
+ * server.mjs refuses to start with a SITE_ORIGIN that does not parse, so
+ * this never throws for the service's own setting.
+ * @param {string} siteOrigin
+ * @returns {string}
+ */
+export const siteHostname = (siteOrigin) => (siteOrigin ? new URL(siteOrigin).hostname : '');
+
+/**
  * A size for people: "1.5 MB" or "320 kB".
  * @param {number} bytes
  * @returns {string}

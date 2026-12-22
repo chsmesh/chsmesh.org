@@ -60,7 +60,7 @@ function shaOf(value, what) {
  * @param {unknown} value
  * @returns {{ number: number | null, url: string | null }}
  */
-function openedPull(value) {
+function openedPullRequest(value) {
   /** @type {Record<string, unknown>} */
   const fields = isPlainObject(value) ? value : {};
   return {
@@ -76,7 +76,7 @@ function openedPull(value) {
  * @param {{ token: string, repo: string, baseBranch: string,
  *   fetch: typeof globalThis.fetch, log: Pick<Console, 'error'>, now?: () => number }} options
  */
-export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.now }) {
+export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = Date.now }) {
   const repoPath = `/repos/${repo}`;
   const baseRef = encodeURIComponent(baseBranch);
 
@@ -90,7 +90,7 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
    */
   async function request(path, { method = 'GET', body } = {}) {
     try {
-      return await call(path, method, body);
+      return await fetchGitHub(path, method, body);
     } catch (error) {
       if (error instanceof GitHubError) throw error;
       throw new Error(`GitHub ${method} ${path} failed: ${errorMessage(error)}`, { cause: error });
@@ -98,12 +98,14 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
   }
 
   /**
+   * The bare call behind request(): the fetch, its headers and the status
+   * rules. Use request(), which says which call failed.
    * @param {string} path
    * @param {string} method
    * @param {unknown} body
    * @returns {Promise<unknown>}
    */
-  async function call(path, method, body) {
+  async function fetchGitHub(path, method, body) {
     const res = await fetch(`${GITHUB_API}${path}`, {
       method,
       headers: {
@@ -307,7 +309,7 @@ export function createGitHub({ token, repo, baseBranch, fetch, log, now = Date.n
     const { baseSha, taken } = await probeSlug(kind, data, wanted, today);
     const slug = await createWorkflowBranch(kind, { wanted, suffixed, taken }, baseSha);
     const file = buildFile(kind, data, { slug, today });
-    const pr = openedPull(await commitAndOpen(kind, data, { title, notes, discordConfigured }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
+    const pr = openedPullRequest(await commitAndOpen(kind, data, { title, notes, discordConfigured }, { file, branch: workflowBranch(kind, slug), baseSha, slug }));
     // Without a number there is nothing to label; the Discord notice then
     // asks the moderators to add the label by hand.
     const labelled = pr.number !== null && (await labelPullRequest(kind, pr.number));

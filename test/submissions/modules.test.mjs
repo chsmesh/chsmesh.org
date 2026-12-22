@@ -15,7 +15,7 @@ import * as validation from '../../services/submissions/validate.mjs';
 import * as discord from '../../services/submissions/discord.mjs';
 import * as turnstile from '../../services/submissions/turnstile.mjs';
 import { sendJson, sendText, readJson, clientIp, RequestBodyError } from '../../services/submissions/http.mjs';
-import { createGitHub, GITHUB_API } from '../../services/submissions/github.mjs';
+import { createGitHubClient, GITHUB_API } from '../../services/submissions/github.mjs';
 import { createOAuthHandlers, parseCookies, CALLBACK_JS } from '../../services/submissions/oauth.mjs';
 import { createSubmitHandler } from '../../services/submissions/submit.mjs';
 
@@ -185,7 +185,7 @@ test('github: requests carry the token and API version, and a failure names the 
     calls.push({ url, init });
     return answer();
   };
-  const gh = createGitHub({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
+  const gh = createGitHubClient({ token: 'secret-token', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log });
   assert.deepEqual(Object.keys(gh).sort(), ['configured', 'countOpenSubmissions', 'openPullRequest'], 'no raw request() escapes the client');
 
   assert.equal(await gh.countOpenSubmissions(), 0);
@@ -221,7 +221,7 @@ test('github: a request with a body sends it as JSON, and only a GET treats 404 
     if (url.endsWith('/git/ref/heads/main')) return json({ object: { sha: 'base-sha' } });
     return json({ message: 'Not Found' }, 404);
   };
-  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
+  const gh = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'main', fetch, log: quietLog().log, now: () => Date.UTC(2026, 0, 1) });
   // Every probe is a GET answered 404, so the slug is free; creating the
   // branch is a POST answered 404, which must fail rather than read as null.
   const error = await gh.openPullRequest('guide', { title: 'T' }, { title: 'T', discordConfigured: false }).catch((caught) => caught);
@@ -239,11 +239,11 @@ test('github: only pull requests titled by this service count toward the review 
     listed = url;
     return json([{ title: 'Guide submission: A' }, { title: 'Build submission: B' }, { title: 'fix: typo' }, { title: 'Relay host offer submission: C' }, {}]);
   };
-  const gh = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'release/x', fetch, log: quietLog().log });
+  const gh = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'release/x', fetch, log: quietLog().log });
   assert.equal(await gh.countOpenSubmissions(), 2);
   assert.equal(listed, `${GITHUB_API}/repos/o/r/pulls?state=open&base=release%2Fx&per_page=100`);
 
-  const broken = createGitHub({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: async () => json({ message: 'nope' }), log: quietLog().log });
+  const broken = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: async () => json({ message: 'nope' }), log: quietLog().log });
   await assert.rejects(broken.countOpenSubmissions(), /could not list open pull requests/);
 });
 
@@ -375,12 +375,12 @@ test('oauth: the callback script opened on its own posts nothing and says why', 
 
 test('oauth: sign-in stays off until it is configured, and starts at GitHub when it is', () => {
   const url = new URL('http://localhost/api/auth');
-  const off = createOAuthHandlers({ siteOrigin: '', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo', fetch: noFetch, log: quietLog().log });
+  const off = createOAuthHandlers({ siteOrigin: '', clientId: 'id', clientSecret: 's', scope: 'public_repo', fetch: noFetch, log: quietLog().log });
   const res = fakeResponse();
   off.start({}, res, url);
   assert.equal(res.status, 503);
 
-  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', oauthClientId: 'id', oauthClientSecret: 's', oauthScope: 'public_repo', fetch: noFetch, log: quietLog().log });
+  const on = createOAuthHandlers({ siteOrigin: 'https://e.example', clientId: 'id', clientSecret: 's', scope: 'public_repo', fetch: noFetch, log: quietLog().log });
   const started = fakeResponse();
   on.start({}, started, url);
   assert.equal(started.status, 302);

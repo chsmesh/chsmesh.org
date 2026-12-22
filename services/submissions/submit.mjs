@@ -22,8 +22,7 @@ import { RequestBodyError, clientIp, readJson, sendJson } from './http.mjs';
  */
 
 /**
- * The body of every refusal: `error` in one line, and for a 400 the fields
- * to fix (see badRequest()).
+ * The body of every refusal; badRequestBody() says what a 400's holds.
  * @typedef {{ ok: false, error: string, errors?: string[] }} ErrorBody
  */
 
@@ -42,6 +41,7 @@ const MAX_OPEN_SUBMISSIONS = 25;
 
 const UNAVAILABLE = 'submissions are temporarily unavailable';
 const VERIFICATION_UNAVAILABLE = 'could not reach the verification service, please try again later';
+const NOT_RECORDED = 'could not record the submission, please try again later';
 
 /**
  * The body of every 400: `error` says in one line what is wrong, and
@@ -52,8 +52,7 @@ const VERIFICATION_UNAVAILABLE = 'could not reach the verification service, plea
  * @param {string[]} [errors]
  * @returns {ErrorBody}
  */
-const badRequest = (error, errors = []) => ({ ok: false, error, errors });
-const NOT_RECORDED = 'could not record the submission, please try again later';
+const badRequestBody = (error, errors = []) => ({ ok: false, error, errors });
 
 /**
  * Build the submit route handler. `siteOrigin` is readConfig()'s. The github
@@ -61,7 +60,7 @@ const NOT_RECORDED = 'could not record the submission, please try again later';
  * so the handler never sees a token or webhook URL.
  *
  * @param {{ siteOrigin: string,
- *   github: ReturnType<typeof import('./github.mjs').createGitHub>,
+ *   github: ReturnType<typeof import('./github.mjs').createGitHubClient>,
  *   discord: ReturnType<typeof import('./discord.mjs').createDiscordNotifier>,
  *   verifyTurnstile: (token: unknown, ip: string, kind: string) => Promise<TurnstileOutcome>,
  *   log: Pick<Console, 'log' | 'warn' | 'error'>, now: () => number }} options
@@ -213,12 +212,12 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
         throw error;
       }
       const { status, message } = error;
-      return refundAndSend(status, status === 400 ? badRequest(message) : { ok: false, error: message });
+      return refundAndSend(status, status === 400 ? badRequestBody(message) : { ok: false, error: message });
     }
 
     // validate() refuses a body that is not an object too, but checking here
     // spares Cloudflare a siteverify call for a request that cannot succeed.
-    if (!isPlainObject(payload)) return refundAndSend(400, badRequest('body must be a JSON object'));
+    if (!isPlainObject(payload)) return refundAndSend(400, badRequestBody('body must be a JSON object'));
 
     // Honeypot: the real form never fills the trap field (HONEYPOT_FIELD in
     // specs.mjs); bots do. Pretend success.
@@ -233,10 +232,10 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     // Cloudflare being unreachable is an outage on our side, answered like
     // any other; only a refused token is the visitor's to retry.
     if (verification === 'unavailable') return refundAndSend(502, { ok: false, error: VERIFICATION_UNAVAILABLE });
-    if (verification === 'rejected') return refundAndSend(400, badRequest('verification failed, please retry'));
+    if (verification === 'rejected') return refundAndSend(400, badRequestBody('verification failed, please retry'));
 
     const { ok, errors, notes, data } = validate(kind, payload);
-    if (!ok) return refundAndSend(400, badRequest('some fields need fixing', errors));
+    if (!ok) return refundAndSend(400, badRequestBody('some fields need fixing', errors));
 
     if (isContactKind(kind)) return forwardContact(res, kind, data, { suspect: honeypot, refundAndSend });
     return openSubmission(res, kind, { data, notes }, { refundAndSend });

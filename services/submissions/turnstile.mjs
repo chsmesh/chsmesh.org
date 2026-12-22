@@ -1,7 +1,7 @@
 // Cloudflare Turnstile: the server-side token check. turnstileVerdict() is
 // pure; createTurnstileVerifier() calls siteverify through an injected fetch.
 
-import { errorMessage, isPlainObject } from './util.mjs';
+import { errorMessage, isPlainObject, siteHostname } from './util.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
 
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -51,8 +51,7 @@ export function turnstileVerdict(result, { hostname, action }) {
  * @param {{ secret: string, siteOrigin: string, fetch: typeof globalThis.fetch, log: Pick<Console, 'log' | 'error'> }} options
  */
 export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
-  // Read once: server.mjs refuses to start with a SITE_ORIGIN that does not parse.
-  const hostname = siteOrigin ? new URL(siteOrigin).hostname : '';
+  const hostname = siteHostname(siteOrigin);
   /**
    * @param {unknown} token
    * @param {string} ip
