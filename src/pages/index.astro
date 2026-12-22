@@ -6,8 +6,9 @@ import GuideCard from '../components/GuideCard.astro';
 import BuildCard from '../components/BuildCard.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
-import { resolveHref } from '../utils/siteLinks.ts';
+import { resolveSiteLink } from '../utils/siteLinks.ts';
 import CtaLink from '../components/CtaLink.astro';
+import SiteLink from '../components/SiteLink.astro';
 import { splitMeetupsByTime } from '../utils/meetupDates.ts';
 import { sortGuides } from '../utils/guideOrder.ts';
 import { getBuilds } from '../utils/builds.ts';
@@ -37,10 +38,6 @@ const featuredGuides = sortGuides(
 const featuredBuilds = (await getBuilds()).filter((b) => b.data.featured).slice(0, 3);
 
 const stats = home.stats;
-const features = home.features.map((feature) => ({
-  ...feature,
-  link: feature.link ? { ...feature.link, href: resolveHref(feature.link.href, site.links) } : undefined,
-}));
 ---
 
 <Layout title={home.pageTitle} description={home.pageDescription} structuredData={organizationData(site, { siteUrl, logo: appIconHref('icon-512') })}>
@@ -85,7 +82,7 @@ const features = home.features.map((feature) => ({
       </div>
 
       <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {features.map((feature: (typeof features)[number]) => (
+        {home.features.map((feature) => (
           <div class="card card-body text-center">
             <div class="w-12 h-12 bg-primary-100 rounded-xl flex items-center justify-center mx-auto mb-4">
               {feature.icon === 'radio' && (
@@ -112,9 +109,7 @@ const features = home.features.map((feature) => ({
             <h3 class="text-lg font-semibold mb-2">{feature.title}</h3>
             <p class="text-neutral-600 text-sm">{feature.description}</p>
             {feature.link && (
-              <a href={feature.link.href} class="inline-block mt-3 text-sm font-medium text-primary-700 hover:text-primary-800 underline">
-                {feature.link.label}
-              </a>
+              <SiteLink {...resolveSiteLink(feature.link, site.links)} class="inline-block mt-3 text-sm font-medium text-primary-700 hover:text-primary-800 underline" />
             )}
           </div>
         ))}
