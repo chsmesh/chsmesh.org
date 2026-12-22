@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextTrail, parseAnchor, previousStep, pathToRemember, stepAnchor, stepPageTitle, stepTargets, validateFlow, validateFlows } from '../../src/utils/troubleshooting.ts';
+import { nextTrail, parseAnchor, RESERVED_PAGE_IDS, STEP_ID_PATTERN, previousStep, pathToRemember, stepAnchor, stepPageTitle, stepTargets, validateFlow, validateFlows } from '../../src/utils/troubleshooting.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const flowsDir = path.join(repoRoot, 'src/content/troubleshooting');
@@ -140,6 +140,19 @@ test('should refuse a flow file name that cannot be an anchor', () => {
       `src/content/troubleshooting/${id}.json: rename the file using lower-case letters, numbers and single hyphens, e.g. "no-nodes.json".`,
     ]);
   }
+});
+
+test('should refuse a flow file named like one of the page\'s own ids', () => {
+  assert.deepEqual(validateFlows([{ id: 'main', data: VALID }]), ['src/content/troubleshooting/main.json: rename the file; "main" is already an id on the page.']);
+});
+
+test('should reserve every fixed id on the page that a flow file could be named', () => {
+  // The fixed ids the page renders, through its layout, that STEP_ID_PATTERN
+  // would accept as a flow name.
+  const ids = ['src/layouts/Layout.astro', 'src/pages/troubleshooting.astro']
+    .flatMap((file) => [...fs.readFileSync(path.join(repoRoot, file), 'utf8').matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]))
+    .filter((id) => STEP_ID_PATTERN.test(id));
+  assert.deepEqual([...new Set(ids)].sort(), [...RESERVED_PAGE_IDS].sort());
 });
 
 test('should refuse a link to a problem that is not on the page', () => {

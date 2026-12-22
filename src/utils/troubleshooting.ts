@@ -57,10 +57,18 @@ const SEPARATOR = '--';
 /**
  * The shape of a step id and of a flow's file name: lower-case letters and
  * numbers in single-hyphenated words. So neither can contain the "--" that
- * joins them in a step's anchor, or match one of the page's own ids, which
- * all contain an underscore. The content schema checks step ids with it.
+ * joins them in a step's anchor, or an underscore, which the troubleshooting
+ * page's own ids carry. The content schema checks step ids with it.
  */
 export const STEP_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * The ids on the troubleshooting page that have no underscore: Layout.astro's.
+ * A flow named like one would put a second element with that id on the page
+ * (and `#main` is the skip link's target), so validateFlows refuses them.
+ * test/site/troubleshooting.test.mjs keeps this list in step with the markup.
+ */
+export const RESERVED_PAGE_IDS: readonly string[] = ['main', 'mobile-menu', 'mobile-menu-btn'];
 
 /**
  * The id a step has on the page. Flow and step ids are single-hyphenated
@@ -163,6 +171,8 @@ export function validateFlows(flows: { id: string; data: Flow }[]): string[] {
     const file = `src/content/troubleshooting/${flow.id}.json`;
     if (!STEP_ID_PATTERN.test(flow.id)) {
       errors.push(`${file}: rename the file using lower-case letters, numbers and single hyphens, e.g. "no-nodes.json".`);
+    } else if (RESERVED_PAGE_IDS.includes(flow.id)) {
+      errors.push(`${file}: rename the file; "${flow.id}" is already an id on the page.`);
     }
     for (const step of flow.data.steps) {
       if (step.type !== 'fix') continue;
