@@ -154,10 +154,12 @@ export const HARDWARE_MODELS = Object.freeze({
 });
 
 /**
- * The model's name, "HW_<n>" for a number not in the list, null for none.
- * @param {number} n
+ * The model's name, "HW_<n>" for a number not in the list, null for none: 0
+ * (UNSET, which is also what the decoders give when a node sends no model),
+ * undefined or null.
+ * @param {number | null | undefined} n
  * @returns {string | null}
  */
 export function hardwareName(n) {
-  return HARDWARE_MODELS[n] ?? (n ? `HW_${n}` : null);
+  return n ? (HARDWARE_MODELS[n] ?? `HW_${n}`) : null;
 }

@@ -1,7 +1,6 @@
-// Checks the call-to-action buttons in the built pages in dist/: one that
-// links to another website opens in a new tab, as getCtaLinkAttrs
-// (src/utils/cta.ts) and CtaLink.astro make it. Run after `npm run build`
-// (`npm run test:build`, as CI does).
+// Checks the button links in the built pages in dist/: one that links to
+// another website opens in a new tab and says so, as CtaLink.astro makes it.
+// Run after `npm run build` (`npm run test:build`, as CI does).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -24,27 +23,29 @@ function pages() {
 }
 
 /**
- * The opening tags of the button-styled links (class btn or btn-*) to another
- * website. The mesh settings link (MeshSettings.astro) is left out: it hands
- * the channel settings to the Meshtastic app on a phone, so it stays in the
- * same tab on purpose.
+ * The button-styled links (class btn or btn-*) to another website, as
+ * { tag, link }: the opening tag and the whole element. The mesh settings link
+ * (MeshSettings.astro) is left out: it hands the channel settings to the
+ * Meshtastic app on a phone, so it stays in the same tab on purpose.
  */
 function externalButtons(html) {
-  return [...html.matchAll(/<a\b[^>]*>/g)]
-    .map(([tag]) => tag)
-    .filter((tag) => /\bclass="(?:[^"]*\s)?btn(?:-[a-z]+)?(?:\s[^"]*)?"/.test(tag) && /\bhref="https?:\/\//i.test(tag))
-    .filter((tag) => !/\bmesh-settings-link\b/.test(tag));
+  return [...html.matchAll(/(<a\b[^>]*>)[\s\S]*?<\/a>/g)]
+    .map(([link, tag]) => ({ tag, link }))
+    .filter(({ tag }) => /\bclass="(?:[^"]*\s)?btn(?:-[a-z]+)?(?:\s[^"]*)?"/.test(tag) && /\bhref="https?:\/\//i.test(tag))
+    .filter(({ tag }) => !/\bmesh-settings-link\b/.test(tag));
 }
 
-test('should open every external call-to-action button in a new tab', { skip }, () => {
+test('should open every external button link in a new tab and say so', { skip }, () => {
   const all = pages();
   assert.ok(all.length > 10, 'expected to find the site pages');
   let checked = 0;
   for (const [url, html] of all) {
-    for (const tag of externalButtons(html)) {
+    for (const { tag, link } of externalButtons(html)) {
       checked += 1;
       assert.match(tag, /\btarget="_blank"/, `${url}: ${tag} does not open in a new tab`);
       assert.match(tag, /\brel="noopener noreferrer"/, `${url}: ${tag} does not set rel="noopener noreferrer"`);
+      // Rendered by CtaLink.astro, not by hand.
+      assert.match(link, /<span class="sr-only">\(opens in a new tab\)<\/span>/, `${url}: ${tag} does not say it opens in a new tab`);
     }
   }
   // The home page, /about/ and /meetups/ each link to Discord with a button.

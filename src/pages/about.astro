@@ -7,19 +7,7 @@ import CtaLink from '../components/CtaLink.astro';
 
 const about = await getGlobal('about');
 const site = await getGlobal('site');
-const resolve = (href: string) => resolveHref(href, site.links);
-const getInvolvedCards = about.getInvolved.cards.map((card) => ({
-  ...card,
-  cta: {
-    ...card.cta,
-    href: resolve(card.cta.href),
-  },
-}));
-const communityCtaHref = resolve(about.community.ctaHref);
-const contactCtas = about.contactCta.ctas.map((cta) => ({
-  ...cta,
-  href: resolve(cta.href),
-}));
+const communityCtaHref = resolveHref(about.community.ctaHref, site.links);
 ---
 
 <Layout title={about.pageTitle} description={about.pageDescription}>
@@ -46,7 +34,7 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
       <div class="mb-16 scroll-mt-24" id="get-involved">
         <h2 class="text-2xl font-semibold mb-6">{about.getInvolved.heading}</h2>
         <div class="grid md:grid-cols-3 gap-6">
-          {getInvolvedCards.map((card) => (
+          {about.getInvolved.cards.map((card) => (
             <div class="card card-body text-center">
               <div class="w-12 h-12 bg-primary-100 rounded-xl flex items-center justify-center mx-auto mb-4">
                 {card.icon === 'chat' && (
@@ -67,7 +55,7 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
               </div>
               <h3 class="text-lg font-semibold mb-2">{card.title}</h3>
               <p class="text-sm text-neutral-600 mb-4">{card.description}</p>
-              <CtaLink href={card.cta.href} label={card.cta.label} variant={card.cta.variant} size="sm" />
+              <CtaLink cta={card.cta} size="sm" />
             </div>
           ))}
         </div>
@@ -119,8 +107,8 @@ const contactCtas = about.contactCta.ctas.map((cta) => ({
       <h3 class="text-xl font-semibold mb-2">{about.contactCta.heading}</h3>
       <p class="text-neutral-600 mb-4">{about.contactCta.body}</p>
       <div class="flex justify-center gap-4">
-        {contactCtas.map((cta) => (
-          <CtaLink href={cta.href} label={cta.label} variant={cta.variant} />
+        {about.contactCta.ctas.map((cta) => (
+          <CtaLink cta={cta} />
         ))}
       </div>
     </div>

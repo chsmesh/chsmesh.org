@@ -4,12 +4,13 @@ import Hero from '../components/Hero.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
 import { getCtaClass } from '../utils/cta.ts';
-import { newTabAttrs, resolveHref, resolveSiteLink } from '../utils/siteLinks.ts';
+import { resolveSiteLink } from '../utils/siteLinks.ts';
+import CtaLink from '../components/CtaLink.astro';
+import SiteLink from '../components/SiteLink.astro';
 import { parseAnchor, stepAnchor } from '../utils/troubleshooting.ts';
 
 const page = await getGlobal('troubleshooting');
 const site = await getGlobal('site');
-const discordHref = resolveHref('@links.discord', site.links);
 
 const flows = (await getCollection('troubleshooting')).sort(
   (a, b) => a.data.order - b.data.order || a.data.title.localeCompare(b.data.title)
@@ -133,16 +134,11 @@ const BACK_LABEL = 'Back one step';
                           )}
                           {step.links.length > 0 && (
                             <ul class="ts-links">
-                              {step.links.map((link) => {
-                                const { href, external } = resolveSiteLink(link, site.links);
-                                return (
-                                  <li>
-                                    <a href={href} {...newTabAttrs(external)}>
-                                      {link.label}
-                                    </a>
-                                  </li>
-                                );
-                              })}
+                              {step.links.map((link) => (
+                                <li>
+                                  <SiteLink {...resolveSiteLink(link, site.links)} />
+                                </li>
+                              ))}
                             </ul>
                           )}
                           {step.next && (
@@ -164,9 +160,7 @@ const BACK_LABEL = 'Back one step';
                             {step.include.map((item) => <li>{item}</li>)}
                           </ul>
                           <p class="ts-answers">
-                            <a href={discordHref} class={getCtaClass('primary')} target="_blank" rel="noopener noreferrer">
-                              {page.discordLabel}
-                            </a>
+                            <CtaLink cta={{ label: page.discordLabel, href: '@links.discord', variant: 'primary' }} />
                           </p>
                         </>
                       )}

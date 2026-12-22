@@ -3,6 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import OfflineIndicator from '../../components/OfflineIndicator.astro';
 import MeshSettings from '../../components/MeshSettings.astro';
 import GlossaryTooltips from '../../components/GlossaryTooltips.astro';
+import CtaLink from '../../components/CtaLink.astro';
 import { getCollection, render } from 'astro:content';
 import { getTaxonomyData, getTaxonomyLabels } from '../../utils/taxonomy.ts';
 import { guideNeighbours, relatedGuides as relatedTo, sortGuides } from '../../utils/guideOrder.ts';
@@ -49,7 +50,8 @@ const reportUrl = guidesDetail.feedback.reportUrlTemplate.replace('{title}', enc
 // Straight to this guide's file in GitHub's editor, not the repo home page.
 const improveUrl = guidesDetail.feedback.improveUrl.replace('{path}', guide.filePath ?? '');
 const site = await getGlobal('site');
-const discordUrl = guidesDetail.feedback.discordLabel ? site.links?.discord : undefined;
+const { discordLabel } = guidesDetail.feedback;
+const discordCta = discordLabel && site.links?.discord ? { label: discordLabel, href: '@links.discord', variant: 'outline' as const } : undefined;
 const structuredData = guideArticleData(guide.data, {
   site,
   siteUrl: Astro.site ?? Astro.url.origin,
@@ -221,17 +223,9 @@ const structuredData = guideArticleData(guide.data, {
       <div class="container-narrow text-center">
         <p class="text-neutral-600 mb-4">{guidesDetail.feedback.question}</p>
         <div class="flex flex-wrap justify-center gap-4">
-          {discordUrl && (
-            <a href={discordUrl} target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">
-              {guidesDetail.feedback.discordLabel}
-            </a>
-          )}
-          <a href={reportUrl} target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm">
-            {guidesDetail.feedback.reportLabel}
-          </a>
-          <a href={improveUrl} target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm">
-            {guidesDetail.feedback.improveLabel}
-          </a>
+          {discordCta && <CtaLink cta={discordCta} size="sm" />}
+          <CtaLink cta={{ label: guidesDetail.feedback.reportLabel, href: reportUrl, variant: 'outline' }} size="sm" />
+          <CtaLink cta={{ label: guidesDetail.feedback.improveLabel, href: improveUrl, variant: 'ghost' }} size="sm" />
         </div>
       </div>
     </section>

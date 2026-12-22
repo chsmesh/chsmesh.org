@@ -300,16 +300,17 @@ export function createPersistence(store, stateFile, log = globalThis.console) {
  * @param {Config} config
  * @param {CreateSubscriber} createSubscriber
  * @param {Log} log
+ * @param {() => number} now
  * @returns {MqttSubscriber | null}
  */
-function buildSubscriber(config, createSubscriber, log) {
+function buildSubscriber(config, createSubscriber, log, now) {
   if (!config.mqttPassword) {
     log.warn('STATUS_MQTT_PASSWORD is unset; the collector will not connect and /status will show no data.');
     return null;
   }
   const topics = [`${config.mqttRoot}/#`, ...config.feedTopics];
   try {
-    return createSubscriber({ url: config.mqttUrl, username: config.mqttUsername, password: config.mqttPassword, topics, allowPlaintext: config.mqttAllowPlaintext, maxPacketBytes: config.mqttMaxPacketBytes });
+    return createSubscriber({ url: config.mqttUrl, username: config.mqttUsername, password: config.mqttPassword, topics, allowPlaintext: config.mqttAllowPlaintext, maxPacketBytes: config.mqttMaxPacketBytes, now });
   } catch (err) {
     // A URL that is not mqtts:// (or mqtt:// with the opt-in), or not a URL at
     // all: never connect, and so never send the password, rather than guess.
@@ -435,8 +436,8 @@ function watchSubscriber(mqtt, { config, now, log, onMessage }) {
   if (config.mqttAllowPlaintext && mqtt.endpoint.secure === false) log.warn('STATUS_MQTT_ALLOW_PLAINTEXT=1: connecting without TLS; the broker password is sent unencrypted.');
   const topics = mqtt.topics;
   mqtt.on('connect', () => log.log(`Connected to ${mqtt.endpoint.host}:${mqtt.endpoint.port} as ${config.mqttUsername}; subscribed to ${topics.join(', ')}.`));
-  mqtt.on('close', (/** @type {string} */ reason) => log.warn(`MQTT connection closed (${reason}); reconnecting.`));
-  mqtt.on('error', (/** @type {Error} */ err) => log.warn(`MQTT: ${err.message}`));
+  mqtt.on('close', (reason) => log.warn(`MQTT connection closed (${reason}); reconnecting.`));
+  mqtt.on('error', (err) => log.warn(`MQTT: ${err.message}`));
   mqtt.on('oversize', createOversizeLogger(config.mqttMaxPacketBytes, now, log));
   mqtt.on('message', onMessage);
 }
@@ -534,7 +535,7 @@ export function createService(config = readConfig(), deps = {}) {
   const counters = { decodeErrors: 0, feedMessages: 0, feedErrors: 0 };
   /** @param {string} topic */
   const isFeed = (topic) => feedTopics.some((f) => topicMatches(f, topic)) && !topic.startsWith(`${mqttRoot}/`);
-  const mqtt = buildSubscriber(config, createSubscriber, log);
+  const mqtt = buildSubscriber(config, createSubscriber, log, now);
   if (mqtt) watchSubscriber(mqtt, { config, now, log, onMessage: createMessageHandler(store, isFeed, counters, createStoreErrorLogger(now, log)) });
 
   // The summary is serialised once per SNAPSHOT_TTL_MS and the bytes reused, so
