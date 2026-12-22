@@ -112,7 +112,7 @@ test('should pick button classes for a call to action by variant and size', () =
   assert.equal(getCtaClass('primary', 'lg'), 'btn-primary btn-lg');
   assert.equal(getCtaClass('outline', 'sm'), 'btn-outline btn-sm');
   assert.equal(getCtaClass('ghost'), 'btn-ghost');
-  assert.match(getCtaClass('secondary', 'lg'), /^btn btn-lg /);
+  assert.match(getCtaClass('secondary', 'lg'), /^btn bg-primary-100 .* btn-lg$/);
   // Not a variant ctaSchema allows (getCtaClass's type refuses it), but a bad value at run time is still a button.
   assert.equal(getCtaClass('something-new'), 'btn-primary', 'an unknown variant is still a button');
 });
