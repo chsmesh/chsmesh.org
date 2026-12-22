@@ -4,16 +4,12 @@ import Hero from '../components/Hero.astro';
 import SiteLink from '../components/SiteLink.astro';
 import CtaLink from '../components/CtaLink.astro';
 import { getGlobal } from '../utils/global.ts';
-import { resolveSiteLink } from '../utils/siteLinks.ts';
 
 // Page copy comes from src/content/global/status.md; the numbers come from the
 // status service (services/status) at runtime, so this page builds without it.
 const page = await getGlobal('status');
 const stats = page.stats;
-const site = await getGlobal('site');
-// The header and footer rule: a link opens in a new tab when the editor ticked
-// `external`, or, left unset, when it points at another website.
-const externalMaps = page.externalMaps.links.map((link) => resolveSiteLink(link, site.links));
+const externalMaps = page.externalMaps.links;
 ---
 
 <Layout title={page.pageTitle} description={page.pageDescription}>

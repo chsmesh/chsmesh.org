@@ -1,8 +1,9 @@
 ---
 /**
- * The arrow-out-of-a-box icon that marks a link to another website. It is
- * decorative: a link that needs to say it opens a new tab says so in text, as
- * SiteLink.astro does.
+ * What marks a link that opens in a new tab: the arrow-out-of-a-box icon
+ * (decorative, sized by `class`) and a screen-reader note that says so.
+ * SiteLink.astro and CtaLink.astro both render it, so text links and buttons
+ * say it the same way.
  */
 interface Props {
   class: string;
@@ -13,4 +14,4 @@ const { class: className } = Astro.props;
 
 <svg class={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-</svg>
+</svg><span class="sr-only">(opens in a new tab)</span>

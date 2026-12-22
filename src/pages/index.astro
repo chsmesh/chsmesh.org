@@ -6,7 +6,6 @@ import GuideCard from '../components/GuideCard.astro';
 import BuildCard from '../components/BuildCard.astro';
 import { getCollection } from 'astro:content';
 import { getGlobal } from '../utils/global.ts';
-import { resolveSiteLink } from '../utils/siteLinks.ts';
 import CtaLink from '../components/CtaLink.astro';
 import SiteLink from '../components/SiteLink.astro';
 import { splitMeetupsByTime } from '../utils/meetupDates.ts';
@@ -109,7 +108,7 @@ const stats = home.stats;
             <h3 class="text-lg font-semibold mb-2">{feature.title}</h3>
             <p class="text-neutral-600 text-sm">{feature.description}</p>
             {feature.link && (
-              <SiteLink {...resolveSiteLink(feature.link, site.links)} class="inline-block mt-3 text-sm font-medium text-primary-700 hover:text-primary-800 underline" />
+              <SiteLink {...feature.link} class="inline-block mt-3 text-sm font-medium text-primary-700 hover:text-primary-800 underline" />
             )}
           </div>
         ))}

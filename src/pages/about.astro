@@ -1,14 +1,11 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
-import { resolveSiteLink } from '../utils/siteLinks.ts';
 import { getGlobal } from '../utils/global.ts';
 import CtaLink from '../components/CtaLink.astro';
 import SiteLink from '../components/SiteLink.astro';
 
 const about = await getGlobal('about');
-const site = await getGlobal('site');
-const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: about.community.ctaHref }, site.links);
 ---
 
 <Layout title={about.pageTitle} description={about.pageDescription}>
@@ -76,7 +73,7 @@ const communityCta = resolveSiteLink({ label: about.community.ctaLabel, href: ab
         </div>
         <p class="text-center mt-6 text-neutral-500">
           {about.community.ctaText}{' '}
-          <SiteLink {...communityCta} class="text-primary-700 hover:underline" />
+          <SiteLink label={about.community.ctaLabel} href={about.community.ctaHref} class="text-primary-700 hover:underline" />
         </p>
       </div>
 
