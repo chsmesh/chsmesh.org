@@ -413,7 +413,7 @@ test('submit: requests that cannot be a submission are answered before any slot,
   }
 });
 
-test('submit: an upstream failure is answered 502; a bug goes on to the logged 500; both hand every slot back', async () => {
+test('submit: an upstream failure is answered 502; a bug anywhere goes on to the logged 500; both hand every slot back', async () => {
   const GUIDE = { title: 'A guide', description: 'D', content: 'C', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
   const HOST = { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@example.com' };
   let failure = null;
@@ -430,7 +430,12 @@ test('submit: an upstream failure is answered 502; a bug goes on to the logged 5
   };
   const discordClient = { configured: true, notifySubmission: async () => true, notifyContact: fail };
   const { lines, log } = quietLog();
-  const submit = createSubmitHandler({ siteOrigin: '', github, discord: discordClient, verifyTurnstile: async () => 'ok', log, now: Date.now });
+  let verifyBug = null;
+  const verifyTurnstile = async () => {
+    if (verifyBug) throw verifyBug;
+    return 'ok';
+  };
+  const submit = createSubmitHandler({ siteOrigin: '', github, discord: discordClient, verifyTurnstile, log, now: Date.now });
   const send = async (kind, payload) => {
     const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(payload))]), { method: 'POST', headers: { 'content-type': 'application/json' }, socket: { remoteAddress: '203.0.113.9' } });
     const res = fakeResponse();
@@ -453,7 +458,13 @@ test('submit: an upstream failure is answered 502; a bug goes on to the logged 5
     for (let i = 0; i < 6; i++) await assert.rejects(send('host', HOST), (error) => error === bug);
     assert.deepEqual(lines, [], 'not logged here as an outage');
 
+    // A bug before delivery (Turnstile handling, an image parser in
+    // validate) hands the visitor's slot back too.
     failure = null;
+    verifyBug = new TypeError('cannot read the verdict');
+    for (let i = 0; i < 6; i++) await assert.rejects(send('guide', GUIDE), (error) => error === verifyBug);
+    verifyBug = null;
+
     assert.equal(await send('guide', GUIDE), 200, 'no slot was kept');
     assert.equal(await send('host', HOST), 200);
   } finally {
