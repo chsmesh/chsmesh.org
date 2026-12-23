@@ -8,7 +8,7 @@ import { SPECS } from './specs.mjs';
 import { buildFile, slugify } from './content-file.mjs';
 import { isSubmissionTitle, pullRequestBody, pullRequestLabels, pullRequestTitle, workflowBranch } from './pull-request.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
-import { errorMessage, isPlainObject } from './util.mjs';
+import { UpstreamError, errorDetail, errorMessage, isPlainObject } from './util.mjs';
 
 /** @import { ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
@@ -27,7 +27,7 @@ const LABEL_ATTEMPTS = 2;
  * A GitHub call that GitHub answered with an error. `status` is GitHub's
  * response status, never one to pass on to the visitor.
  */
-class GitHubError extends Error {
+class GitHubError extends UpstreamError {
   /**
    * @param {string} message
    * @param {number} status
@@ -49,7 +49,7 @@ class GitHubError extends Error {
  */
 function shaOf(value, what) {
   if (isPlainObject(value) && typeof value.sha === 'string') return value.sha;
-  throw new Error(`GitHub returned no sha for ${what}`);
+  throw new UpstreamError(`GitHub returned no sha for ${what}`);
 }
 
 /**
@@ -82,8 +82,8 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
 
   /**
    * One REST call. A GET answered 404 is null; any other error status throws
-   * a GitHubError. Every failure, a timeout or an unreadable answer too, says
-   * which call failed.
+   * a GitHubError. Every failure, a timeout or an unreadable answer too, is
+   * an UpstreamError that says which call failed.
    * @param {string} path
    * @param {{ method?: string, body?: unknown }} [options]
    * @returns {Promise<unknown>}
@@ -93,7 +93,7 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
       return await fetchGitHub(path, method, body);
     } catch (error) {
       if (error instanceof GitHubError) throw error;
-      throw new Error(`GitHub ${method} ${path} failed: ${errorMessage(error)}`, { cause: error });
+      throw new UpstreamError(`GitHub ${method} ${path} failed: ${errorMessage(error)}`, { cause: error });
     }
   }
 
@@ -144,7 +144,7 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
         request(`${repoPath}/git/blobs`, { method: 'POST', body: { content: attachment.bytes.toString('base64'), encoding: 'base64' } })
       ),
     ]);
-    if (!baseCommit) throw new Error(`base commit ${baseSha} not found`);
+    if (!baseCommit) throw new UpstreamError(`base commit ${baseSha} not found`);
     const tree = await request(`${repoPath}/git/trees`, {
       method: 'POST',
       body: {
@@ -169,7 +169,7 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
    */
   async function countOpenSubmissions() {
     const open = await request(`${repoPath}/pulls?state=open&base=${baseRef}&per_page=${OPEN_PULLS_PAGE}`);
-    if (!Array.isArray(open)) throw new Error('could not list open pull requests');
+    if (!Array.isArray(open)) throw new UpstreamError('could not list open pull requests');
     return open.filter((pr) => isPlainObject(pr) && isSubmissionTitle(pr.title)).length;
   }
 
@@ -197,7 +197,7 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
       request(`${repoPath}/git/ref/heads/${baseRef}`),
       ...probe.attachments.map((attachment) => request(`${repoPath}/contents/${attachment.path}?ref=${baseRef}`)),
     ]);
-    if (!base) throw new Error(`base branch ${baseBranch} not found`);
+    if (!base) throw new UpstreamError(`base branch ${baseBranch} not found`);
     const baseSha = shaOf(isPlainObject(base) ? base.object : undefined, `base branch ${baseBranch}`);
     return { baseSha, taken: Boolean(existingFile || existingBranch || existingPhotos.some(Boolean)) };
   }
@@ -261,7 +261,7 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
       });
     } catch (error) {
       await request(`${repoPath}/git/refs/heads/${branch}`, { method: 'DELETE' }).catch((cleanup) =>
-        log.error(`Could not delete orphaned branch ${branch}: ${errorMessage(cleanup)}`)
+        log.error(`Could not delete orphaned branch ${branch}: ${errorDetail(cleanup)}`)
       );
       throw error;
     }
@@ -281,7 +281,7 @@ export function createGitHubClient({ token, repo, baseBranch, fetch, log, now = 
         await request(`${repoPath}/issues/${number}/labels`, { method: 'POST', body: { labels: pullRequestLabels(kind) } });
         return true;
       } catch (error) {
-        log.error(`Could not label PR #${number} (attempt ${attempt}); it will not appear in the CMS Workflow view: ${errorMessage(error)}`);
+        log.error(`Could not label PR #${number} (attempt ${attempt}); it will not appear in the CMS Workflow view: ${errorDetail(error)}`);
       }
     }
     return false;

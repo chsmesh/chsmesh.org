@@ -340,7 +340,7 @@ test('without a Discord notice or a pull request URL, the log still says where t
   assert.ok(numbered.logs.includes('log: Submission (guide) from jordan@example.com: PR #7'), numbered.logs.join('\n'));
 });
 
-test('a GitHub call that times out or answers garbage is answered 502 and logged with the call that failed', async (t) => {
+test('a GitHub call that times out, cannot connect or answers garbage is answered 502 and logged with the call that failed and why', async (t) => {
   let answer;
   const svc = await service(t, { routes: { [`GET ${API}/pulls?`]: () => answer() } });
   const failures = [
@@ -351,6 +351,13 @@ test('a GitHub call that times out or answers garbage is answered 502 and logged
       /The operation was aborted due to timeout/,
     ],
     [() => new Response('<html>', { status: 200 }), /JSON/],
+    // fetch's own message is a bare "fetch failed"; the reason is its cause.
+    [
+      () => {
+        throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 140.82.112.6:443'), { code: 'ECONNREFUSED' }) });
+      },
+      /failed: fetch failed: connect ECONNREFUSED 140\.82\.112\.6:443$/,
+    ],
   ];
   for (const [respond, reason] of failures) {
     answer = respond;

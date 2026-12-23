@@ -6,7 +6,7 @@
 
 import crypto from 'node:crypto';
 import { sendJson, sendText, UPSTREAM_TIMEOUT_MS } from './http.mjs';
-import { errorMessage, isPlainObject, siteHostname } from './util.mjs';
+import { errorDetail, errorMessage, isPlainObject, siteHostname } from './util.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 
@@ -155,7 +155,8 @@ export function createOAuthHandlers({ siteOrigin, clientId, clientSecret, scope,
       return { status: 'error', payload: { error: reason } };
     } catch (error) {
       const reason = `token exchange failed: ${errorMessage(error)}`;
-      log.error(`CMS sign-in failed: ${reason}`);
+      // The log gets the cause chain; the sign-in window gets the message.
+      log.error(`CMS sign-in failed: token exchange failed: ${errorDetail(error)}`);
       return { status: 'error', payload: { error: reason } };
     }
   }

@@ -6,7 +6,7 @@
 import { SPECS, isContactKind, isKind, trippedHoneypot } from './specs.mjs';
 import { validate } from './validate.mjs';
 import { createRateLimiter, rateLimitKey } from './rate-limit.mjs';
-import { errorMessage, isPlainObject } from './util.mjs';
+import { UpstreamError, errorDetail, isPlainObject } from './util.mjs';
 import { RequestBodyError, clientIp, readJson, sendJson } from './http.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -105,27 +105,33 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
    * @param {ServerResponse} res
    * @param {ContactKind} kind
    * @param {SubmissionData} data
-   * @param {{ suspect: boolean, refundAndSend: RefundAndSend }} options
+   * @param {{ suspect: boolean, refund: () => void, refundAndSend: RefundAndSend }} options
    */
-  async function forwardContact(res, kind, data, { suspect, refundAndSend }) {
+  async function forwardContact(res, kind, data, { suspect, refund, refundAndSend }) {
     try {
       await discord.notifyContact({ kind, data, suspect });
-      // The offer's details stay out of the logs; Discord has them.
-      log.log(`Forwarded ${kind} offer to the moderators' channel`);
-      return sendJson(res, 200, { ok: true });
     } catch (error) {
-      log.error(`Could not forward ${kind} offer: ${errorMessage(error)}`);
+      // Only Discord failing is an outage. Anything else is a bug: hand the
+      // slot back and let server.mjs log it and answer 500.
+      if (!(error instanceof UpstreamError)) {
+        refund();
+        throw error;
+      }
+      log.error(`Could not forward ${kind} offer: ${errorDetail(error)}`);
       return refundAndSend(502, { ok: false, error: NOT_RECORDED });
     }
+    // The offer's details stay out of the logs; Discord has them.
+    log.log(`Forwarded ${kind} offer to the moderators' channel`);
+    return sendJson(res, 200, { ok: true });
   }
 
   /**
    * @param {ServerResponse} res
    * @param {ContentKind} kind
    * @param {{ data: SubmissionData, notes: string[] }} submission
-   * @param {{ refundAndSend: RefundAndSend }} options
+   * @param {{ refund: () => void, refundAndSend: RefundAndSend }} options
    */
-  async function openSubmission(res, kind, { data, notes }, { refundAndSend }) {
+  async function openSubmission(res, kind, { data, notes }, { refund, refundAndSend }) {
     // Every content kind's spec requires both (helpers.test.mjs holds SPECS
     // to it), so validate() has already checked them; read them once here
     // and pass them on typed.
@@ -162,8 +168,16 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
       }
       pr = await github.openPullRequest(kind, data, { title, notes });
     } catch (error) {
-      // Logged for the operator; the visitor gets a generic 502.
-      log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
+      // GitHub failing is an outage: logged for the operator, and the visitor
+      // gets a generic 502. Anything else (building the file or the pull
+      // request body, say) is a bug: nothing was published, so both slots
+      // go back, and server.mjs logs it with its stack and answers 500.
+      if (!(error instanceof UpstreamError)) {
+        refundGlobal();
+        refund();
+        throw error;
+      }
+      log.error(`Submission failed (${kind}): ${errorDetail(error)}`);
       return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
     } finally {
       opening -= 1;
@@ -241,8 +255,8 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     const { ok, errors, notes, data } = validate(kind, payload);
     if (!ok) return refundAndSend(400, badRequestBody('some fields need fixing', errors));
 
-    if (isContactKind(kind)) return forwardContact(res, kind, data, { suspect: honeypot, refundAndSend });
-    return openSubmission(res, kind, { data, notes }, { refundAndSend });
+    if (isContactKind(kind)) return forwardContact(res, kind, data, { suspect: honeypot, refund: refundClient, refundAndSend });
+    return openSubmission(res, kind, { data, notes }, { refund: refundClient, refundAndSend });
   }
 
   return { handle, stop: () => clearInterval(sweeper) };

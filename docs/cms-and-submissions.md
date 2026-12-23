@@ -404,6 +404,7 @@ Submission responses:
 | `429` | Rate limited. |
 | `503` | The service has no `GITHUB_TOKEN` (for a host offer: no `DISCORD_WEBHOOK_URL`). |
 | `502` | GitHub or the network failed while opening the pull request (for a host offer: the Discord webhook failed), or Cloudflare's Turnstile check could not be reached or gave no verdict (`error` is `could not reach the verification service, please try again later`). |
+| `500 { ok: false, error: 'internal error' }` | A bug in the service, not an outage. The log has it with its stack on an `Unhandled error for POST /api/submit/<kind>` line. Nothing was published and the attempt is not counted against the rate limits. |
 
 ### Troubleshooting
 
@@ -413,7 +414,7 @@ Submission responses:
 | GitHub says the `redirect_uri` is not associated with this application | The OAuth App's callback URL is not `<SITE_ORIGIN>/api/auth/callback`. Fix it in the app settings; no restart needed. |
 | CMS sign-in window says `Sign-in failed` | The service log has the same reason on a `CMS sign-in failed:` line: GitHub's answer (after a rotated `GITHUB_OAUTH_CLIENT_SECRET`: `The client_id and/or client_secret passed are incorrect.`) or why GitHub could not be reached (`token exchange failed: GitHub responded 502` during a GitHub outage). |
 | CMS sign-in returns 503 | `GITHUB_OAUTH_CLIENT_ID` or `GITHUB_OAUTH_CLIENT_SECRET` is empty. |
-| Forms fail and `/api/` returns 502 | Look at the response body. With no JSON body, nginx cannot reach the service: check that the `submissions` container is running and healthy. `could not reach the verification service…` means Cloudflare's siteverify could not be reached (log: `Turnstile: siteverify request failed`) or answered without a verdict (log: `Turnstile: siteverify answered without a verdict`). `could not record the submission…` means GitHub failed (log: `Submission failed`, naming the call) or, for a host offer, Discord did. |
+| Forms fail and `/api/` returns 502 | Look at the response body. With no JSON body, nginx cannot reach the service: check that the `submissions` container is running and healthy. `could not reach the verification service…` means Cloudflare's siteverify could not be reached (log: `Turnstile: siteverify request failed`) or answered without a verdict (log: `Turnstile: siteverify answered without a verdict`). `could not record the submission…` means GitHub failed (log: `Submission failed`, naming the call and the network reason, such as `ECONNREFUSED` or `ENOTFOUND`) or, for a host offer, Discord did. |
 | Form says verification failed | Turnstile rejected the token. The service log names the reason. A hostname mismatch means the widget's hostnames do not include this site. |
 | The CI check on a CMS pull request is red | Usually a draft with empty required fields. Finish the entry; it will go green. |
 | A submission pull request exists but is not in the CMS Workflow view | It is missing the `cms/pending_review` label (the Discord notice flags this and the service log says why), or its branch was renamed. Add the label on GitHub; the branch must stay `cms/<collection>/<slug>`. |

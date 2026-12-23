@@ -5,7 +5,7 @@
 import { SPECS } from './specs.mjs';
 import { CMS_STATUS_LABEL } from './pull-request.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
-import { errorMessage, truncate } from './util.mjs';
+import { UpstreamError, errorDetail, truncate } from './util.mjs';
 
 /** @import { ContactKind, ContentKind } from './specs.mjs' */
 /** @import { SubmissionData } from './validate.mjs' */
@@ -141,7 +141,7 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
         if (!res.ok) log.error(`Discord webhook responded ${res.status}`);
         return res.ok;
       } catch (error) {
-        log.error(`Discord notification failed: ${errorMessage(error)}`);
+        log.error(`Discord notification failed: ${errorDetail(error)}`);
         return false;
       }
     },
@@ -149,14 +149,23 @@ export function createDiscordNotifier({ webhookUrl, fetch, log }) {
     /**
      * Forward a contact-only offer. Contact-only kinds have no pull request to
      * fall back on: the Discord message is the only record, so a failed
-     * delivery rejects and fails the request, as does a missing webhook.
+     * delivery rejects with an UpstreamError and fails the request. A missing
+     * webhook rejects with a plain Error: submit.mjs checks `configured`
+     * first, so reaching the call without one is a bug.
      * @param {ContactNoticeInput} notice
      * @returns {Promise<void>}
      */
     async notifyContact(notice) {
       if (!webhookUrl) throw new Error('Discord webhook is not configured');
-      const res = await post(contactNotice(notice), CONTACT_TIMEOUT_MS);
-      if (!res.ok) throw new Error(`Discord webhook responded ${res.status}`);
+      // Built outside the try: a fault in the notice is a bug, not an outage.
+      const body = contactNotice(notice);
+      let res;
+      try {
+        res = await post(body, CONTACT_TIMEOUT_MS);
+      } catch (error) {
+        throw new UpstreamError('Discord webhook call failed', { cause: error });
+      }
+      if (!res.ok) throw new UpstreamError(`Discord webhook responded ${res.status}`);
     },
   };
 }
