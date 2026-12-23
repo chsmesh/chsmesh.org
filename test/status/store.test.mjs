@@ -69,6 +69,23 @@ test('store builds node, gateway and infrastructure state without keeping messag
   assert.equal(infra['!e20c4c89'].activity.at(-1), 1);
 });
 
+test('a packet with no sender, or a broadcast sender, is ignored outright', () => {
+  const now = clockAt('2026-11-14T15:00:00Z');
+  const store = createStore({ infrastructure: INFRA, root: ROOT, now });
+  for (const from of [0, 0xffffffff]) {
+    const envelope = env('text');
+    envelope.packet.from = from;
+    assert.deepEqual(store.ingest(topic('LongFast'), envelope), { ignored: true });
+  }
+  const s = store.snapshot();
+  assert.equal(s.totals.activeNodes, 0, 'no !00000000 or !ffffffff node');
+  assert.equal(s.nodes.length, 0);
+  assert.equal(s.totals.packets24h, 0);
+  assert.equal(s.totals.gatewaysOnline, 0, 'a malformed upload does not count for its gateway');
+  assert.equal(s.lastMessageAt, null, 'nor as the last usable upload');
+  assert.equal(s.infrastructure.find((r) => r.id === '!e20c4c89').status, 'unseen', 'and credits no relay');
+});
+
 test('relay bytes credit infrastructure only when unambiguous', () => {
   const now = clockAt('2026-11-14T15:00:00Z');
   const store = createStore({ infrastructure: INFRA, root: ROOT, now });

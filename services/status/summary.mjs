@@ -335,8 +335,8 @@ export function buildSnapshot(state, t, opt) {
   const dayBuckets = lastDayBuckets(hours, t);
   const onlineMs = opt.gatewayOnlineMinutes * MINUTE;
   const gatewaysOnline = [...gateways.values()].filter((g) => t - g.lastUpload <= onlineMs).length;
-  // A node can report NaN utilization, which round1 stores as null; that is
-  // no reading, so it is left out of the median.
+  // A node can report NaN or Infinity utilization, which round1 stores as
+  // null; that is no reading, so it is left out of the median.
   const recentUtil = [...nodes.values()].flatMap(({ telemetry }) =>
     telemetry && telemetry.channelUtilization !== null && t - telemetry.at <= 2 * HOUR ? [telemetry.channelUtilization] : [],
   );
