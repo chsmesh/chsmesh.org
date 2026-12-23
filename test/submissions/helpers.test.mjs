@@ -614,6 +614,17 @@ test('control and bidirectional override characters are stripped from text', () 
   assert.deepEqual(data.prerequisites, ['ab']);
 });
 
+test('list fields take only text items; a newline or comma separated string still works', () => {
+  const base = { title: 'T', description: 'D', content: 'C', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
+  for (const prerequisites of [[null], [{}], [true], [1], ['ok', ['nested']]]) {
+    const result = validate('guide', { ...base, prerequisites });
+    assert.equal(result.ok, false, JSON.stringify(prerequisites));
+    assert.match(result.errors.join('; '), /prerequisites items must be text/);
+  }
+  assert.deepEqual(validate('guide', { ...base, prerequisites: 'A device\nPatience, time' }).data.prerequisites, ['A device', 'Patience', 'time']);
+  assert.deepEqual(validate('guide', { ...base, prerequisites: [' A device ', ''] }).data.prerequisites, ['A device']);
+});
+
 test('raw HTML in a body is flagged for the reviewer, plain markdown is not', () => {
   const base = { title: 'T', description: 'D', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
   for (const content of ['<meta http-equiv="refresh" content="0;url=https://evil.example">', 'x <style>a{}</style>', '<!-- hi -->', '<img src="https://t.example/p.gif">']) {

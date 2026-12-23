@@ -240,6 +240,9 @@ function checkCoords(name, spec, raw, errors) {
 function checkStringList(name, spec, raw, errors) {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n|,/) : null;
   if (!list) return void errors.push(`${name} must be a list`);
+  // Only text items: cleanText would turn null or {} into "null" or
+  // "[object Object]" and commit that to the content file.
+  if (list.some((item) => typeof item !== 'string')) return void errors.push(`${name} items must be text`);
   const cleaned = list.map((item) => cleanText(item).trim()).filter(Boolean);
   if (cleaned.length > spec.maxItems) return void errors.push(`${name} may have at most ${spec.maxItems} items`);
   if (cleaned.some((item) => item.length > spec.maxLen)) return void errors.push(`${name} items must be at most ${spec.maxLen} characters`);
