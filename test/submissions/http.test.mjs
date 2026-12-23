@@ -52,12 +52,16 @@ const notFound = () => json({ message: 'Not Found' }, 404);
  * `promise`, or a rejection naming `what` after `ms`: a test latch that a
  * regression never releases then fails the test instead of hanging the suite.
  */
-function bounded(promise, what, ms = 2000) {
+async function bounded(promise, what, ms = 2000) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), ms);
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

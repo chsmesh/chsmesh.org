@@ -177,7 +177,7 @@ export const hopCount = (hopStart, hopLimit) => (hopStart > 0 && hopStart >= hop
  * @param {unknown} v
  * @returns {string | null}
  */
-export const senderId = (v) => (Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null);
+export const senderId = (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null);
 
 /**
  * A node id in a feeder report (a number or "!xxxxxxxx"), or null.
