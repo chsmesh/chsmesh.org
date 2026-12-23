@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  POSITION_DECIMALS, FEED_SKEW_MS, cleanNodeId, isFiniteNumber, isCount, roundPosition, isCoordinate, inBounds, inRegion, validBounds, hopCount, feedNodeId, feedTime, hasSignal,
+  POSITION_DECIMALS, FEED_SKEW_MS, cleanNodeId, isFiniteNumber, isCount, roundPosition, isCoordinate, inBounds, inRegion, validBounds, hopCount, senderId, feedNodeId, feedTime, hasSignal,
 } from '../../services/status/sanitize.mjs';
 import { MAX_HOPS } from '../../services/status/mesh.mjs';
 
@@ -59,6 +59,16 @@ test('hop count comes from hop_start and hop_limit, null when unknown', () => {
   assert.equal(hopCount(3, 5), null, 'limit above start: nonsense');
   assert.equal(MAX_HOPS, 7);
   assert.equal(hopCount(200, 0), MAX_HOPS);
+});
+
+test('a packet sender is a single node: not 0 (no from) and not broadcast', () => {
+  assert.equal(senderId(0xf196051c), '!f196051c');
+  assert.equal(senderId(1), '!00000001');
+  assert.equal(senderId(0), null, 'a packet decoded with no from');
+  assert.equal(senderId(0xffffffff), null, 'broadcast');
+  assert.equal(senderId(-1), null);
+  assert.equal(senderId(1.5), null);
+  assert.equal(senderId(undefined), null);
 });
 
 test('feeder node ids may be numbers or !ids', () => {

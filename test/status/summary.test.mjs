@@ -24,6 +24,9 @@ test('round1 and median', () => {
   assert.equal(round1(4.349), 4.3);
   assert.equal(round1(null), null);
   assert.equal(round1(NaN), null);
+  assert.equal(round1(Infinity), null, 'a float32 reading can decode as Infinity');
+  assert.equal(round1(-Infinity), null);
+  assert.equal(round1(undefined), null);
   assert.equal(median([]), null);
   assert.equal(median([3, 1, 2]), 2);
   assert.equal(median([4, 1, 2, 3]), 2.5);

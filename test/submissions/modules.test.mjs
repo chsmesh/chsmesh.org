@@ -81,6 +81,26 @@ test('util: errorStack gives the stack, else the message, else the thrown value'
   assert.equal(util.errorStack('a string'), 'a string');
 });
 
+test('util: errorDetail follows the cause chain, without repeating a message or a code', () => {
+  const refused = Object.assign(new Error('connect ECONNREFUSED 140.82.112.6:443'), { code: 'ECONNREFUSED' });
+  const fetchFailed = new TypeError('fetch failed', { cause: refused });
+  assert.equal(util.errorMessage(fetchFailed), 'fetch failed', 'errorMessage, for the client, is unchanged');
+  assert.equal(util.errorDetail(fetchFailed), 'fetch failed: connect ECONNREFUSED 140.82.112.6:443');
+  // github.mjs wraps fetch's error and puts its message in its own.
+  const wrapped = new Error('GitHub GET /x failed: fetch failed', { cause: fetchFailed });
+  assert.equal(util.errorDetail(wrapped), 'GitHub GET /x failed: fetch failed: connect ECONNREFUSED 140.82.112.6:443');
+  const dns = new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo failed'), { code: 'ENOTFOUND' }) });
+  assert.equal(util.errorDetail(dns), 'fetch failed: getaddrinfo failed (ENOTFOUND)', 'a code the message leaves out is added');
+  const both = Object.assign(new AggregateError([new Error('connect ECONNREFUSED ::1:443'), new Error('connect ECONNREFUSED 127.0.0.1:443')], ''), { code: 'ECONNREFUSED' });
+  assert.equal(util.errorDetail(new TypeError('fetch failed', { cause: both })), 'fetch failed: connect ECONNREFUSED ::1:443; connect ECONNREFUSED 127.0.0.1:443');
+  assert.equal(util.errorDetail(new Error('outer', { cause: 'a string' })), 'outer: a string');
+  const loop = new Error('loop');
+  loop.cause = new Error('back', { cause: loop });
+  assert.match(util.errorDetail(loop), /^loop: back/, 'a cycle stops');
+  assert.equal(util.errorDetail('not an error'), 'not an error');
+  assert.equal(util.errorDetail(new Error('plain')), 'plain');
+});
+
 test('util: truncate cuts to the limit with an ellipsis, never through a surrogate pair', () => {
   assert.equal(util.truncate('abc', 3), 'abc');
   assert.equal(util.truncate('abcd', 3), 'ab…');
@@ -283,6 +303,31 @@ test('discord: a network error or timeout on a submission notice resolves false,
   }
 });
 
+test('upstream clients reject with an UpstreamError for an outage, and anything else for a bug', async () => {
+  const refused = new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+  const down = async () => {
+    throw refused;
+  };
+  const gh = createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: down, log: quietLog().log });
+  const outage = await gh.countOpenSubmissions().catch((error) => error);
+  assert.ok(outage instanceof util.UpstreamError, String(outage));
+  assert.equal(outage.cause, refused);
+  const answering = (status) => createGitHubClient({ token: 't', repo: 'o/r', baseBranch: 'main', fetch: async () => json({ message: 'nope' }, status), log: quietLog().log });
+  assert.ok((await answering(500).countOpenSubmissions().catch((error) => error)) instanceof util.UpstreamError, 'an error status');
+  assert.ok((await answering(200).countOpenSubmissions().catch((error) => error)) instanceof util.UpstreamError, 'an answer of the wrong shape');
+
+  const host = { kind: 'host', data: { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@b.example' } };
+  const unreachable = discord.createDiscordNotifier({ webhookUrl: 'https://discord.test/hook', fetch: down, log: quietLog().log });
+  const failed = await unreachable.notifyContact(host).catch((error) => error);
+  assert.ok(failed instanceof util.UpstreamError, String(failed));
+  assert.equal(util.errorDetail(failed), 'Discord webhook call failed: fetch failed: connect ECONNREFUSED');
+  const refusing = discord.createDiscordNotifier({ webhookUrl: 'https://discord.test/hook', fetch: async () => new Response(null, { status: 500 }), log: quietLog().log });
+  assert.ok((await refusing.notifyContact(host).catch((error) => error)) instanceof util.UpstreamError);
+  // A notice that cannot be built is our bug, and Discord is never called.
+  const broken = await unreachable.notifyContact({ kind: 'host', data: null }).catch((error) => error);
+  assert.ok(broken instanceof TypeError && !(broken instanceof util.UpstreamError), String(broken));
+});
+
 test('oauth: cookies parse leniently', () => {
   assert.deepEqual(parseCookies('a=1; chsmesh_oauth_state=abc=def; bad=%E0%A4%A; =x; empty='), { a: '1', chsmesh_oauth_state: 'abc=def', bad: '%E0%A4%A' });
   assert.deepEqual(parseCookies(), {});
@@ -363,6 +408,65 @@ test('submit: requests that cannot be a submission are answered before any slot,
     assert.deepEqual(await answer({ method: 'GET' }, 'guide'), [405, { ok: false, error: 'method not allowed' }, 'POST']);
     assert.deepEqual(await answer({ method: 'POST', headers: { origin: 'https://evil.example' } }, 'guide'), [403, { ok: false, error: 'cross-origin submissions are not accepted' }, undefined]);
     assert.deepEqual(await answer({ method: 'POST' }, 'host'), [503, { ok: false, error: 'submissions are temporarily unavailable' }, undefined]);
+  } finally {
+    submit.stop();
+  }
+});
+
+test('submit: an upstream failure is answered 502; a bug anywhere goes on to the logged 500; both hand every slot back', async () => {
+  const GUIDE = { title: 'A guide', description: 'D', content: 'C', category: 'hardware', difficulty: 'beginner', submitterEmail: 'a@example.com' };
+  const HOST = { name: 'N', area: 'A', siteType: 'home', submitterEmail: 'a@example.com' };
+  let failure = null;
+  const fail = async () => {
+    if (failure) throw failure;
+  };
+  const github = {
+    configured: true,
+    countOpenSubmissions: async () => 0,
+    openPullRequest: async () => {
+      await fail();
+      return { url: 'https://github.com/o/r/pull/1', number: 1, labelled: true };
+    },
+  };
+  const discordClient = { configured: true, notifySubmission: async () => true, notifyContact: fail };
+  const { lines, log } = quietLog();
+  let verifyBug = null;
+  const verifyTurnstile = async () => {
+    if (verifyBug) throw verifyBug;
+    return 'ok';
+  };
+  const submit = createSubmitHandler({ siteOrigin: '', github, discord: discordClient, verifyTurnstile, log, now: Date.now });
+  const send = async (kind, payload) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(payload))]), { method: 'POST', headers: { 'content-type': 'application/json' }, socket: { remoteAddress: '203.0.113.9' } });
+    const res = fakeResponse();
+    await submit.handle(req, res, kind);
+    return res.status;
+  };
+  try {
+    // More tries than the visitor's 5 an hour and everyone's 20: refused or
+    // failed, none of them costs a slot.
+    failure = new util.UpstreamError('GitHub POST /pulls failed: fetch failed', { cause: new Error('connect ECONNREFUSED') });
+    for (let i = 0; i < 21; i++) assert.equal(await send('guide', GUIDE), 502);
+    assert.ok(lines.includes('error: Submission failed (guide): GitHub POST /pulls failed: fetch failed: connect ECONNREFUSED'), lines.join('\n'));
+    for (let i = 0; i < 6; i++) assert.equal(await send('host', HOST), 502);
+    assert.ok(lines.some((line) => line.startsWith('error: Could not forward host offer: GitHub POST')));
+
+    const bug = new TypeError('Unsupported YAML scalar: object');
+    failure = bug;
+    lines.length = 0;
+    for (let i = 0; i < 21; i++) await assert.rejects(send('guide', GUIDE), (error) => error === bug, 'server.mjs logs it with its stack and answers 500');
+    for (let i = 0; i < 6; i++) await assert.rejects(send('host', HOST), (error) => error === bug);
+    assert.deepEqual(lines, [], 'not logged here as an outage');
+
+    // A bug before delivery (Turnstile handling, an image parser in
+    // validate) hands the visitor's slot back too.
+    failure = null;
+    verifyBug = new TypeError('cannot read the verdict');
+    for (let i = 0; i < 6; i++) await assert.rejects(send('guide', GUIDE), (error) => error === verifyBug);
+    verifyBug = null;
+
+    assert.equal(await send('guide', GUIDE), 200, 'no slot was kept');
+    assert.equal(await send('host', HOST), 200);
   } finally {
     submit.stop();
   }

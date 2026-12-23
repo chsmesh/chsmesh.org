@@ -21,7 +21,6 @@ const ALT_MAX = 160;
 // The most photos a field takes when its config does not say.
 const DEFAULT_MAX_PHOTOS = 6;
 
-
 interface PhotoPayload {
   /** Base64 JPEG, no data: prefix. */
   data: string;

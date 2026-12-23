@@ -75,11 +75,12 @@ export const roundPosition = (x, d = POSITION_DECIMALS) => Math.round(x * 10 ** 
 
 /**
  * A reported metric (telemetry percent) to one decimal place; null when it is
- * missing or NaN.
+ * missing or not a finite number (a float32 reading can decode as NaN or
+ * Infinity).
  * @param {number | null | undefined} x
  * @returns {number | null}
  */
-export const round1 = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 10) / 10);
+export const round1 = (x) => (isFiniteNumber(x) ? Math.round(x * 10) / 10 : null);
 
 /**
  * A real coordinate: finite, latitude -90..90, longitude -180..180. Callers
@@ -171,12 +172,20 @@ export function parseTopic(topic, root) {
 export const hopCount = (hopStart, hopLimit) => (hopStart > 0 && hopStart >= hopLimit ? Math.min(hopStart - hopLimit, MAX_HOPS) : null);
 
 /**
+ * The node id of a packet's sender, or null when it names no single node:
+ * 0 (a packet decoded with no `from`) or 0xffffffff (broadcast).
+ * @param {unknown} v
+ * @returns {string | null}
+ */
+export const senderId = (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null);
+
+/**
  * A node id in a feeder report (a number or "!xxxxxxxx"), or null.
  * @param {unknown} v
  * @returns {string | null}
  */
 export function feedNodeId(v) {
-  if (typeof v === 'number') return Number.isInteger(v) && v > 0 && v < 0xffffffff ? nodeId(v) : null;
+  if (typeof v === 'number') return senderId(v);
   return cleanNodeId(v);
 }
 

@@ -6,7 +6,7 @@
 import { SPECS, isContactKind, isKind, trippedHoneypot } from './specs.mjs';
 import { validate } from './validate.mjs';
 import { createRateLimiter, rateLimitKey } from './rate-limit.mjs';
-import { errorMessage, isPlainObject } from './util.mjs';
+import { UpstreamError, errorDetail, isPlainObject } from './util.mjs';
 import { RequestBodyError, clientIp, readJson, sendJson } from './http.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -110,13 +110,16 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
   async function forwardContact(res, kind, data, { suspect, refundAndSend }) {
     try {
       await discord.notifyContact({ kind, data, suspect });
-      // The offer's details stay out of the logs; Discord has them.
-      log.log(`Forwarded ${kind} offer to the moderators' channel`);
-      return sendJson(res, 200, { ok: true });
     } catch (error) {
-      log.error(`Could not forward ${kind} offer: ${errorMessage(error)}`);
+      // Only Discord failing is an outage. Anything else is a bug, for
+      // handle() to refund and server.mjs to log and answer 500.
+      if (!(error instanceof UpstreamError)) throw error;
+      log.error(`Could not forward ${kind} offer: ${errorDetail(error)}`);
       return refundAndSend(502, { ok: false, error: NOT_RECORDED });
     }
+    // The offer's details stay out of the logs; Discord has them.
+    log.log(`Forwarded ${kind} offer to the moderators' channel`);
+    return sendJson(res, 200, { ok: true });
   }
 
   /**
@@ -162,8 +165,16 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
       }
       pr = await github.openPullRequest(kind, data, { title, notes });
     } catch (error) {
-      // Logged for the operator; the visitor gets a generic 502.
-      log.error(`Submission failed (${kind}): ${errorMessage(error)}`);
+      // GitHub failing is an outage: logged for the operator, and the visitor
+      // gets a generic 502. Anything else (building the file or the pull
+      // request body, say) is a bug: nothing was published, so the hourly
+      // slot goes back here, the visitor's in handle(), and server.mjs logs
+      // it with its stack and answers 500.
+      if (!(error instanceof UpstreamError)) {
+        refundGlobal();
+        throw error;
+      }
+      log.error(`Submission failed (${kind}): ${errorDetail(error)}`);
       return refundAllAndSend(502, { ok: false, error: NOT_RECORDED });
     } finally {
       opening -= 1;
@@ -198,6 +209,28 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
     // visitor one of their submissions. nginx bounds the attempts.
     const refundClient = clientLimiter.take(limitKey);
     if (!refundClient) return sendJson(res, 429, { ok: false, error: 'too many submissions, try again later' });
+    try {
+      return await accept(req, res, kind, { ip, refundClient });
+    } catch (error) {
+      // A bug anywhere past this point (reading the body, Turnstile, an image
+      // parser, building the pull request) is not the visitor's doing: hand
+      // the slot back and let server.mjs log it and answer 500. A refund
+      // already made is not made twice.
+      refundClient();
+      throw error;
+    }
+  }
+
+  /**
+   * Everything after the visitor's rate limit slot is taken: read, check and
+   * deliver the submission. Every refusal hands the slot back; a throw is a
+   * bug, which handle() refunds.
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {Kind} kind
+   * @param {{ ip: string, refundClient: () => void }} slot
+   */
+  async function accept(req, res, kind, { ip, refundClient }) {
     /** @type {RefundAndSend} */
     const refundAndSend = (status, body) => {
       refundClient();
@@ -209,12 +242,9 @@ export function createSubmitHandler({ siteOrigin, github, discord, verifyTurnsti
       payload = await readJson(req, SPECS[kind].maxBodyBytes ?? MAX_BODY_BYTES);
     } catch (error) {
       // readJson rejects only with a RequestBodyError, whose status and
-      // message are meant for the client. Anything else is a bug: hand the
-      // slot back and let server.mjs log it and answer 500.
-      if (!(error instanceof RequestBodyError)) {
-        refundClient();
-        throw error;
-      }
+      // message are meant for the client. Anything else is a bug, for
+      // handle() to refund and server.mjs to log and answer 500.
+      if (!(error instanceof RequestBodyError)) throw error;
       const { status, message } = error;
       return refundAndSend(status, status === 400 ? badRequestBody(message) : { ok: false, error: message });
     }

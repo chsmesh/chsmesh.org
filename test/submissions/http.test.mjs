@@ -49,6 +49,22 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const notFound = () => json({ message: 'Not Found' }, 404);
 
 /**
+ * `promise`, or a rejection naming `what` after `ms`: a test latch that a
+ * regression never releases then fails the test instead of hanging the suite.
+ */
+async function bounded(promise, what, ms = 2000) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * A stand-in for GitHub, Discord and Cloudflare. `routes` maps
  * "METHOD url-prefix" to a handler; later entries win, so a test overrides
  * only what it cares about. Every call is recorded in `calls`.
@@ -328,7 +344,7 @@ test('without a Discord notice or a pull request URL, the log still says where t
   assert.ok(numbered.logs.includes('log: Submission (guide) from jordan@example.com: PR #7'), numbered.logs.join('\n'));
 });
 
-test('a GitHub call that times out or answers garbage is answered 502 and logged with the call that failed', async (t) => {
+test('a GitHub call that times out, cannot connect or answers garbage is answered 502 and logged with the call that failed and why', async (t) => {
   let answer;
   const svc = await service(t, { routes: { [`GET ${API}/pulls?`]: () => answer() } });
   const failures = [
@@ -339,6 +355,13 @@ test('a GitHub call that times out or answers garbage is answered 502 and logged
       /The operation was aborted due to timeout/,
     ],
     [() => new Response('<html>', { status: 200 }), /JSON/],
+    // fetch's own message is a bare "fetch failed"; the reason is its cause.
+    [
+      () => {
+        throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 140.82.112.6:443'), { code: 'ECONNREFUSED' }) });
+      },
+      /failed: fetch failed: connect ECONNREFUSED 140\.82\.112\.6:443$/,
+    ],
   ];
   for (const [respond, reason] of failures) {
     answer = respond;
@@ -660,13 +683,13 @@ test('a submission that finishes while another reads the queue is still counted'
         const listed = Array.from({ length: 24 + opened }, (_, i) => ({ title: `Guide submission: ${i}` }));
         if (++gets === 2) {
           secondAsked();
-          await firstDone;
+          await bounded(firstDone, 'the first submission to finish');
         }
         return json(listed);
       },
       [`POST ${API}/pulls`]: async () => {
         firstAtPulls();
-        await secondHasAsked;
+        await bounded(secondHasAsked, 'the second submission to ask for the queue');
         opened += 1;
         return json({ number: 7, html_url: 'https://github.com/owner/site/pull/7' }, 201);
       },
@@ -676,7 +699,11 @@ test('a submission that finishes while another reads the queue is still counted'
     firstFinished();
     return res;
   });
-  await firstOpening;
+  // Fails, rather than waits forever, if the first never reaches POST /pulls.
+  await Promise.race([
+    bounded(firstOpening, 'the first submission to open its pull request'),
+    first.then((res) => assert.fail(`the first submission finished (${res.status}) before opening its pull request`)),
+  ]);
   const second = await svc.submit('guide', { ...GUIDE, title: 'Guide 2' }, { 'x-real-ip': '203.0.113.2' });
   assert.equal((await first).status, 200);
   assert.equal(second.status, 503, 'the first took the last place');
@@ -713,7 +740,7 @@ test('simultaneous submissions cannot take the queue past its limit', async (t) 
     routes: {
       [`GET ${API}/pulls?`]: async () => {
         if (++asked === 2) release();
-        await bothAsked;
+        await bounded(bothAsked, 'both submissions to ask for the queue');
         return json(Array.from({ length: 24 }, (_, i) => ({ title: `Guide submission: ${i}` })));
       },
     },

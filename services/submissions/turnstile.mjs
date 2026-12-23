@@ -1,7 +1,7 @@
 // Cloudflare Turnstile: the server-side token check. turnstileVerdict() is
 // pure; createTurnstileVerifier() calls siteverify through an injected fetch.
 
-import { errorMessage, isPlainObject, siteHostname } from './util.mjs';
+import { errorDetail, isPlainObject, siteHostname } from './util.mjs';
 import { UPSTREAM_TIMEOUT_MS } from './http.mjs';
 
 /** @import { Kind } from './specs.mjs' */
@@ -78,7 +78,7 @@ export function createTurnstileVerifier({ secret, siteOrigin, fetch, log }) {
       if (!res.ok) throw new Error(`siteverify responded ${res.status}`);
       result = await res.json();
     } catch (error) {
-      log.error(`Turnstile: siteverify request failed: ${errorMessage(error)}`);
+      log.error(`Turnstile: siteverify request failed: ${errorDetail(error)}`);
       return 'unavailable';
     }
     // Without a verdict nothing says the token was bad: it is an upstream

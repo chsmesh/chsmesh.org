@@ -18,10 +18,10 @@
 // infrastructure sites are labelled from infrastructure.json (or by id) rather than the mesh,
 // names are cleaned (cleanName) and positions outside the region are dropped.
 
-import { PORTNUM, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, nodeId, roleName } from './mesh.mjs';
+import { PORTNUM, decryptPacket, decodeUser, decodePosition, decodeTelemetry, decodeMapReport, roleName } from './mesh.mjs';
 import { hardwareName } from './hardware.mjs';
 import { cleanInfrastructure, cleanLocations } from './locations.mjs';
-import { NAME_MAX, cleanNodeId, cleanName, roundPosition, round1, isFiniteNumber, isCount, inRegion, validBounds, parseTopic, hopCount, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
+import { NAME_MAX, cleanNodeId, cleanName, roundPosition, round1, isFiniteNumber, isCount, inRegion, validBounds, parseTopic, hopCount, senderId, feedNodeId, feedTime, hasSignal } from './sanitize.mjs';
 import { savedLink, trimLinks, nextLink, oneHopEvidence, pickRelay } from './links.mjs';
 import { MINUTE, HOUR, DAY, hourStart, blockStart } from './time.mjs';
 import { buildSnapshot } from './summary.mjs';
@@ -75,7 +75,7 @@ const SAVED_STATE_VERSION = 1;
 
 /**
  * What ingest() recorded, for tests and logs: nothing (not an upload topic
- * under the root, or no packet), a map report from `from`, or a packet with
+ * under the root, no packet, or a packet with no single sender), a map report from `from`, or a packet with
  * whether this was its first copy and the port it decoded to (null: not
  * decoded).
  * @typedef {{ ignored: true }
@@ -645,9 +645,14 @@ export function createStore({ infrastructure = [], locations = [], root = 'msh/U
     const t = now();
     const where = parseTopic(topic, root);
     if (!where || !envelope?.packet) return { ignored: true };
-    lastMessageAt = t;
     const p = envelope.packet;
-    const from = nodeId(p.from);
+    // A packet with no single sender (no `from`, or broadcast) is malformed:
+    // ignored outright, as one with no packet is, so it adds no node, link,
+    // relay credit, packet count or gateway upload, and leaves lastMessageAt
+    // (the last usable upload) alone. feedNodeId refuses the same ids.
+    const from = senderId(p.from);
+    if (!from) return { ignored: true };
+    lastMessageAt = t;
     const gw = uploaderOf(where, envelope);
 
     if (gw) recordUpload(gw, t);

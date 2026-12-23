@@ -31,7 +31,6 @@ class SubmissionError extends Error {
   }
 }
 
-
 // How long to wait for an answer before treating the service as unreachable:
 // a backstop for a connection that stalls outright. It must outlast every
 // answer that does come, or the visitor is told it failed while the service
@@ -267,7 +266,6 @@ function setUpForm(win: PageWindow, { config, submitUrl, turnstileSiteKey, turns
   });
 }
 
-/** Set up every submission form on the page from its JSON data block. */
 /**
  * Stop a form that failed to set up from sending. As built it is a plain
  * `<form method="post">` with no action, so without a submit handler the
@@ -286,6 +284,10 @@ function shutForm(win: PageWindow, id: string): void {
   }
 }
 
+/**
+ * Set up every submission form on the page from its JSON data block. A form
+ * whose config or markup is broken is logged and shut; the others still work.
+ */
 export function setUpSubmissionForms({ win = window }: { win?: PageWindow } = {}): void {
   win.document.querySelectorAll('script[type="application/json"][data-form-config]').forEach((node) => {
     // Written by the build (SubmissionForm.astro), which fills in every field.
@@ -293,10 +295,11 @@ export function setUpSubmissionForms({ win = window }: { win?: PageWindow } = {}
     try {
       block = JSON.parse(node.textContent ?? '');
     } catch (error) {
-      console.error('Invalid submission form config', node.getAttribute('data-form-id'), error);
+      const id = node.getAttribute('data-form-id');
+      console.error('Invalid submission form config', id, error);
+      if (id) shutForm(win, id);
       return;
     }
-    // A form whose markup is broken is shut; the others still work.
     try {
       setUpForm(win, block);
     } catch (error) {

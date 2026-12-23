@@ -334,8 +334,8 @@ behaviour to the page's markup:
 - **Missing markup.** Markup the build always renders for a feature (a
   SubmissionForm's own nodes, the picker of a configured photos field, the
   status page's blocks) is a broken template when it is missing: the
-  function throws. `setUpSubmissionForms` catches that per form, logs it
-  and shuts that form (no native post, a disabled button, a note in its
+  function throws. `setUpSubmissionForms` catches that per form (as it
+  does a config block that does not parse), logs it and shuts that form (no native post, a disabled button, a note in its
   error box), so the other forms on the page still work. Markup that is absent on
   purpose, such as the troubleshooter's flows or the glossary list when
   there is no content and the page shows its empty note instead, makes the
