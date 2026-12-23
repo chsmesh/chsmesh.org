@@ -39,7 +39,7 @@ class FakeFormData {
  * One form on a page, set up from its JSON data block. `reply` answers each
  * fetch: a Response, or an Error to reject with.
  */
-function page(t, { online = true, turnstile = false, config = CONFIG, reply = () => new Response('{}', { status: 201 }) } = {}) {
+function page(t, { online = true, turnstile = false, config = CONFIG, configText, reply = () => new Response('{}', { status: 201 }) } = {}) {
   const document = new FakeDocument();
   const title = h(document, 'input', { name: 'title' });
   title.value = 'My guide';
@@ -64,7 +64,7 @@ function page(t, { online = true, turnstile = false, config = CONFIG, reply = ()
   const error = h(document, 'div', { id: 'guide-form-error', class: 'hidden' });
   const success = h(document, 'div', { id: 'guide-form-success', class: 'hidden' }, h(document, 'p', { 'data-success-text': true }));
   const data = { config, submitUrl: '/api/submit/guide', turnstileSiteKey: turnstile ? 'test-site-key' : '', turnstileAction: 'submit-guide', discordUrl: 'https://discord.gg/example' };
-  document.body.append(h(document, 'script', { type: 'application/json', 'data-form-config': true }, JSON.stringify(data)), form, error, success);
+  document.body.append(h(document, 'script', { type: 'application/json', 'data-form-config': true, 'data-form-id': config.id }, configText ?? JSON.stringify(data)), form, error, success);
 
   const requests = [];
   const navigator = { onLine: online };
@@ -129,6 +129,21 @@ test('a form whose photo picker is missing is shut, and says why', async (t) => 
   // Shut, not left to post every field to the static page.
   await form.dispatch('focusin');
   assert.equal(document.head.querySelectorAll('script').length, 0, 'no Turnstile widget for a shut form');
+  let prevented = false;
+  await form.dispatch('submit', { preventDefault: () => (prevented = true) });
+  assert.equal(prevented, true, 'the browser does not post the form');
+  assert.equal(requests.length, 0);
+  assert.equal(button.disabled, true);
+  assert.equal(error.classList.contains('hidden'), false);
+  assert.equal(error.textContent, FORM_UNAVAILABLE_MESSAGE);
+});
+
+test('a form whose config block does not parse is shut, and says why', async (t) => {
+  const { form, button, error, errors, requests } = page(t, { configText: '{"config": ' });
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0][0], 'Invalid submission form config');
+  assert.equal(errors[0][1], 'guide-form');
+
   let prevented = false;
   await form.dispatch('submit', { preventDefault: () => (prevented = true) });
   assert.equal(prevented, true, 'the browser does not post the form');

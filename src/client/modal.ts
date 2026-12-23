@@ -15,7 +15,6 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-
 // How long after opening focus moves into the dialog.
 export const FOCUS_DELAY_MS = 100;
 

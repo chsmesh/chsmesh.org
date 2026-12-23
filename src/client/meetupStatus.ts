@@ -117,7 +117,6 @@ function reclassifyMeetups(win: PageWindow, root: ParentNode, nowMs: number) {
   }
 }
 
-
 // setTimeout takes a 32-bit delay; a meetup further off than this is checked
 // again when the timer fires.
 const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
