@@ -37,6 +37,11 @@ updates:
       # once a release of it allows TypeScript 7.
       - dependency-name: typescript
         versions: ['>=7']
+      # The types follow the Node line the site and services run on. Raise them
+      # together with `engines`, .nvmrc and the Docker images (see the docker
+      # entry below). Minor and patch updates of 22 still come.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: docker
     directories:
