@@ -1,7 +1,7 @@
 # Submissions service for chsmesh.org (see docs/cms-and-submissions.md).
 # Base image pinned by digest like the main Dockerfile. To update:
 #   docker pull node:22-alpine && docker image inspect --format '{{index .RepoDigests 0}}' node:22-alpine
-FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 
 WORKDIR /app
 COPY package.json server.mjs http.mjs submit.mjs github.mjs oauth.mjs discord.mjs turnstile.mjs rate-limit.mjs specs.mjs validate.mjs content-file.mjs pull-request.mjs util.mjs images.mjs time-zone.mjs ./
