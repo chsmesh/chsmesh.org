@@ -36,7 +36,7 @@
     "@astrojs/sitemap": "^3.7.8",
     "@fontsource/inter": "^5.3.2",
     "@resvg/resvg-wasm": "^2.6.2",
-    "@sveltia/cms": "5.12.0",
+    "@sveltia/cms": "5.22.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.2",
     "leaflet": "^1.9.4",
