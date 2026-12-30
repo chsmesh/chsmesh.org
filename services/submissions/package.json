@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Same-origin form submission and CMS OAuth service for chsmesh.org",
+  "license": "MIT",
   "engines": {
     "node": ">=22"
   },
